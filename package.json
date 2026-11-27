@@ -1,0 +1,14 @@
+{
+  "name": "work-kanban",
+  "version": "1.1.0",
+  "private": true,
+  "description": "One-file kanban board with a bridge to your chat assistant",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "test": "node tests/e2e.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.50.0"
+  }
+}
