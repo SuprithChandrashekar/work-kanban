@@ -211,19 +211,25 @@ console.log('6. settings, export, import');
       { id: 'keep-1', title: 'Imported card', status: 'next', area: 'constructor', url: 'https://ok.example.com/a', updatedAt: '2031-01-01T00:00:00Z' }, null, 'str'] };
   fs.writeFileSync(shots + '/bad.json', JSON.stringify(bad));
   let [fc] = await Promise.all([page.waitForEvent('filechooser'), page.locator('#panel .btn', { hasText: 'Import and merge' }).click()]);
-  await fc.setFiles(shots + '/bad.json'); await page.waitForTimeout(600);
+  await fc.setFiles(shots + '/bad.json'); await page.waitForSelector('#rv-apply');
+  ok(await count(page, '.card') === 6, 'an import changes nothing before you apply it');
+  await page.click('#rv-apply'); await page.waitForTimeout(500);
   ok(await count(page, '.card') === 8, 'merge import adds the two valid cards');
   ok(log.dialogs === 0 && await count(page, '.card script, .card img, .card b') === 0, 'hostile markup in an import is inert');
   const hostile = page.locator('.card', { hasText: '<script>alert(1)</script>' });
   ok(await hostile.count() === 1 && await hostile.locator('a').count() === 0, 'javascript: link dropped, card lands in Inbox');
   ok(await page.locator('.col[data-col="inbox"] .card', { hasText: '<script>' }).count() === 1, 'bad status falls back to Inbox');
   // replace import needs two taps
+  await page.click('#set-btn'); await page.waitForSelector('#panel.open');
   const rep = page.locator('#panel .sec', { hasText: 'Board file' }).locator('.btn').nth(2);
   await rep.click(); await page.waitForTimeout(100);
   ok((await rep.textContent()).includes('Tap again'), 'replace asks for a second tap');
   [fc] = await Promise.all([page.waitForEvent('filechooser'), rep.click()]);
-  await fc.setFiles(out); await page.waitForTimeout(600);
+  await fc.setFiles(out); await page.waitForSelector('#rv-apply');
+  ok((await page.locator('#rv-list').textContent()).includes('8cards on this board now are removed'), 'replace says how many cards it removes');
+  await page.click('#rv-apply'); await page.waitForTimeout(500);
   ok(await count(page, '.card') === 6, 'replace import restores the exported board');
+  await page.click('#set-btn'); await page.waitForSelector('#panel.open');
   fs.writeFileSync(shots + '/junk.json', '{"hello":1}');
   [fc] = await Promise.all([page.waitForEvent('filechooser'), page.locator('#panel .btn', { hasText: 'Import and merge' }).click()]);
   await fc.setFiles(shots + '/junk.json'); await page.waitForTimeout(300);
@@ -513,13 +519,324 @@ console.log('16. mesh data in a hostile import');
   fs.writeFileSync(shots + '/badmesh.json', JSON.stringify(bad));
   await page.click('#set-btn'); await page.waitForSelector('#panel.open');
   const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.locator('#panel .btn', { hasText: 'Import and merge' }).click()]);
-  await fc.setFiles(shots + '/badmesh.json'); await page.waitForTimeout(600);
+  await fc.setFiles(shots + '/badmesh.json'); await page.waitForSelector('#rv-apply'); await page.click('#rv-apply'); await page.waitForTimeout(500);
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
   ok(await chipOf(page, 'Hostile mesh') === 'Solve 1/6' && await page.locator('.card', { hasText: 'Bad pathway key' }).locator('.chip.queue').count() === 0 && await page.locator('.card', { hasText: 'Mesh is a string' }).locator('.chip.queue').count() === 0, 'only well-formed pathway data is kept');
   await page.locator('.card', { hasText: 'Hostile mesh' }).click(); await page.waitForSelector('#sheet.open');
   ok(log.dialogs === 0 && await count(page, '#path img, #path script') === 0 && (await page.locator('#path .out-s').textContent()) === '<img src=x onerror=alert(1)>' && (await page.locator('#path .stage small').first().textContent()).startsWith('1 item · no handshake'), 'hostile results are inert text with clamped fields');
   ok(realErrors(log).length === 0, 'no script errors', realErrors(log).join(' ; '));
   await ctx.close();
+}
+
+
+// ---------------------------------------------------------------- v1.2
+const cardsOf = page => page.evaluate(() => JSON.parse(localStorage.getItem('wk-cards-v1') || '[]'));
+const idOf = async (page, title) => (await cardsOf(page)).find(c => c.title === title).id;
+const openSettings = async page => { await page.click('#set-btn'); await page.waitForSelector('#panel.open'); };
+const importVia = async (page, file, label = 'Import and merge') => {
+  await openSettings(page);
+  const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.locator('#panel .btn', { hasText: label }).click()]);
+  await fc.setFiles(file); await page.waitForSelector('#rv-apply');
+};
+const later = m => new Date(Date.now() + m * 60000).toISOString();
+
+console.log('17. next step with, sample cards, area order and renames');
+{
+  const { ctx, page, log } = await open();
+  await page.locator('.card', { hasText: WEEK }).click(); await page.waitForSelector('#sheet.open');
+  await page.fill('#f-who', '@Priya'); await page.dispatchEvent('#f-who', 'change');
+  ok(await page.inputValue('#f-who') === 'Priya', 'a leading @ is dropped from the name');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  ok(await page.locator('.card', { hasText: WEEK }).locator('.chip.who').textContent() === '@Priya', 'the card shows who holds the next step');
+  ok(await page.locator('.card', { hasText: SUPP }).locator('.chip.who').textContent() === '@Supplier', 'the waiting sample card names the supplier');
+  await page.click('#search-btn'); await page.fill('#q', 'priya'); await page.waitForTimeout(400);
+  ok(await count(page, '.card') === 1, 'search finds a card by that name');
+  await page.click('#search-btn'); await page.waitForTimeout(300);
+  await page.locator('.card', { hasText: ROOT }).click(); await page.waitForSelector('#sheet.open');
+  await page.fill('#f-who', 'Atlas'); await page.dispatchEvent('#f-who', 'change'); await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  await page.click('#ai-btn'); await page.waitForSelector('#panel.open');
+  ok((await packetText(page)).includes('Next step with: Atlas'), 'packets say who holds the next step');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  await page.locator('.card', { hasText: WEEK }).click(); await page.waitForSelector('#sheet.open');
+  ok(await page.locator('#who-list option').count() === 3, 'the name field suggests names already on the board');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  // sample cards
+  await page.click('#new-top'); await page.fill('#f-title', 'My own card'); await page.click('#acts .btn.primary'); await page.waitForTimeout(400);
+  await openSettings(page);
+  ok((await page.locator('#set-unsample').textContent()).includes('(6)'), 'settings counts the sample cards');
+  await page.click('#set-unsample'); await page.waitForTimeout(400);
+  ok(await count(page, '.card') === 1 && await page.locator('.card h3').textContent() === 'My own card', 'only the sample cards are removed');
+  ok(await page.locator('#panel .btn', { hasText: 'Add sample cards' }).count() === 1, 'and they can be added back');
+  await page.locator('#panel .btn', { hasText: 'Add sample cards' }).click(); await page.waitForTimeout(400);
+  // move an area up
+  await page.locator('#set-areas .area-row').nth(1).locator('.ia').first().click(); await page.waitForTimeout(300);
+  const order = await page.locator('#set-areas .f-in').evaluateAll(els => els.slice(0, 3).map(e => e.value));
+  ok(order.join(',') === 'Quality,Projects,Process', 'an area moves up', order.join(','));
+  ok(await page.locator('#set-areas .area-row').first().locator('.ia').first().isDisabled(), 'the top area cannot move further up');
+  // rename keeps the code in step with the name
+  const nm = page.locator('#set-areas .f-in').first();
+  await nm.fill('Line 3 quality'); await nm.dispatchEvent('change'); await page.waitForTimeout(300);
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  await page.reload(); await page.waitForSelector('.card'); await page.waitForTimeout(400);
+  const chipsNow = await page.locator('#chips .chip-f').allTextContents();
+  ok(chipsNow[4].startsWith('Line 3 quality'), 'the new order and name survive a reload', chipsNow[4]);
+  await page.click('#seg button[data-g="area"]'); await page.waitForTimeout(400);
+  ok(await page.locator('.col').first().getAttribute('data-col') === 'line-3-quality', 'the first lane follows the new order and code');
+  ok(await page.locator('.col[data-col="line-3-quality"] .card', { hasText: ROOT }).count() === 1, 'cards moved to the new code');
+  await page.click('#seg button[data-g="status"]'); await page.waitForTimeout(300);
+  await openSettings(page);
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('#panel .btn', { hasText: /^Export$/ }).click()]);
+  const out = shots + '/v12-export.json'; await dl.saveAs(out);
+  const exp = JSON.parse(fs.readFileSync(out, 'utf8'));
+  const qa = exp.board.areas.find(a => a.key === 'line-3-quality');
+  ok(qa && qa.was.includes('quality') && exp.cards.find(c => c.title === ROOT).area === 'line-3-quality' && exp.cards.find(c => c.title === SUPP).who === 'Supplier', 'files carry the new area code, the old one as an alias, and the name');
+  ok(exp.kind === 'export' && !('queue' in exp), 'a manual export holds no packets');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  fs.writeFileSync(shots + '/oldcode.json', JSON.stringify({ cards: [{ id: 'old-code-1', title: 'Filed under the old code', area: 'quality', status: 'next' }] }));
+  await importVia(page, shots + '/oldcode.json');
+  ok(!(await page.locator('#rv-list').textContent()).includes('new area'), 'an old area code is not treated as a new area');
+  await page.click('#rv-apply'); await page.waitForTimeout(400);
+  ok(await page.locator('.card', { hasText: 'Filed under the old code' }).locator('.area').textContent() === 'Line 3 quality', 'a file using the old code lands in the renamed area');
+  ok(realErrors(log).length === 0, 'no script errors', realErrors(log).join(' ; '));
+  await ctx.close();
+}
+
+console.log('18. import review: preview, cancel, conflicts, unknown areas, marks');
+{
+  const { ctx, page, log } = await open();
+  await openSettings(page);
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('#panel .btn', { hasText: /^Export$/ }).click()]);
+  const base = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  const wk = base.cards.find(c => c.title === WEEK);
+  const f1 = { ...base, cards: [{ ...wk, title: WEEK + ' v2', updatedAt: later(1) }] };
+  fs.writeFileSync(shots + '/f1.json', JSON.stringify(f1));
+  await importVia(page, shots + '/f1.json');
+  ok((await page.locator('#rv-list').textContent()).includes('1card is updated'), 'the review says what will change');
+  ok((await page.locator('details.outwrap summary').allTextContents()).includes('Updates'), 'and lists the updates');
+  await page.click('#rv-cancel'); await page.waitForTimeout(300);
+  ok(await page.locator('.card h3', { hasText: WEEK + ' v2' }).count() === 0, 'Cancel changes nothing');
+  await importVia(page, shots + '/f1.json'); await page.click('#rv-apply'); await page.waitForTimeout(400);
+  const v2 = page.locator('.card', { hasText: WEEK + ' v2' });
+  ok(await v2.count() === 1 && await v2.locator('.chip.ext').textContent() === 'Imported', 'an imported change is applied and marked');
+  // edit it here, then import a newer copy that changes it too
+  await v2.click(); await page.waitForSelector('#sheet.open');
+  ok((await page.locator('#sheet .meta').textContent()).includes('imported'), 'the card says it was imported');
+  await page.fill('#f-note', 'My own note'); await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+  ok(await v2.locator('.chip.ext').count() === 0, 'the mark goes once you edit the card');
+  const f2 = { ...base, cards: [{ ...wk, title: WEEK + ' v2', status: 'done', updatedAt: later(2) }] };
+  fs.writeFileSync(shots + '/f2.json', JSON.stringify(f2));
+  await importVia(page, shots + '/f2.json');
+  ok((await page.locator('#rv-list').textContent()).includes('changed on both sides') && await count(page, '.cf') === 1, 'a change on both sides is shown as a conflict');
+  ok(await page.locator('.cf .own button[aria-pressed="true"]').textContent() === 'Keep mine', 'keeping your version is the default');
+  await page.click('#rv-apply'); await page.waitForTimeout(400);
+  ok(await page.locator('.col[data-col="next"] .card', { hasText: WEEK + ' v2' }).count() === 1, 'your version stays');
+  await importVia(page, shots + '/f2.json');
+  ok((await page.locator('#panel').textContent()).includes('Nothing in this file changes the board'), 'the same file does not ask twice');
+  await page.click('#rv-apply'); await page.waitForTimeout(300);
+  const f3 = { ...base, cards: [{ ...wk, title: WEEK + ' v2', status: 'later', updatedAt: later(3) }] };
+  fs.writeFileSync(shots + '/f3.json', JSON.stringify(f3));
+  await importVia(page, shots + '/f3.json');
+  await page.locator('.cf .own button', { hasText: 'Take theirs' }).click(); await page.click('#rv-apply'); await page.waitForTimeout(400);
+  ok(await page.locator('.col[data-col="later"] .card', { hasText: WEEK + ' v2' }).count() === 1, 'taking theirs applies the file');
+  // new cards and an area this board does not have
+  const f4 = { cards: [{ id: 'pk-1', title: 'Check the pallet labels', area: 'packaging', status: 'next', who: 'Sam' }, { id: 'pk-2', title: 'Second new card', status: 'inbox' }] };
+  fs.writeFileSync(shots + '/f4.json', JSON.stringify(f4));
+  await importVia(page, shots + '/f4.json');
+  const rv = await page.locator('#rv-list').textContent();
+  ok(rv.includes('2new cards go to the board') && rv.includes('new area: Packaging'), 'an unknown area is named in the review', rv);
+  await page.click('#rv-apply'); await page.waitForTimeout(400);
+  const pk = page.locator('.card', { hasText: 'Check the pallet labels' });
+  ok(await pk.locator('.area').textContent() === 'Packaging' && await page.locator('.chip-f', { hasText: 'Packaging' }).count() === 1, 'the card keeps its area and the area is added');
+  ok(await pk.locator('.chip.ext').textContent() === 'Imported' && await pk.locator('.chip.who').textContent() === '@Sam', 'a new imported card is marked and keeps its name');
+  ok(await page.locator('.col[data-col="next"] .card').first().locator('h3').textContent() === 'Check the pallet labels', 'new imported cards go to the top of their lane');
+  ok(realErrors(log).length === 0, 'no script errors', realErrors(log).join(' ; '));
+  await ctx.close();
+}
+
+console.log('19. two tabs of the same board');
+{
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 820 } });
+  const a = await ctx.newPage(), b = await ctx.newPage(), errs = [];
+  for (const p of [a, b]) { p.on('pageerror', e => errs.push(e.message)); await p.goto(URL0); await p.waitForSelector('.card'); }
+  await a.locator('.card', { hasText: ROOT }).click(); await a.waitForSelector('#sheet.open');
+  await b.locator('.card', { hasText: WEEK }).click(); await b.waitForSelector('#sheet.open');
+  await b.fill('#f-title', 'Edited in tab B'); await b.keyboard.press('Escape'); await b.waitForTimeout(600);
+  ok(await a.locator('.card h3', { hasText: 'Edited in tab B' }).count() === 1, 'a change in one tab shows in the other while a card is open there');
+  await a.fill('#f-note', 'Edited in tab A'); await a.keyboard.press('Escape'); await a.waitForTimeout(600);
+  const stored = await cardsOf(a);
+  ok(stored.find(c => c.title === ROOT).note === 'Edited in tab A' && stored.some(c => c.title === 'Edited in tab B'), 'both edits are kept');
+  await a.locator('.card', { hasText: SUPP }).click(); await a.waitForSelector('#sheet.open');
+  await a.locator('#acts .btn.danger').click(); await a.locator('#acts .btn.danger').click(); await a.waitForTimeout(600);
+  ok(await b.locator('.card h3', { hasText: SUPP }).count() === 0, 'a card deleted in one tab goes from the other');
+  await b.locator('.card', { hasText: 'Edited in tab B' }).click(); await b.waitForSelector('#sheet.open');
+  await b.fill('#f-note', 'Another edit in B'); await b.keyboard.press('Escape'); await b.waitForTimeout(600);
+  ok(!(await cardsOf(a)).some(c => c.title === SUPP), 'and a later save in that tab does not bring it back');
+  await a.locator('.card', { hasText: 'Edited in tab B' }).click(); await a.waitForSelector('#sheet.open');
+  await b.locator('.card', { hasText: 'Edited in tab B' }).click(); await b.waitForSelector('#sheet.open');
+  await b.locator('#acts .btn.danger').click(); await b.locator('#acts .btn.danger').click(); await a.waitForTimeout(700);
+  ok(await a.locator('#sheet.open').count() === 0 && (await toastText(a)).includes('deleted in another tab'), 'an open card deleted elsewhere closes with a note');
+  ok(errs.length === 0, 'no script errors', errs.join(' ; '));
+  await ctx.close();
+}
+
+console.log('20. folder sync');
+{
+  // The board runs from a local web address so the test can stand in a browser-private folder for the one a person would pick.
+  const web = http.createServer((req, res) => {
+    const u = req.url.split('?')[0];
+    if (u === '/connector.local.js') { res.writeHead(200, { 'Content-Type': 'text/javascript' }); res.end(''); return; }
+    if (u === '/' || u === '/index.html') { res.writeHead(200, { 'Content-Type': 'text/html' }); res.end(fs.readFileSync(file)); return; }
+    res.writeHead(404); res.end();
+  });
+  await new Promise(r => web.listen(0, '127.0.0.1', r));
+  const BASE = 'http://127.0.0.1:' + web.address().port + '/index.html';
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 820 } });
+  await ctx.addInitScript(() => {
+    window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('linked', { create: true });
+    // Headless Chrome exits when it reads a browser-private folder handle back from IndexedDB. A folder a person picks
+    // is stored the normal way. Here the stored handle is swapped for a marker and the same folder is handed back on read.
+    const opfs = navigator.storage.getDirectory().then(r => r.getDirectoryHandle('linked', { create: true })).then(d => { window.__dir = d; });
+    const put = IDBObjectStore.prototype.put, res = Object.getOwnPropertyDescriptor(IDBRequest.prototype, 'result');
+    IDBObjectStore.prototype.put = function (v, k) { return put.call(this, v && v.kind === 'directory' ? 'test-folder' : v, k); };
+    Object.defineProperty(IDBRequest.prototype, 'result', { get() { const v = res.get.call(this); return v === 'test-folder' ? window.__dir : v; } });
+    const q = FileSystemHandle.prototype.queryPermission;
+    FileSystemHandle.prototype.queryPermission = async function (o) { return localStorage.getItem('test-perm') || q.call(this, o); };
+    FileSystemHandle.prototype.requestPermission = async function () { localStorage.removeItem('test-perm'); return 'granted'; };
+  });
+  const errs = [], watch = p => { p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); }); };
+  const readF = (p, path) => p.evaluate(async path => {
+    let d = await (await navigator.storage.getDirectory()).getDirectoryHandle('linked', { create: true }); const parts = path.split('/');
+    for (const x of parts.slice(0, -1)) d = await d.getDirectoryHandle(x);
+    return (await (await d.getFileHandle(parts[parts.length - 1])).getFile()).text();
+  }, path);
+  const writeF = (p, path, text) => p.evaluate(async ([path, text]) => {
+    let d = await (await navigator.storage.getDirectory()).getDirectoryHandle('linked', { create: true }); const parts = path.split('/');
+    for (const x of parts.slice(0, -1)) d = await d.getDirectoryHandle(x, { create: true });
+    const w = await (await d.getFileHandle(parts[parts.length - 1], { create: true })).createWritable(); await w.write(text); await w.close(); return true;
+  }, [path, text]);
+  const ls = (p, path) => p.evaluate(async path => {
+    let d = await (await navigator.storage.getDirectory()).getDirectoryHandle('linked', { create: true });
+    if (path) for (const x of path.split('/')) d = await d.getDirectoryHandle(x, { create: true });
+    const o = []; for await (const [n, h] of d.entries()) if (h.kind === 'file') o.push(n); return o.sort();
+  }, path);
+  const tick = p => p.evaluate(() => window.WorkKanban.sync.now());
+  const settle = async p => { await p.waitForTimeout(2200); await tick(p); await p.waitForTimeout(300); };
+
+  const a = await ctx.newPage(); watch(a);
+  await a.goto(BASE); await a.waitForSelector('.card');
+  ok(await a.locator('#sync-btn').isHidden(), 'the sync button stays hidden until a folder is linked');
+  await openSettings(a); await a.click('#set-link'); await a.waitForTimeout(800);
+  ok(await a.locator('#sync-btn').isVisible() && await a.locator('#sync-btn').getAttribute('aria-pressed') === 'true', 'linking a folder turns sync on');
+  ok((await a.locator('#sync-line').textContent()).startsWith('Folder sync on'), 'the app bar says sync is on');
+  ok((await a.locator('#set-sync-state').textContent()).includes('"linked" · On.'), 'settings shows the folder and its state');
+  await a.keyboard.press('Escape'); await a.waitForTimeout(300);
+  let bj = JSON.parse(await readF(a, 'board.json'));
+  ok(bj.kind === 'board' && bj.cards.length === 6 && bj.board.areas.length === 8 && bj.protocol === 'WKM/1', 'board.json holds the whole board');
+  ok(bj.queue.length === 1 && bj.queue[0].title === ROOT && /^WK-[A-Z2-9]{6}$/.test(bj.queue[0].token) && bj.queue[0].packet.startsWith('WK PACKET ' + bj.queue[0].token), 'board.json lists the next packet for each card on a pathway');
+  ok(!/token|endpoint/i.test(JSON.stringify(bj.board)) && !('ai' in bj.board), 'board.json holds no connection details');
+  ok((await ls(a, 'inbox')).length === 0, 'an empty inbox folder is made');
+
+  // a helper takes a card, names itself and leaves a note
+  const wk = bj.cards.find(c => c.title === WEEK);
+  await writeF(a, 'inbox/001-take.json', JSON.stringify({ from: 'Atlas', cards: [{ id: wk.id, base: wk.updatedAt, status: 'doing', who: 'Atlas', addNote: 'Started the draft.' }] }));
+  await tick(a); await a.waitForTimeout(200);
+  ok((await ls(a, 'inbox')).includes('001-take.json'), 'a file changed in the last two seconds waits a round');
+  await settle(a);
+  const taken = a.locator('.col[data-col="doing"] .card', { hasText: WEEK });
+  ok(await taken.count() === 1 && await taken.locator('.chip.who').textContent() === '@Atlas' && await taken.locator('.chip.ext').textContent() === 'from Atlas', 'the update is applied and marked with the sender');
+  ok((await cardsOf(a)).find(c => c.id === wk.id).note.includes('Atlas, ') && (await cardsOf(a)).find(c => c.id === wk.id).note.endsWith('Started the draft.'), 'the note is added under the sender name');
+  ok((await ls(a, 'inbox')).length === 0 && (await ls(a, 'inbox/done')).length === 1, 'the file moves to inbox/done');
+  await a.waitForTimeout(1700); await tick(a);
+  bj = JSON.parse(await readF(a, 'board.json'));
+  ok(bj.cards.find(c => c.id === wk.id).status === 'doing', 'board.json catches up');
+
+  // a helper answers the packet from board.json
+  const q0 = bj.queue[0];
+  await writeF(a, 'inbox/002-step.json', JSON.stringify({ from: 'Atlas', replies: [frame(q0.token.slice(3), { summary: 'Seal leaks on line 2', items: [{ text: 'Leak rate is 3 percent' }] })] }));
+  await settle(a);
+  ok(await chipOf(a, ROOT) === 'Solve 1/6', 'a step result in an update file is filed by its token');
+
+  // the helper read an older copy: conflict, held for the owner
+  const stale = bj.cards.find(c => c.id === wk.id);
+  await a.locator('.card', { hasText: WEEK }).click(); await a.waitForSelector('#sheet.open');
+  await a.fill('#f-title', 'Weekly status report, edited here'); await a.keyboard.press('Escape'); await a.waitForTimeout(400);
+  await writeF(a, 'inbox/003-late.json', JSON.stringify({ from: 'Atlas', cards: [{ id: wk.id, base: stale.updatedAt, status: 'done' }] }));
+  await settle(a);
+  ok(await a.locator('.col[data-col="doing"] .card', { hasText: 'edited here' }).count() === 1, 'an update to a card you changed since is not applied');
+  ok((await a.locator('#notice').textContent()).includes('1 change from outside needs your decision'), 'the board says a change is waiting for you');
+  await a.click('#notice-act'); await a.waitForSelector('#rv-apply');
+  ok((await a.locator('#panel .lbl').textContent()) === 'Changes that need you' && await count(a, '.cf') === 1, 'the review shows the held change');
+  await a.locator('.cf .own button', { hasText: 'Take theirs' }).click(); await a.click('#rv-apply'); await a.waitForTimeout(1500);
+  ok(await a.locator('.col[data-col="done"] .card', { hasText: 'edited here' }).count() === 1 && await a.locator('#notice').isHidden(), 'taking theirs applies it and clears the note');
+
+  // a new card with an area the board does not have, and a file that is not an update
+  await writeF(a, 'inbox/004-new.json', JSON.stringify({ from: 'Atlas', board: { areas: [{ key: 'qa-lab', name: 'QA lab' }] }, cards: [{ title: 'Calibrate the gauge', area: 'qa-lab', status: 'next', who: 'Atlas' }] }));
+  await writeF(a, 'inbox/005-bad.json', '{oops');
+  await settle(a);
+  const nc = a.locator('.card', { hasText: 'Calibrate the gauge' });
+  ok(await nc.count() === 1 && await nc.locator('.area').textContent() === 'QA lab', 'a helper can add a card in a new area');
+  ok((await ls(a, 'inbox/rejected')).length === 1 && (await toastText(a)).includes('not an update file'), 'a broken file moves to inbox/rejected with a note');
+
+  // pause and resume
+  await a.click('#sync-btn'); await a.waitForTimeout(300);
+  ok((await a.locator('#sync-line').textContent()) === 'Folder sync paused' && await a.locator('#sync-btn').getAttribute('aria-pressed') === 'false', 'the button pauses sync');
+  await writeF(a, 'inbox/006-paused.json', JSON.stringify({ from: 'Atlas', cards: [{ title: 'Made while paused', status: 'inbox' }] }));
+  await a.waitForTimeout(2200); await tick(a);
+  ok(await a.locator('.card h3', { hasText: 'Made while paused' }).count() === 0, 'nothing is read while paused');
+  await a.click('#sync-btn'); await a.waitForTimeout(800);
+  ok(await a.locator('.card h3', { hasText: 'Made while paused' }).count() === 1, 'turning it back on syncs at once');
+
+  // restart: the folder is remembered
+  const lineIs = (p, t) => p.waitForFunction(t => document.querySelector('#sync-line').textContent.startsWith(t), t, { timeout: 6000 }).then(() => true, () => false);
+  await a.reload(); await a.waitForSelector('.card');
+  ok(await lineIs(a, 'Folder sync on'), 'after a reload sync comes back by itself');
+  await a.evaluate(() => localStorage.setItem('test-perm', 'prompt'));
+  await a.reload(); await a.waitForSelector('.card');
+  await a.waitForFunction(() => !document.querySelector('#notice').hidden, null, { timeout: 6000 }).catch(() => {});
+  const askTxt = await a.locator('#notice').textContent(), askLine = await a.locator('#sync-line').textContent();
+  ok(askTxt.includes('waiting for you to allow') && await a.locator('#sync-btn').evaluate(b => b.classList.contains('warn')), 'when the browser asks again, the board says so', askTxt + ' | ' + askLine);
+  await a.click('#notice-act');
+  ok(await lineIs(a, 'Folder sync on') && await a.locator('#notice').isHidden(), 'one click reconnects');
+
+  // a second tab follows, and takes over when the first closes
+  const b = await ctx.newPage(); watch(b);
+  await b.goto(BASE); await b.waitForSelector('.card');
+  ok(await lineIs(b, 'Folder sync runs in another tab'), 'only one tab works the folder');
+  await a.close();
+  ok(await lineIs(b, 'Folder sync on'), 'the other tab takes over when that tab closes');
+  await writeF(b, 'inbox/007-b.json', JSON.stringify({ from: 'Atlas', cards: [{ title: 'Picked up by the second tab', status: 'inbox' }] }));
+  await settle(b);
+  ok(await b.locator('.card h3', { hasText: 'Picked up by the second tab' }).count() === 1, 'and keeps reading the inbox');
+
+  // ask-first mode
+  await openSettings(b); await b.locator('#set-sync .own button', { hasText: 'Ask me first' }).click(); await b.keyboard.press('Escape'); await b.waitForTimeout(300);
+  await writeF(b, 'inbox/008-ask.json', JSON.stringify({ from: 'Atlas', cards: [{ title: 'Waits for a yes', status: 'inbox' }] }));
+  await settle(b);
+  ok(await b.locator('.card h3', { hasText: 'Waits for a yes' }).count() === 0 && (await b.locator('#notice').textContent()).includes('1 update file is waiting'), 'in ask-first mode a file waits');
+  await b.click('#notice-act'); await b.waitForSelector('#rv-apply');
+  ok((await b.locator('#panel .lbl').textContent()) === 'Updates from Atlas' && (await b.locator('#rv-cancel').textContent()) === 'Not now', 'the review names the sender');
+  await b.click('#rv-apply'); await b.waitForTimeout(800);
+  ok(await b.locator('.card h3', { hasText: 'Waits for a yes' }).count() === 1 && !(await ls(b, 'inbox')).includes('008-ask.json'), 'applying it files the update and clears the inbox');
+
+  // an add-on in the page goes through the same checks
+  const doneCard = (await cardsOf(b)).find(c => c.title === 'Waits for a yes');
+  const res = await b.evaluate(([id, at]) => window.WorkKanban.applyUpdate({ from: 'Add-on', cards: [{ id, base: at, status: 'later' }] }), [doneCard.id, doneCard.updatedAt]);
+  ok(res.updated === 1 && await b.locator('.col[data-col="later"] .card', { hasText: 'Waits for a yes' }).count() === 1, 'an add-on can apply updates through the page hook');
+
+  // an update for a card the person deleted does not bring it back
+  await b.locator('.card', { hasText: 'Picked up by the second tab' }).click(); await b.waitForSelector('#sheet.open');
+  const goneId = (await cardsOf(b)).find(c => c.title === 'Picked up by the second tab');
+  await b.locator('#acts .btn.danger').click(); await b.locator('#acts .btn.danger').click(); await b.waitForTimeout(500);
+  const res2 = await b.evaluate(([id, at]) => window.WorkKanban.applyUpdate({ from: 'Add-on', cards: [{ id, base: at, status: 'doing' }] }), [goneId.id, goneId.updatedAt]);
+  ok(res2.added === 0 && res2.updated === 0 && await b.locator('.card h3', { hasText: 'Picked up by the second tab' }).count() === 0, 'an update for a deleted card does not bring it back');
+
+  // unlink leaves the files alone
+  await openSettings(b); await b.click('#set-unlink'); await b.click('#set-unlink'); await b.waitForTimeout(400);
+  ok(await b.locator('#sync-btn').isHidden() && (await b.locator('#sync-line').textContent()).startsWith('Saved in this browser'), 'unlinking turns sync off');
+  ok((await ls(b, '')).includes('board.json'), 'and leaves the files in the folder');
+  ok(errs.length === 0, 'no script errors', errs.join(' ; '));
+  await ctx.close(); web.close();
 }
 
 await browser.close(); server.close();

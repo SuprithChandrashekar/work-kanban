@@ -10,7 +10,10 @@ Open `index.html` in a browser and you have a board. There is nothing to install
 
 - Six lanes: Inbox, Up next, In progress, Waiting on, Later, Done.
 - Cards have an area, a type, steps, a due date, a value and a link to the ticket or document.
-- Group the board by status, area or owner. Filter by overdue, due this week, or one area.
+- A card can name who holds the next step, on or off the board.
+- Group the board by status, area or owner. Filter by overdue, due this week, or one area. Areas can be renamed and reordered.
+- Folder sync keeps the board in step with helpers through one folder on your computer.
+- Every import shows what will change before anything does.
 - Drag cards between lanes. On a touch screen, press and hold first.
 - Finishing a card earns XP. Sound is off until you turn it on.
 - Light and dark themes follow the system setting.
@@ -21,7 +24,7 @@ Open `index.html` in a browser and you have a board. There is nothing to install
 2. Open the file in Chrome or Edge.
 3. Open Settings (the sliders button) and rename the areas to match your work.
 
-The first run adds six sample cards that explain the board. Clear them from Settings when you are done reading.
+The first run adds six sample cards that explain the board. Remove them from Settings when you are done reading. Your own cards stay.
 
 ## Working with an assistant
 
@@ -103,6 +106,28 @@ Network connectors send the protocol as the system message.
 - The vote compares shared words. Two answers that word the same idea very differently count as two items.
 - The test is seven checks. Treat the score as a rough gauge.
 
+## Folder sync
+
+Folder sync lets helpers work the board with nobody moving files by hand. A helper is anything that reads the board and writes changes back: a teammate, a script, or an assistant your workplace approves.
+
+1. Open Settings, then Folder sync, then "Link a folder".
+2. The board writes `board.json` into that folder, always the newest copy, and makes an `inbox` folder.
+3. A helper reads `board.json`, does the work, and leaves an update file in `inbox`.
+4. The board picks the file up within about a minute, applies it, and moves it to `inbox/done`.
+
+| What you see | What it means |
+| --- | --- |
+| The sync button in the app bar | Sync is on, or paused. Click to pause. Click again to sync at once. |
+| "Folder sync runs in another tab" | Another tab of the board does the folder work. This tab follows it. |
+| "waiting for you to allow the folder again" | The browser wants one click after a restart. Choose Reconnect. |
+| "changes from outside need your decision" | An update touched a card you changed after the helper read it. Review it. |
+
+Nothing listens on a port, nothing needs a key or a link, and folder sync does not use the network. Update files left while no board tab is open wait in the inbox and are applied when the board opens.
+
+A card a helper should take can name it in "Next step with". Leave that empty and any helper can take the card.
+
+[DEVELOPERS.md](DEVELOPERS.md) describes the files in full, for whoever sets up a helper.
+
 ## The network lock
 
 Near the top of `index.html` is one line:
@@ -131,6 +156,7 @@ Two more guards apply to network connectors. Requests are sent with `credentials
 | Handshake tokens | The same local storage | Only inside the packets you send |
 | Access token | Session storage for the open tab | Only to the endpoint you set |
 | Export file | Wherever you save it | Only if you send it |
+| `board.json` and update files | The folder you link | Only through whatever you set up to read that folder |
 
 An export is a plain JSON file of cards and areas. It never holds the endpoint address or the access token.
 
@@ -144,6 +170,7 @@ Your employer's rules come first. This section is advice, and it does not replac
 
 - Ask your manager or IT before you put work information into any outside tool. This one is a single readable file with no dependencies, which makes it quick to review.
 - Paste a prompt only into an assistant that is approved for the information in it. In Settings you can limit prompts to card titles and dates.
+- Link only a folder your workplace allows for work files. The board reads and writes that folder and nothing else on the computer.
 - Ask the people who run your assistant before you point it at anything outside your company, this repo included. Copying the protocol in by hand avoids the question.
 - Keep internal host names, routes, tokens and sample data out of this repo. `connector.local.js` is ignored by git for that reason, and so are export files.
 - This project does not script or automate another application's screen, and it does not reuse a signed-in session. Connect through an API the service owner has approved, or use the paste bridge.
@@ -153,7 +180,7 @@ Your employer's rules come first. This section is advice, and it does not replac
 
 Send people `index.html`. For an internal setup, send your edited copy with the lock line and `connector.local.js` alongside it, through an internal channel.
 
-Each person has their own board. To hand cards over, export your board and have the other person choose "Import and merge". When both sides hold the same card, the newer copy wins. Pathway results travel with the card.
+Each person has their own board. To hand cards over, export your board and have the other person choose "Import and merge". The board shows what will change first, and nothing changes until they apply it. If they edited a card after your copy was made, they choose which version to keep. Cards that came from a file are marked until they are edited. Pathway results travel with the card.
 
 There is no live shared board. That would need a server, and this project does not have one.
 
@@ -185,11 +212,15 @@ npm test
 
 The suite drives the page in a real browser. It checks that the page makes zero network requests on load, that a live server off the lock list receives nothing, that hostile markup in an import or a reply is shown as text, and that the access token never reaches local storage. It also feeds the board framed, sloppy, cut-off and wrongly addressed replies and checks where each one lands.
 
-The replies in the suite are written by hand. No test runs against a real model.
+It also runs folder sync end to end: linking, update files, conflicts, broken files, pausing, a reload, a second tab and the browser asking again.
+
+The replies in the suite are written by hand. No test runs against a real model. Headless Chrome cannot use a folder a person picks, so the folder tests use a folder private to the browser in its place.
 
 ## Limits
 
-- No sync between devices or people. Export and import is the only transfer.
+- There is no live board shared between people. Folder sync connects one board to the helpers that can reach its folder. Export and import move cards between people.
+- Folder sync needs a browser that lets a page use a folder, such as Chrome or Edge on a computer.
+- The inbox is read only while a board tab is open, about once a minute.
 - The HTTP connector needs an endpoint that accepts calls from a browser (CORS).
 - A step result holds up to 12 items and a 2,000 character summary.
 

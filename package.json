@@ -1,6 +1,6 @@
 {
   "name": "work-kanban",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "One-file kanban board with a bridge to your chat assistant",
   "license": "MIT",

@@ -24,6 +24,9 @@
   What send() returns
     A string with the assistant's reply. Throw an Error with a short message if the call fails.
 
+  This file can also bring outside changes in with WorkKanban.applyUpdate(update). The rules are the
+  ones in DEVELOPERS.md, and changes to cards the person edited since are held for them.
+
   Keep anything that belongs to your employer out of the public repo:
   host names, routes, request shapes, tokens and sample data all stay in connector.local.js.
 */

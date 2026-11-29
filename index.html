@@ -67,6 +67,7 @@ button{cursor:pointer}
 .ib[aria-pressed="false"]{color:var(--ink-3);background:var(--tray)}
 .ib[aria-expanded="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink)}
 .ib.ai{color:var(--accent-ink);border-color:var(--accent);background:var(--accent-soft)}
+.ib.warn,.ib.warn[aria-pressed="false"]{color:var(--warn);border-color:var(--warn);background:var(--warn-soft)}
 #new-top{display:none;flex:none;height:38px}
 @media (max-width:430px){.bar{padding:10px 12px;gap:8px}.bar-right{gap:4px}.ib{width:34px;height:34px}}
 .searchbar{flex:none;padding:8px 16px;background:var(--surface);border-bottom:1px solid var(--line)}
@@ -108,7 +109,9 @@ button{cursor:pointer}
 .chip-f.hot[aria-pressed="true"] i{color:inherit;opacity:1}
 
 .notice{flex:none;margin:0 16px 10px;padding:9px 12px;border-radius:8px;background:var(--warn-soft);border:1px solid var(--line);border-left:3px solid var(--warn);color:var(--ink);font:400 13px/1.35 var(--body)}
-.notice[hidden]{display:none}
+.notice{display:flex;align-items:center;gap:10px}
+.notice span{flex:1;min-width:0}
+.notice .nb{flex:none;border:1px solid var(--line-2);background:var(--surface);color:var(--ink);border-radius:6px;padding:6px 11px;font:600 12.5px/1 var(--body)}
 
 /* lanes */
 .board{flex:1;min-height:0;display:flex;gap:10px;padding:2px 16px 16px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scroll-padding:0 16px;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
@@ -258,6 +261,20 @@ select.f-in{appearance:none;-webkit-appearance:none;padding-right:32px;backgroun
 .step span.tick[aria-checked="true"]{color:var(--surface)}
 .step span.tick.bad{background:var(--crit-soft);border-color:var(--crit);color:var(--crit)}
 .mv.armed{border-color:var(--crit);color:var(--crit)}
+#set-sync{display:flex;flex-direction:column;gap:10px}
+#set-sync .fld{margin-top:4px}
+.chip.who{color:var(--ink);font-weight:600}
+.chip.ext{background:var(--accent-soft);border-color:transparent;color:var(--accent-ink)}
+.ia{flex:none;width:32px;height:42px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);display:grid;place-items:center}
+.ia[disabled]{opacity:.35;pointer-events:none}
+.rv-list{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:5px}
+.rv{display:flex;align-items:baseline;gap:10px;padding:7px 10px;border-radius:8px;border:1px solid var(--line);border-left:3px solid var(--accent);background:var(--bg);font:400 13.5px/1.35 var(--body);color:var(--ink)}
+.rv b{flex:none;min-width:22px;font:600 13px/1 var(--mono);font-variant-numeric:tabular-nums}
+.rv.warn{border-left-color:var(--warn)}
+.rv.dim{border-left-color:var(--line-2);color:var(--ink-2)}
+.cf{display:flex;flex-direction:column;gap:6px;padding:8px 0;border-top:1px solid var(--line)}
+.cf-t b{display:block;font:600 14px/1.3 var(--body);color:var(--ink);overflow-wrap:anywhere}
+.cf-t small{display:block;margin-top:2px;font:500 11.5px/1.35 var(--mono);color:var(--ink-3)}
 .rm.armed{color:var(--crit);background:var(--crit-soft)}
 @media (min-width:760px){
   .sheet{left:50%;right:auto;bottom:auto;top:50%;width:560px;max-height:88%;border-radius:12px;border:1px solid var(--line);transform:translate(-50%,-48%) scale(.97);opacity:0;transition:transform .2s var(--soft),opacity .16s,visibility 0s .2s;box-shadow:var(--shadow-lift)}
@@ -300,6 +317,7 @@ select.f-in{appearance:none;-webkit-appearance:none;padding-right:32px;backgroun
     <button class="ib" id="search-btn" type="button" aria-label="Search cards" aria-expanded="false"></button>
     <button class="ib ai" id="ai-btn" type="button" aria-label="Assistant"></button>
     <button class="ib" id="set-btn" type="button" aria-label="Settings"></button>
+    <button class="ib" id="sync-btn" type="button" aria-label="Folder sync" hidden></button>
     <button class="ib" id="sound" type="button" aria-pressed="false" aria-label="Sound off"></button>
     <button class="btn primary" id="new-top" type="button"></button>
   </div>
@@ -388,6 +406,11 @@ const I={
   up:'<path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 19.5h14"/>',
   copy:'<rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/>',
   again:'<path d="M19 12a7 7 0 1 1-2.1-5"/><path d="M19 4.5V8h-3.5"/>',
+  folder:'<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',
+  chevU:'<path d="M6 14.5l6-6 6 6"/>',
+  chevD:'<path d="M6 9.5l6 6 6-6"/>',
+  sync:'<path d="M19.5 9A8 8 0 0 0 5 7.5M4.5 15A8 8 0 0 0 19 16.5"/><path d="M19.5 4v5h-5M4.5 20v-5h5"/>',
+  syncOff:'<path d="M19.5 9A8 8 0 0 0 5 7.5M4.5 15A8 8 0 0 0 19 16.5"/><path d="M19.5 4v5h-5M4.5 20v-5h5"/><path d="M4 4l16 16"/>',
   gauge:'<path d="M4.5 16.5a8 8 0 1 1 15 0"/><path d="M12 13.5l3.5-5"/><circle cx="12" cy="14" r="1"/>',
   son:'<path d="M4 10v4h3.5L12 18V6L7.5 10z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
   soff:'<path d="M4 10v4h3.5L12 18V6L7.5 10z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>'
@@ -422,7 +445,7 @@ const RANKS=['Apprentice','Technician','Engineer I','Engineer II','Senior Engine
 const ST=byKey(STATUSES),OW=byKey(OWNERS),TY=Object.create(null);TYPES.forEach(t=>{TY[t[0]]=t[1];});
 
 /* ---------- storage: this browser only ---------- */
-const KEY={cards:'wk-cards-v1',cfg:'wk-config-v1',sound:'wk-sound',seeded:'wk-seeded',token:'wk-ai-token',packets:'wk-packets-v1'};
+const KEY={cards:'wk-cards-v1',cfg:'wk-config-v1',sound:'wk-sound',seeded:'wk-seeded',token:'wk-ai-token',packets:'wk-packets-v1',held:'wk-held-v1'};
 const mem=Object.create(null);
 const store={
   ok:true,
@@ -440,7 +463,8 @@ function cleanAreas(list){
     const base=typeof a.key==='string'&&/^[a-z0-9][a-z0-9-]{0,23}$/.test(a.key)?a.key:slug(name);
     let key=base,n=2;while(seen.has(key))key=base.slice(0,20)+'-'+n++;
     seen.add(key);
-    out.push({key,name,c:typeof a.c==='string'&&/^#[0-9a-f]{6}$/i.test(a.c)?a.c:PALETTE[out.length%PALETTE.length],ico:typeof a.ico==='string'&&has(I,a.ico)?a.ico:'layers'});
+    const was=Array.isArray(a.was)?[...new Set(a.was.filter(k=>typeof k==='string'&&/^[a-z0-9][a-z0-9-]{0,23}$/.test(k)&&k!==key))].slice(0,8):[];
+    out.push({key,name,c:typeof a.c==='string'&&/^#[0-9a-f]{6}$/i.test(a.c)?a.c:PALETTE[out.length%PALETTE.length],ico:typeof a.ico==='string'&&has(I,a.ico)?a.ico:'layers',was});
     if(out.length>=12)break;
   }
   return out.length?out:DEFAULT_AREAS.map(a=>({...a}));
@@ -448,22 +472,30 @@ function cleanAreas(list){
 function loadCfg(){
   const r=store.read(KEY.cfg),o=r&&typeof r==='object'?r:{},ai=o.ai&&typeof o.ai==='object'?o.ai:{};
   const s=(v,m,d)=>typeof v==='string'&&v.trim()?v.trim().slice(0,m):d;
-  const pf=ai.profile&&typeof ai.profile==='object'?ai.profile:null;
+  const pf=ai.profile&&typeof ai.profile==='object'?ai.profile:null,sy=o.sync&&typeof o.sync==='object'?o.sync:{};
   return{
     name:s(o.name,40,'My work'),initials:s(o.initials,3,'ME').toUpperCase(),unit:o.unit==='h'?'h':'$',
     areas:cleanAreas(o.areas),lastExport:s(o.lastExport,40,''),
+    sync:{linked:s(sy.linked,80,''),paused:!!sy.paused,auto:sy.auto!==false},
     ai:{mode:s(ai.mode,24,'bridge'),label:s(ai.label,24,'Assistant'),url:s(ai.url,500,''),model:s(ai.model,80,''),notes:ai.notes!==false,votes:ai.votes===3?3:1,
       profile:pf?{fmt:pf.fmt==='lines'?'lines':'json',guard:!!pf.guard,small:!!pf.small,score:Math.max(0,Math.min(7,Math.floor(+pf.score)||0)),total:7,at:s(pf.at,40,'')}:null}
   };
 }
-let CFG=loadCfg(),AREAS=CFG.areas,AR=byKey(AREAS),cfgRev=0;
+let CFG=loadCfg(),AREAS,AR,ALIAS,cfgRev=0;
+/* An area keeps the codes it had before a rename, so older files and helpers still land in the right place. */
+function setAreas(){
+  AREAS=CFG.areas;AR=byKey(AREAS);ALIAS=Object.create(null);
+  for(const a of AREAS)for(const k of a.was||[])if(!AR[k]&&!ALIAS[k])ALIAS[k]=a.key;
+}
+setAreas();
+function areaOf(k){return typeof k==='string'?(AR[k]?k:(ALIAS[k]||'')):'';}
 function saveCfg(){store.write(KEY.cfg,CFG);}
 function nameOwners(){OWNERS[1].name=CFG.ai.label;OWNERS[2].name='You and '+CFG.ai.label;}
 /* The access token lives in sessionStorage: this tab only, gone when the tab closes, never exported. */
 let aiToken='';try{aiToken=sessionStorage.getItem(KEY.token)||'';}catch(e){}
 function setToken(v){aiToken=v;try{if(v)sessionStorage.setItem(KEY.token,v);else sessionStorage.removeItem(KEY.token);}catch(e){}}
 
-const S={cards:new Map(),group:'status',filter:{kind:'all'},query:'',canWrite:true,loaded:false,hudHold:0};
+const S={cards:new Map(),group:'status',filter:{kind:'all'},query:'',canWrite:true,loaded:false,hudHold:0,seen:new Set(),gone:new Set(),held:[]};
 const board=$('#board');let medal=null;
 
 /* ---------- data helpers ---------- */
@@ -476,12 +508,20 @@ function norm(id,d){
   const str=(v,m)=>typeof v==='string'?v.slice(0,m||4000):'';const num=v=>typeof v==='number'||typeof v==='string'?(Number.isFinite(+v)?+v:0):0;
   const pick=(m,v,def)=>typeof v==='string'&&m[v]?v:def;
   return{id,title:str(d.title,300).trim()||'Untitled',note:str(d.note),
-    status:pick(ST,d.status,'inbox'),area:pick(AR,d.area,AREAS[0].key),type:pick(TY,d.type,'action'),owner:pick(OW,d.owner,'you'),
+    status:pick(ST,d.status,'inbox'),area:areaOf(d.area)||AREAS[0].key,type:pick(TY,d.type,'action'),owner:pick(OW,d.owner,'you'),
     due:typeof d.due==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d.due)&&!isNaN(parseDay(d.due))?d.due:'',value:Math.min(1e12,Math.max(0,num(d.value))),
     steps:Array.isArray(d.steps)?d.steps.slice(0,40).map(s=>({t:str(s&&s.t,300).trim(),d:!!(s&&s.d)})).filter(s=>s.t):[],
     src:str(d.src,120),url:okUrl(d.url),
     order:num(d.order),queue:!!d.queue,xp:Math.min(1e6,Math.max(0,num(d.xp))),doneAt:str(d.doneAt,40),
-    createdAt:str(d.createdAt,40),updatedAt:str(d.updatedAt,40),by:d.by==='ai'?'ai':'you',mesh:normMesh(d.mesh)};
+    createdAt:str(d.createdAt,40),updatedAt:str(d.updatedAt,40),by:d.by==='ai'?'ai':'you',mesh:normMesh(d.mesh),
+    who:str(d.who,60).replace(/^[@\s]+/,'').trim().slice(0,40),sample:!!d.sample,ext:normExt(d.ext)};
+}
+/* ext records the last change that came from outside the board: a file, the linked folder or an add-on. */
+function normExt(x){
+  if(!x||typeof x!=='object')return null;
+  const s=(v,m)=>typeof v==='string'?v.slice(0,m):'';
+  const at=s(x.at,40),inn=s(x.in,40);
+  return at||inn?{at,in:inn,by:s(x.by,40).trim()}:null;
 }
 function body(c){const o={...c};delete o.id;return o;}
 function today(){const d=new Date();return new Date(d.getFullYear(),d.getMonth(),d.getDate());}
@@ -523,7 +563,7 @@ function totals(){
 }
 function passes(c){
   const f=S.filter;
-  if(S.query&&!(c.title+' '+c.note+' '+AR[c.area].name+' '+c.src).toLowerCase().includes(S.query))return false;
+  if(S.query&&!(c.title+' '+c.note+' '+AR[c.area].name+' '+c.src+' '+c.who).toLowerCase().includes(S.query))return false;
   if(f.kind==='area')return c.area===f.area;
   if(f.kind==='overdue')return c.status!=='done'&&!!c.due&&dayDiff(c.due)<0;
   if(f.kind==='week')return c.status!=='done'&&!!c.due&&dayDiff(c.due)<=7;
@@ -670,8 +710,12 @@ const fx=(()=>{
 })();
 
 function toast(msg){const t=h('div',{class:'toast',text:msg});$('#toasts').append(t);setTimeout(()=>{t.style.transition='opacity .3s, transform .3s';t.style.opacity='0';t.style.transform='translateY(8px)';setTimeout(()=>t.remove(),320);},3200);}
-const notes={conn:null,empty:null};
-function paintNotice(){const n=$('#notice'),m=notes.conn||notes.empty;n.hidden=!m;n.textContent=m||'';}
+const notes={conn:null,sync:null,held:null,empty:null};
+function paintNotice(){
+  const n=$('#notice'),m=notes.conn||notes.sync||notes.held||notes.empty;n.hidden=!m;n.textContent='';if(!m)return;
+  if(typeof m==='string'){n.textContent=m;return;}
+  n.append(h('span',{text:m.text}),m.act?h('button',{class:'nb',type:'button',id:'notice-act',onclick:m.act.fn},m.act.label):null);
+}
 function copyText(text,okMsg,onFail){
   const legacy=()=>{
     try{const ta=h('textarea',{style:'position:fixed;left:-999px;top:0;opacity:0'});ta.value=text;document.body.append(ta);ta.select();const ok=document.execCommand('copy');ta.remove();if(ok){toast(okMsg);return;}}catch(e){}
@@ -681,27 +725,52 @@ function copyText(text,okMsg,onFail){
   legacy();
 }
 
-/* ---------- saving ---------- */
+/* ---------- saving ----------
+   Several tabs, or an add-on, can write the same board. Every save reads what is stored first and merges card by card:
+   the newer change to a card wins, cards added elsewhere are kept, and a card deleted elsewhere is removed here too. */
 let batching=false,dirty=false,saveTimer=0;
 function applyLocal(id,patch){const cur=S.cards.get(id);S.cards.set(id,norm(id,{...(cur||{}),...patch}));}
 function persist(){dirty=true;clearTimeout(saveTimer);saveTimer=setTimeout(flush,120);}
+function readStored(){
+  const raw=store.read(KEY.cards),m=new Map();
+  if(Array.isArray(raw))for(const d of raw){if(!d||typeof d!=='object')continue;const id=okId(d.id);if(id&&!m.has(id))m.set(id,norm(id,d));}
+  return m;
+}
+/* mine=true when this tab is about to save: on a tie its own copy wins. On a tie from another tab's save, theirs wins,
+   because a tie with different content is a change that does not move the clock, such as an area code following a rename. */
+function mergeIn(inc,mine){
+  let ch=false;
+  for(const [id,c] of inc){
+    if(S.gone.has(id))continue;
+    const cur=S.cards.get(id),a=c.updatedAt||'',b=cur?cur.updatedAt||'':'';
+    if(!cur||a>b||(!mine&&a===b&&JSON.stringify(c)!==JSON.stringify(cur))){S.cards.set(id,c);ch=true;}
+  }
+  for(const id of S.seen)if(!inc.has(id)&&S.cards.has(id)){S.cards.delete(id);ch=true;}
+  S.seen=new Set(inc.keys());
+  return ch;
+}
 function flush(){
   clearTimeout(saveTimer);if(!dirty)return;dirty=false;
+  const ch=mergeIn(readStored(),true);
   const ok=store.write(KEY.cards,[...S.cards.values()]);
+  S.seen=new Set(S.cards.keys());S.gone.clear();
   notes.conn=ok?null:'This browser is not saving the board. Export a backup from Settings before you close the tab.';
-  paintNotice();paintSync();
+  paintNotice();paintSync();if(ch)render();syncDirty();
 }
 function save(id,patch,create){
   applyLocal(id,{...patch,updatedAt:new Date().toISOString()});
   persist();if(!batching)render();
 }
-function removeCard(id){S.cards.delete(id);persist();render();}
+function forget(id){S.cards.delete(id);S.gone.add(id);}
+function removeCard(id){forget(id);persist();render();}
 function loadCards(){
   const raw=store.read(KEY.cards),m=new Map();
   if(Array.isArray(raw))for(const d of raw){if(!d||typeof d!=='object')continue;const id=okId(d.id)||newId();if(!m.has(id))m.set(id,norm(id,d));}
-  S.cards=m;S.loaded=true;
+  S.cards=m;S.loaded=true;S.seen=new Set(m.keys());
 }
 function renorm(){for(const [id,c] of S.cards)S.cards.set(id,norm(id,c));persist();}
+const SAMPLE_TITLES=new Set(['Start here: how this board works','Turn meeting notes into cards','Weekly status report','Root cause on the repeat defect','Supplier reply on lead time','Set up this board']);
+function isSample(c){return c.sample||(SAMPLE_TITLES.has(c.title)&&c.by==='you'&&!c.ext);}
 function seed(){
   const iso=new Date().toISOString(),day=n=>{const d=today();d.setDate(d.getDate()+n);return dayKey(d);};
   const A=k=>AR[k]?k:AREAS[0].key,base=minOrder('inbox');
@@ -710,9 +779,9 @@ function seed(){
     {title:'Turn meeting notes into cards',note:'Tap the spark button, paste your notes, copy the prompt into your chat assistant, then paste its reply back here.',status:'next',area:A('meetings'),type:'idea',owner:'both'},
     {title:'Weekly status report',note:'The assistant panel can draft this from the board.',status:'next',area:A('data'),type:'action',due:day(2)},
     {title:'Root cause on the repeat defect',note:'Example card on the Solve pathway. Tap the spark button to send its first step to your assistant.',status:'doing',area:A('quality'),type:'issue',due:day(5),value:1200,mesh:{p:'solve',o:{}},steps:[{t:'Pull the last 30 days of data',d:true},{t:'Pareto by failure mode',d:true},{t:'Run 5 whys with the line lead'},{t:'Agree containment'}]},
-    {title:'Supplier reply on lead time',note:'Example of an overdue card that is waiting on someone else.',status:'waiting',area:A('requests'),type:'follow',due:day(-1)},
+    {title:'Supplier reply on lead time',note:'Example of an overdue card that is waiting on someone else. "Next step with" names who holds it.',status:'waiting',area:A('requests'),type:'follow',due:day(-1),who:'Supplier'},
     {title:'Set up this board',status:'done',area:A('admin'),type:'admin',doneAt:iso,xp:20}];
-  list.forEach((d,i)=>{const id=newId();S.cards.set(id,norm(id,{...d,order:base-16*(list.length-i),createdAt:iso,updatedAt:iso,by:'you'}));});
+  list.forEach((d,i)=>{const id=newId();S.cards.set(id,norm(id,{...d,order:base-16*(list.length-i),createdAt:iso,updatedAt:iso,by:'you',sample:true}));});
   persist();
 }
 window.addEventListener('pagehide',flush);
@@ -738,7 +807,7 @@ function avatars(owner){
 }
 function cardEl(c){
   let el=els.get(c.id);
-  const sig=JSON.stringify([c.title,c.note,c.status,c.area,c.type,c.owner,c.due,c.value,c.steps,c.queue,c.xp,c.doneAt,c.src,c.url,S.group,dayKey(new Date()),cfgRev,c.mesh.p,Object.keys(c.mesh.o).length]);
+  const sig=JSON.stringify([c.title,c.note,c.status,c.area,c.type,c.owner,c.due,c.value,c.steps,c.queue,c.xp,c.doneAt,c.src,c.url,S.group,dayKey(new Date()),cfgRev,c.mesh.p,Object.keys(c.mesh.o).length,c.who,fromOutside(c)]);
   if(el&&el._sig===sig)return el;
   if(!el){el=h('article',{class:'card',tabindex:'0',role:'button','data-id':c.id});els.set(c.id,el);bindCard(el);}
   el._sig=sig;const a=AR[c.area];
@@ -752,12 +821,16 @@ function cardEl(c){
   if(S.group!=='status')chips.append(h('span',{class:'chip st',style:'--sc:'+ST[c.status].c,text:ST[c.status].name}));
   if(c.status==='done'){const d=new Date(c.doneAt);chips.append(h('span',{class:'chip xp',text:(isNaN(d)?'Done':'Done '+fmtDate(d))+(c.xp?' · +'+c.xp+' XP':'')}));}
   else{const di=dueInfo(c);if(di)chips.append(h('span',{class:'chip '+di.cls,text:di.label}));}
+  if(c.who)chips.append(h('span',{class:'chip who',title:'Next step with '+c.who,text:'@'+c.who}));
+  const fo=fromOutside(c);if(fo)chips.append(h('span',{class:'chip ext',title:'The last change to this card came from '+(c.ext.by||'an imported file')},ico(I.down,11),fo));
   if(c.value>0)chips.append(h('span',{class:'chip value',text:fmtVal(c.value)+(c.status==='done'?(CFG.unit==='h'?' saved':' secured'):' at stake')}));
   if(c.mesh.p&&c.status!=='done'){const st=PATHS[c.mesh.p].stages;chips.append(h('span',{class:'chip queue',title:PATHS[c.mesh.p].name+' with '+CFG.ai.label},ico(I.spark,11),PATHS[c.mesh.p].short+' '+st.filter(x=>c.mesh.o[x]).length+'/'+st.length));}
   if(c.url)chips.append(h('a',{class:'chip src',href:c.url,target:'_blank',rel:'noopener noreferrer',draggable:'false'},ico(I.link,11),c.src||'Link'));
   el.append(chips);
   return el;
 }
+/* A card shows where its last change came from until you edit it yourself. */
+function fromOutside(c){return c.ext&&c.ext.at&&c.ext.at===c.updatedAt?(c.ext.by?'from '+c.ext.by:'Imported'):'';}
 function fly(el,a,b){
   const g=el.cloneNode(true);g.classList.remove('pressed');g.classList.add('ghost');g.style.width=a.width+'px';
   document.body.append(g);el.style.visibility='hidden';
@@ -861,7 +934,8 @@ function hud(){
 }
 function paintSync(){
   let s=store.ok?'Saved in this browser':'Not saved: storage is blocked';
-  if(CFG.lastExport){const d=new Date(CFG.lastExport);if(!isNaN(d))s+=' · backup '+fmtDate(d);}
+  const f=syncLine();
+  if(f)s=f;else if(CFG.lastExport){const d=new Date(CFG.lastExport);if(!isNaN(d))s+=' · backup '+fmtDate(d);}
   $('#sync-line').textContent=s;
 }
 function moveThumb(){
@@ -870,9 +944,9 @@ function moveThumb(){
 }
 /* Call after any settings change. rebuild=true when areas or labels changed and the lanes must be redrawn. */
 function cfgChanged(rebuild){
-  saveCfg();cfgRev++;AREAS=CFG.areas;AR=byKey(AREAS);nameOwners();
+  saveCfg();cfgRev++;setAreas();nameOwners();
   if(rebuild){renorm();buildChips();builtGroup=null;}
-  paintLabels();paintSync();render();
+  paintLabels();paintSync();render();syncDirty();
 }
 
 /* ---------- moving cards ---------- */
@@ -1309,6 +1383,387 @@ function scoreHello(txt,ent){
   return{checks,score,total:7,profile:{fmt:J?'json':'lines',guard:!checks[4][1],small:!(checks[3][1]&&checks[6][1]),score,total:7,at:new Date().toISOString()}};
 }
 
+/* ---------- updates from outside the board ----------
+   Every outside change takes one path: a manual import, a file in the linked folder's inbox, or an add-on calling
+   WorkKanban.applyUpdate(). planUpdate() works out what would change without touching the board. applyPlan() applies it.
+   A change to a card you edited after the outside copy was made is a conflict. It is never applied without you. */
+const PATCH_FIELDS=['title','note','status','area','type','owner','who','due','value','steps','url','src','mesh','doneAt','xp','queue'];
+const FIELD_NAMES={title:'title',note:'notes',status:'lane',area:'area',type:'type',owner:'owner',who:'next step with',due:'due date',value:'value',steps:'steps',url:'link',mesh:'pathway results'};
+function fieldNames(keys){const out=[...new Set(keys.map(k=>FIELD_NAMES[k]).filter(Boolean))];return out.length?out.join(', '):'details';}
+function humanize(k){const t=String(k).replace(/[-_]+/g,' ').trim();return(t.charAt(0).toUpperCase()+t.slice(1)).slice(0,40)||'New area';}
+function planUpdate(o,opt){
+  opt=opt||{};
+  const from=typeof o.from==='string'?o.from.trim().replace(/[\u0000-\u001f]/g,'').slice(0,40):'';
+  const plan={src:opt.src||'import',label:String(opt.label||'').slice(0,120),from,replace:!!opt.replace,unit:'',
+    areas:[],add:[],upd:[],conf:[],skip:0,same:0,lost:0,bad:0,drop:0,gone:0,replies:[]};
+  const b=o.board&&typeof o.board==='object'?o.board:{};
+  const cards=Array.isArray(o.cards)?o.cards.slice(0,2000):[];
+  if(plan.replace){
+    plan.areas=cleanAreas(b.areas);plan.unit=b.unit==='h'||b.unit==='$'?b.unit:'';plan.drop=S.cards.size;
+    const ok=k=>plan.areas.some(a=>a.key===k)||plan.areas.some(a=>a.was.includes(k));
+    for(const d of cards){
+      if(!d||typeof d!=='object'){plan.bad++;continue;}
+      if(typeof d.area==='string'&&d.area&&!ok(d.area))plan.lost++;
+      plan.add.push({id:okId(d.id)||newId(),data:d});
+    }
+    return plan;
+  }
+  /* Areas this board does not know are added, named from the file when it says. Past twelve they cannot be, and the card goes to the first area. */
+  const named=Object.create(null);
+  if(Array.isArray(b.areas))for(const a of b.areas)if(a&&typeof a==='object'&&typeof a.key==='string'&&typeof a.name==='string')named[a.key]=a;
+  const fresh=a=>plan.areas.find(x=>x.key===a);
+  const addArea=k=>{
+    if(!/^[a-z0-9][a-z0-9-]{0,23}$/.test(k))return'';
+    if(fresh(k))return k;
+    if(CFG.areas.length+plan.areas.length>=12)return'';
+    const src=named[k]||{},nm=typeof src.name==='string'&&src.name.trim()?src.name.trim().slice(0,40):humanize(k);
+    plan.areas.push({key:k,name:nm,c:typeof src.c==='string'&&/^#[0-9a-f]{6}$/i.test(src.c)?src.c:PALETTE[(CFG.areas.length+plan.areas.length)%PALETTE.length],ico:typeof src.ico==='string'&&has(I,src.ico)?src.ico:'layers',was:[]});
+    return k;
+  };
+  for(const k in named)if(!areaOf(k))addArea(k);
+  const mapArea=k=>{
+    if(typeof k!=='string'||!k)return undefined;
+    const r=areaOf(k)||(fresh(k)?k:'')||addArea(k);
+    if(!r){plan.lost++;return AREAS[0].key;}
+    return r;
+  };
+  const by=from||(plan.src==='import'?'':'helper');
+  for(const d of cards){
+    if(!d||typeof d!=='object'){plan.bad++;continue;}
+    const id=okId(d.id),cur=id?S.cards.get(id):null;
+    /* An update that names a base was made from a card on this board. If that card is gone, the person deleted it. */
+    if(!cur&&id&&typeof d.base==='string'){plan.gone++;continue;}
+    if(!cur){
+      const data={...d};if('area' in d)data.area=mapArea(d.area);
+      if(typeof d.addNote==='string'&&d.addNote.trim())data.note=((typeof d.note==='string'&&d.note?d.note+'\n\n':'')+d.addNote.trim()).slice(0,4000);
+      if(Array.isArray(d.addSteps))data.steps=[...(Array.isArray(d.steps)?d.steps:[]),...d.addSteps.filter(t=>typeof t==='string').map(t=>({t,d:false}))];
+      plan.add.push({id:id||newId(),data});
+      continue;
+    }
+    const patch=patchOf(d,cur,mapArea,by);
+    if(!Object.keys(patch).length){plan.same++;continue;}
+    const base=typeof d.base==='string'?d.base:null,inAt=typeof d.updatedAt==='string'?d.updatedAt.slice(0,40):'',mine=cur.updatedAt||'';
+    let changed=false;
+    if(base!==null)changed=mine>base;
+    else if(cur.ext){
+      if(inAt&&cur.ext.in&&inAt<=cur.ext.in){plan.same++;continue;}
+      changed=mine>(cur.ext.at||'');
+    }else if(inAt&&mine>=inAt){plan.skip++;continue;}
+    (changed?plan.conf:plan.upd).push({id,title:cur.title,patch,inAt,fields:fieldNames(Object.keys(patch))});
+  }
+  if(Array.isArray(o.replies))for(const raw of o.replies.slice(0,50)){
+    if(typeof raw!=='string'){plan.bad++;continue;}
+    const txt=raw.slice(0,20000),tok=findToken(txt),ent=tok?S.pk.get(tok):null;
+    const c=ent&&ent.k==='cell'?S.cards.get(ent.c):null;
+    if(!c||!c.mesh.p||!PATHS[c.mesh.p].stages.includes(ent.st)){plan.bad++;continue;}
+    const r=readCell(txt);fitCell(ent.st,r);
+    if(!r.s&&!r.items.length){plan.bad++;continue;}
+    plan.replies.push({id:c.id,st:ent.st,title:c.title,text:txt,ok:r.hs==='ok'});
+  }
+  return plan;
+}
+/* Only the fields an update names, and only those that would change the card. */
+function patchOf(d,cur,mapArea,by){
+  const p={};
+  for(const f of PATCH_FIELDS)if(has(d,f))p[f]=d[f];
+  if('area' in p)p.area=mapArea(p.area);
+  if(typeof d.addNote==='string'&&d.addNote.trim())
+    p.note=(((typeof p.note==='string'?p.note:cur.note)||'')+((typeof p.note==='string'?p.note:cur.note)?'\n\n':'')+(by||'Update')+', '+fmtDate(new Date())+':\n'+d.addNote.trim()).slice(0,4000);
+  if(Array.isArray(d.addSteps)){
+    const steps=(Array.isArray(p.steps)?p.steps:cur.steps).map(s=>({...s}));
+    for(const t of d.addSteps){if(typeof t!=='string'||!t.trim()||steps.length>=40)continue;if(!steps.some(s=>s.t===t.trim()))steps.push({t:t.trim().slice(0,300),d:false});}
+    p.steps=steps;
+  }
+  if(p.status==='done'&&cur.status!=='done'){if(!has(d,'xp'))p.xp=xpFor(cur);if(!has(d,'doneAt'))p.doneAt=new Date().toISOString();p.queue=false;}
+  if(typeof p.status==='string'&&p.status!=='done'&&cur.status==='done'){p.doneAt='';p.xp=0;}
+  const nx=norm(cur.id,{...cur,...p}),out={};
+  for(const k of Object.keys(p))if(JSON.stringify(nx[k])!==JSON.stringify(cur[k]))out[k]=nx[k];
+  return out;
+}
+function takePatch(u,by){
+  const cur=S.cards.get(u.id);if(!cur)return false;
+  const at=new Date().toISOString(),p={...u.patch};
+  if(p.status&&p.status!==cur.status)p.order=minOrder(p.status,u.id)-1;
+  S.cards.set(u.id,norm(u.id,{...cur,...p,updatedAt:at,ext:{at,in:u.inAt||at,by}}));
+  return true;
+}
+/* Keeping your version remembers which outside copy you said no to, so the same file does not ask again. */
+function keepMine(u){
+  const cur=S.cards.get(u.id);if(!cur||!u.inAt)return;
+  S.cards.set(u.id,norm(u.id,{...cur,ext:{at:cur.ext?cur.ext.at:'',in:u.inAt,by:cur.ext?cur.ext.by:''}}));
+}
+function applyPlan(plan,opt){
+  opt=opt||{};
+  const by=plan.src==='import'?'':(plan.from||'helper'),choice=opt.choices||new Map(),res={added:0,updated:0,held:0,filed:0,kept:0};
+  const areasBefore=CFG.areas.length;
+  if(plan.replace){
+    for(const id of S.cards.keys())S.gone.add(id);
+    S.cards=new Map();CFG.areas=plan.areas;if(plan.unit)CFG.unit=plan.unit;
+  }else for(const a of plan.areas){if(CFG.areas.length>=12)break;if(!CFG.areas.some(x=>x.key===a.key))CFG.areas.push(a);}
+  setAreas();
+  const at=new Date().toISOString();
+  plan.add.forEach((x,i)=>{
+    const id=S.cards.has(x.id)?newId():x.id;S.gone.delete(id);
+    if(plan.replace){S.cards.set(id,norm(id,x.data));res.added++;return;}
+    const st=ST[x.data.status]?x.data.status:'inbox';
+    S.cards.set(id,norm(id,{...x.data,order:minOrder(st)-16*(plan.add.length-i),createdAt:typeof x.data.createdAt==='string'&&x.data.createdAt?x.data.createdAt:at,
+      updatedAt:at,ext:{at,in:typeof x.data.updatedAt==='string'?x.data.updatedAt.slice(0,40):at,by},sample:false}));
+    res.added++;
+  });
+  for(const u of plan.upd)if(takePatch(u,by))res.updated++;
+  const hold=[];
+  for(const u of plan.conf){
+    const ch=choice.get('c:'+u.id);
+    if(opt.auto&&!ch){hold.push({k:'conf',id:u.id,title:u.title,patch:u.patch,inAt:u.inAt,fields:u.fields,from:by,at});continue;}
+    if(ch==='theirs'){if(takePatch(u,by))res.updated++;}else{keepMine(u);res.kept++;}
+  }
+  for(const r of plan.replies){
+    const ch=choice.get('r:'+r.id+':'+r.st);
+    if(!r.ok&&opt.auto&&!ch){hold.push({k:'reply',id:r.id,st:r.st,title:r.title,text:r.text,from:by,at});continue;}
+    if(!r.ok&&ch!=='file')continue;
+    const c=S.cards.get(r.id);if(!c||!c.mesh.p)continue;
+    const rr=readCell(r.text);fitCell(r.st,rr);fileCell(c,r.st,rr);res.filed++;
+  }
+  if(hold.length){S.held=[...S.held,...hold].slice(-100);saveHeld();res.held=hold.length;}
+  persist();
+  if(plan.replace||CFG.areas.length!==areasBefore)cfgChanged(true);else render();
+  return res;
+}
+function saveHeld(){store.write(KEY.held,S.held);paintHeld();}
+function loadHeld(){
+  const raw=store.read(KEY.held);
+  S.held=Array.isArray(raw)?raw.filter(x=>x&&typeof x==='object'&&(x.k==='conf'||x.k==='reply')&&okId(x.id)).slice(-100):[];
+  paintHeld();
+}
+function paintHeld(){
+  const live=S.held.filter(x=>S.cards.has(x.id));
+  notes.held=live.length?{text:live.length+(live.length===1?' change from outside needs your decision.':' changes from outside need your decision.'),act:{label:'Review',fn:reviewHeld}}:null;
+  paintNotice();
+}
+/* Held items reuse the review panel. Their conflict is checked again against the card as it is now. */
+function reviewHeld(){
+  const plan={src:'held',label:'',from:'',replace:false,areas:[],add:[],upd:[],conf:[],skip:0,same:0,lost:0,bad:0,drop:0,gone:0,replies:[]};
+  for(const x of S.held){
+    const c=S.cards.get(x.id);if(!c)continue;
+    if(x.k==='conf')plan.conf.push({id:x.id,title:c.title,patch:x.patch,inAt:x.inAt,fields:typeof x.fields==='string'?x.fields:fieldNames(Object.keys(x.patch||{})),from:x.from});
+    else plan.replies.push({id:x.id,st:x.st,title:c.title,text:x.text,ok:false,from:x.from});
+  }
+  plan.from=(S.held[0]&&S.held[0].from)||'';
+  openReview(plan,{onApply:()=>{S.held=[];saveHeld();}});
+}
+
+/* ---------- the board file a helper reads ---------- */
+function boardFile(forHelpers){
+  const now=new Date().toISOString();
+  const f={app:'work-kanban',version:1,kind:forHelpers?'board':'export',exportedAt:now,
+    board:{name:CFG.name,unit:CFG.unit,areas:CFG.areas.map(a=>({key:a.key,name:a.name,c:a.c,ico:a.ico,was:a.was||[]}))},
+    cards:[...S.cards.values()]};
+  if(forHelpers){
+    f.writtenAt=now;f.protocol='WKM/1';f.assistant=CFG.ai.label;
+    /* The next step of each card on a pathway, as a ready packet, highest priority first. */
+    f.queue=candidates().slice(0,10).map(x=>{
+      const st=stageOpen(x.c),pk=cellPacket(x.c,st,'');
+      return{id:x.c.id,title:x.c.title,who:x.c.who,pathway:x.c.mesh.p,step:st,stepName:CELLS[st].name,token:'WK-'+pk.tok,why:x.why,packet:pk.text};
+    });
+  }
+  return f;
+}
+
+/* ---------- folder sync ----------
+   The board keeps board.json in a folder you pick and reads update files a helper leaves in its inbox folder.
+   Nothing listens on a port, nothing needs a key or a link, and nothing leaves the machine.
+   The browser remembers the folder. After a restart it either carries on by itself or asks for one click.
+   With several tabs open, one tab does the folder work and the others follow through the browser's storage. */
+const FS_OK=typeof window.showDirectoryPicker==='function'&&typeof indexedDB!=='undefined';
+const SY={dir:null,state:'off',why:'',readAt:0,wroteAt:0,want:false,leader:false,release:null,queued:null,busy:false,timer:0,wtimer:0,fails:0,pending:[],rejected:0};
+const idb={
+  open(){return new Promise((res,rej)=>{const r=indexedDB.open('work-kanban',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});},
+  async run(mode,fn){const db=await this.open();return new Promise((res,rej)=>{const tx=db.transaction('kv',mode),q=fn(tx.objectStore('kv'));tx.oncomplete=()=>{db.close();res(q&&q.result);};tx.onerror=tx.onabort=()=>{db.close();rej(tx.error);};});},
+  get(k){return this.run('readonly',s=>s.get(k));},
+  set(k,v){return this.run('readwrite',s=>s.put(v,k));},
+  del(k){return this.run('readwrite',s=>s.delete(k));}
+};
+function clock(t){return t?new Date(t).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}):'';}
+function syncLine(){
+  if(!CFG.sync.linked)return'';
+  const s=SY.state;
+  if(s==='on')return'Folder sync on'+(SY.readAt?' · checked '+clock(SY.readAt):'');
+  if(s==='other')return'Folder sync runs in another tab';
+  if(s==='paused')return'Folder sync paused';
+  if(s==='starting')return'Folder sync starting';
+  return'Folder sync stopped';
+}
+function setSync(state,why){
+  SY.state=state;SY.why=why||'';
+  const L=CFG.sync.linked,act={label:'Reconnect',fn:()=>syncStart(true)};
+  notes.sync=!L?null
+    :state==='locked'?{text:'Folder sync is waiting for you to allow the "'+L+'" folder again.',act}
+    :state==='lost'?{text:'The board no longer has the "'+L+'" folder. Link it again in Settings.',act:{label:'Link folder',fn:linkFolder}}
+    :state==='error'?{text:'Folder sync stopped: '+SY.why,act}
+    :SY.pending.length?{text:SY.pending.length+(SY.pending.length===1?' update file is':' update files are')+' waiting in the inbox.',act:{label:'Review',fn:reviewPending}}
+    :null;
+  paintNotice();paintSync();paintSyncBtn();
+  if(pn&&pn.kind==='set')paintSyncSettings();
+}
+function paintSyncBtn(){
+  const b=$('#sync-btn');if(!b)return;
+  b.hidden=!CFG.sync.linked;if(b.hidden)return;
+  const on=SY.state==='on'||SY.state==='other'||SY.state==='starting',bad=SY.state==='locked'||SY.state==='error'||SY.state==='lost';
+  b.innerHTML=svg(on?I.sync:I.syncOff,18);
+  b.setAttribute('aria-pressed',on?'true':'false');b.classList.toggle('warn',bad);
+  const t=on?'Folder sync is on. Click to pause.':bad?'Folder sync stopped. Click to reconnect.':'Folder sync is paused. Click to sync now.';
+  b.setAttribute('aria-label',t);b.title=t;
+}
+async function syncBoot(){
+  paintSyncBtn();
+  if(!CFG.sync.linked||!FS_OK){if(CFG.sync.linked&&!FS_OK)setSync('error','this browser does not let a page use a folder.');return;}
+  let dir=null;try{dir=await idb.get('dir');}catch(e){}
+  if(!dir){setSync('lost');return;}
+  SY.dir=dir;
+  if(CFG.sync.paused){setSync('paused');return;}
+  await syncStart(false);
+}
+async function syncStart(gesture){
+  if(!SY.dir){if(gesture)return linkFolder();setSync('lost');return false;}
+  if(CFG.sync.paused){CFG.sync.paused=false;saveCfg();}
+  let p='prompt';
+  try{p=await SY.dir.queryPermission({mode:'readwrite'});}catch(e){}
+  if(p!=='granted'&&gesture){try{p=await SY.dir.requestPermission({mode:'readwrite'});}catch(e){}}
+  if(p!=='granted'){setSync('locked');return false;}
+  if(SY.leader){syncNow();return true;}
+  if(SY.queued)return true;
+  setSync('starting');lead();return true;
+}
+function lead(){
+  if(!navigator.locks){becomeLeader();return;}
+  const ctl=new AbortController();SY.queued=ctl;
+  navigator.locks.request('wk-folder-sync',{ifAvailable:true},lock=>{
+    if(lock){SY.queued=null;return becomeLeader();}
+    setSync('other');
+    return navigator.locks.request('wk-folder-sync',{signal:ctl.signal},()=>{SY.queued=null;return becomeLeader();}).catch(()=>{});
+  }).catch(()=>{SY.queued=null;});
+}
+function becomeLeader(){
+  return new Promise(res=>{
+    SY.release=res;SY.leader=true;SY.fails=0;setSync('on');
+    clearInterval(SY.timer);SY.timer=setInterval(()=>syncNow(),30000);
+    SY.want=true;syncNow();
+  });
+}
+function stopSync(state){
+  clearInterval(SY.timer);clearTimeout(SY.wtimer);
+  if(SY.queued){SY.queued.abort();SY.queued=null;}
+  if(SY.release){SY.release();SY.release=null;}
+  SY.leader=false;setSync(state||'paused');
+}
+function syncDirty(){
+  SY.want=true;if(!SY.leader)return;
+  clearTimeout(SY.wtimer);SY.wtimer=setTimeout(()=>syncNow(),1500);
+}
+async function syncNow(){
+  if(!SY.leader||!SY.dir)return;
+  if(SY.busy){SY.again=true;return;}
+  SY.busy=true;SY.again=false;
+  try{
+    await readInbox();
+    if(SY.want||Date.now()-SY.wroteAt>300000)await writeBoard();
+    SY.readAt=Date.now();SY.fails=0;
+    if(SY.state!=='on')setSync('on');else{paintSync();if(pn&&pn.kind==='set')paintSyncSettings();}
+  }catch(e){syncFailed(e);}
+  finally{SY.busy=false;if(SY.again&&SY.leader)setTimeout(()=>syncNow(),50);}
+}
+function syncFailed(e){
+  const n=e&&e.name;
+  if(n==='NotAllowedError'||n==='SecurityError'){stopSync('locked');return;}
+  if(n==='NotFoundError'){stopSync('error');setSync('error','the "'+CFG.sync.linked+'" folder is gone or was moved.');return;}
+  /* A helper holding a file open can block one write. Try again on the next round before calling it stopped. */
+  if(++SY.fails>=3){stopSync('error');setSync('error','the folder could not be written three times in a row'+(n?' ('+n+')':'')+'.');}
+}
+async function writeBoard(){
+  flush();SY.want=false;
+  const fh=await SY.dir.getFileHandle('board.json',{create:true});
+  const w=await fh.createWritable();
+  try{await w.write(JSON.stringify(boardFile(true),null,1));await w.close();}
+  catch(e){SY.want=true;try{await w.abort();}catch(x){}throw e;}
+  SY.wroteAt=Date.now();
+}
+async function moveFile(inbox,sub,name,text){
+  const d=await inbox.getDirectoryHandle(sub,{create:true});
+  const stamp=new Date().toISOString().replace(/[:.]/g,'-').slice(0,19);
+  const fh=await d.getFileHandle(stamp+'-'+name,{create:true}),w=await fh.createWritable();
+  await w.write(text);await w.close();
+  await inbox.removeEntry(name);
+}
+async function readInbox(){
+  const inbox=await SY.dir.getDirectoryHandle('inbox',{create:true}),list=[];
+  for await(const [name,hd] of inbox.entries())if(hd.kind==='file'&&/\.json$/i.test(name)&&!name.startsWith('.'))list.push([name,hd]);
+  list.sort((a,b)=>a[0].localeCompare(b[0]));
+  const waiting=[];
+  for(const [name,hd] of list.slice(0,25)){
+    const f=await hd.getFile();
+    /* A file changed in the last two seconds may still be half written. It is read on the next round. */
+    if(Date.now()-f.lastModified<2000){SY.again=true;continue;}
+    const text=f.size<=5e6?await f.text():'';
+    let o=null;try{o=JSON.parse(text);}catch(e){}
+    if(!o||typeof o!=='object'||o.kind==='board'||(!Array.isArray(o.cards)&&!Array.isArray(o.replies))){
+      await moveFile(inbox,'rejected',name,text||'');SY.rejected++;sfx.err();
+      toast('"'+clip(name,40)+'" is not an update file. It was moved to inbox/rejected.');continue;
+    }
+    if(!CFG.sync.auto){waiting.push(name);continue;}
+    const plan=planUpdate(o,{src:'folder',label:name});
+    const res=applyPlan(plan,{auto:true});
+    await moveFile(inbox,'done',name,text);
+    const said=[];
+    if(res.added)said.push(res.added+' new');if(res.updated)said.push(res.updated+' updated');if(res.filed)said.push(res.filed+(res.filed===1?' step result':' step results'));
+    if(res.held)said.push(res.held+' to review');
+    if(said.length){sfx.add();toast('From '+(plan.from||'the inbox')+': '+said.join(', '));}
+  }
+  const before=SY.pending.join('|');SY.pending=waiting;
+  if(before!==waiting.join('|'))setSync(SY.state,SY.why);
+}
+/* Ask-first mode: an update file waits in the inbox until you apply it. */
+async function reviewPending(){
+  if(!SY.dir||!SY.pending.length)return;
+  const name=SY.pending[0];
+  try{
+    const inbox=await SY.dir.getDirectoryHandle('inbox'),hd=await inbox.getFileHandle(name),text=await (await hd.getFile()).text();
+    const o=JSON.parse(text),plan=planUpdate(o,{src:'folder',label:name});
+    openReview(plan,{onApply:async()=>{try{await moveFile(inbox,'done',name,text);}catch(e){}SY.pending=SY.pending.filter(n=>n!==name);setSync(SY.state,SY.why);syncDirty();}});
+  }catch(e){SY.pending=SY.pending.filter(n=>n!==name);setSync(SY.state,SY.why);toast('That update file could not be opened again.');}
+}
+async function linkFolder(){
+  if(!FS_OK){sfx.err();toast('This browser does not let a page use a folder. Use Export and Import instead.');return;}
+  let dir;
+  try{dir=await window.showDirectoryPicker({id:'work-kanban',mode:'readwrite'});}
+  catch(e){if(e&&e.name!=='AbortError'){sfx.err();toast('The browser did not allow that folder.');}return;}
+  stopSync('starting');SY.dir=dir;SY.pending=[];
+  let kept=true;try{await idb.set('dir',dir);}catch(e){kept=false;}
+  CFG.sync={...CFG.sync,linked:String(dir.name||'folder').slice(0,80),paused:false};saveCfg();
+  await syncStart(true);sfx.forward();
+  toast('Linked "'+CFG.sync.linked+'".'+(kept?'':' This browser will not remember it after a restart.'));
+  if(pn&&pn.kind==='set')paintSettings();
+}
+async function unlinkFolder(){
+  stopSync('off');SY.dir=null;SY.pending=[];
+  try{await idb.del('dir');}catch(e){}
+  CFG.sync={...CFG.sync,linked:'',paused:false};saveCfg();setSync('off');
+  toast('Folder unlinked. The files in it were left as they are.');
+  if(pn&&pn.kind==='set')paintSettings();
+}
+function toggleSync(){
+  if(!CFG.sync.linked){openSettings();return;}
+  if(SY.state==='on'||SY.state==='other'||SY.state==='starting'){
+    CFG.sync.paused=true;saveCfg();stopSync('paused');sfx.back();toast('Folder sync paused. Nothing is read or written until you turn it back on.');
+  }else{sfx.forward();syncStart(true).then(ok=>{if(ok)toast('Folder sync on. Checking the folder now.');});}
+}
+/* Another tab changed the link or paused sync: follow it. */
+function syncCfgChanged(prev){
+  const was=prev||{},now=CFG.sync;
+  if(was.linked!==now.linked){stopSync('off');SY.dir=null;SY.pending=[];syncBoot();return;}
+  if(now.paused&&!was.paused){stopSync('paused');return;}
+  if(!now.paused&&was.paused&&!SY.leader&&!SY.queued)syncStart(false);
+}
+
 /* ---------- card sheet ---------- */
 const sheet=$('#sheet'),scrim=$('#scrim'),shead=$('#sheet-head'),sbody=$('#sheet-body');
 const panel=$('#panel'),phead=$('#panel-head'),pbody=$('#panel-body');
@@ -1343,7 +1798,8 @@ function paintHead(){
   const d=ed.draft,a=AR[d.area];sheet.style.setProperty('--a',a.c);
   shead.textContent='';
   shead.append(h('div',null,h('div',{class:'lbl'},h('i'),a.name+' / '+TY[d.type]),
-    h('div',{class:'meta',text:ed.isNew?'New card':('Added by '+(d.by==='ai'?CFG.ai.label:'you')+(d.updatedAt&&!isNaN(new Date(d.updatedAt))?' · updated '+fmtDate(new Date(d.updatedAt)):''))})),
+    h('div',{class:'meta',text:ed.isNew?'New card':('Added by '+(d.by==='ai'?CFG.ai.label:'you')+(d.updatedAt&&!isNaN(new Date(d.updatedAt))?' · updated '+fmtDate(new Date(d.updatedAt)):'')
+      +(d.ext&&d.ext.at&&!isNaN(new Date(d.ext.at))?' · '+(d.ext.by?'from '+d.ext.by:'imported')+' '+fmtDate(new Date(d.ext.at)):''))})),
     h('button',{class:'x',type:'button','aria-label':'Close',html:svg(I.x,18),onclick:()=>closeSheet()}));
 }
 function paintMoves(){
@@ -1475,6 +1931,9 @@ function paintSheet(){
     let src='';if(u){try{src=new URL(u).hostname.replace(/^www\./,'').slice(0,120);}catch(e){}}
     commit({url:u,src});sfx.tap();
   });
+  const who=h('input',{class:'f-in',id:'f-who',type:'text',maxlength:'40',placeholder:'A teammate, a supplier or a helper',autocomplete:'off',spellcheck:'false',list:'who-list'});who.value=d.who;
+  who.addEventListener('change',()=>{const v=who.value.replace(/^[@\s]+/,'').trim().slice(0,40);who.value=v;commit({who:v});sfx.tap();});
+  const names=h('datalist',{id:'who-list'},[...new Set([...S.cards.values()].map(c=>c.who).filter(Boolean))].sort().slice(0,60).map(n=>h('option',{value:n})));
   sbody.append(
     title,note,
     h('div',{class:'sec'},h('h4',{text:ed.isNew?'Start it in':'Move to'}),h('div',{class:'moves',id:'moves'})),
@@ -1486,6 +1945,7 @@ function paintSheet(){
       h('div',{class:'fld'},h('label',{for:'f-due',text:'Due'}),due),
       h('div',{class:'fld'},h('label',{for:'f-value',text:CFG.unit==='h'?'Hours at stake':'Dollars at stake'}),val)),
     h('div',{class:'fld'},h('label',{for:'f-url',text:'Link to the ticket or document'}),link),
+    h('div',{class:'fld'},h('label',{for:'f-who',text:'Next step with'}),who,names,h('p',{class:'hint',text:'Who holds the next step, on or off the board. A helper with this name takes the card. Leave it empty and any helper can.'})),
     h('div',{class:'fld'},h('span',{class:'lab',text:'Owner'}),h('div',{class:'own',id:'own'})),
     !ed.isNew&&aiMode()!=='off'?h('div',{class:'sec'},h('h4',{text:'Pathway with '+CFG.ai.label}),h('div',{id:'path'})):null,
     h('div',{class:'acts',id:'acts'}));
@@ -1561,7 +2021,15 @@ async function httpSend(req){
 }
 connectors.http={id:'http',name:'HTTP endpoint',send:httpSend};
 /* Public hook for private connectors. See connector.example.js. */
-window.WorkKanban={version:2,protocol:PROTOCOL,registerConnector(def){
+window.WorkKanban={version:3,protocol:PROTOCOL,
+  /* For an add-on running in this page: send changes through the same checks as the inbox. Conflicts wait for the owner. */
+  applyUpdate(o){
+    if(!o||typeof o!=='object'||(!Array.isArray(o.cards)&&!Array.isArray(o.replies)))throw new Error('applyUpdate needs {cards:[...]} or {replies:[...]}');
+    return applyPlan(planUpdate(o,{src:'page'}),{auto:true});
+  },
+  board(){return JSON.parse(JSON.stringify(boardFile(true)));},
+  sync:{now(){return syncNow();},get state(){return SY.state;}},
+  registerConnector(def){
   if(!def||typeof def.id!=='string'||!/^[a-z0-9][a-z0-9-]{0,23}$/.test(def.id)||typeof def.send!=='function')throw new Error('registerConnector needs {id, name, send}');
   if(def.id==='off'||def.id==='bridge'||def.id==='http')throw new Error('That connector id is reserved');
   connectors[def.id]={id:def.id,name:String(def.name||def.id).slice(0,40),send:def.send};
@@ -1582,7 +2050,7 @@ function boardText(){
   const open=all.filter(c=>c.status!=='done').sort((x,y)=>RANKST[x.status]-RANKST[y.status]||(x.due||'9').localeCompare(y.due||'9')||x.order-y.order).slice(0,150);
   const lines=open.map(c=>{
     const st=c.steps.length?', steps '+c.steps.filter(s=>s.d).length+'/'+c.steps.length:'';
-    let s='- ['+ST[c.status].name+'] '+c.title+' ('+AR[c.area].name+', '+TY[c.type]+(c.due?', due '+c.due:'')+(c.value?', '+fmtVal(c.value):'')+st+')';
+    let s='- ['+ST[c.status].name+'] '+c.title+' ('+AR[c.area].name+', '+TY[c.type]+(c.due?', due '+c.due:'')+(c.value?', '+fmtVal(c.value):'')+(c.who?', with '+c.who:'')+st+')';
     if(CFG.ai.notes&&c.note)s+='\n  '+c.note.replace(/\s+/g,' ').slice(0,240);
     return s;
   });
@@ -1593,7 +2061,7 @@ function boardText(){
 }
 function cardText(c){
   const L=['Title: '+c.title,'Area: '+AR[c.area].name,'Type: '+TY[c.type],'Status: '+ST[c.status].name];
-  if(c.due)L.push('Due: '+c.due);if(c.value)L.push('Value: '+fmtVal(c.value));
+  if(c.due)L.push('Due: '+c.due);if(c.value)L.push('Value: '+fmtVal(c.value));if(c.who)L.push('Next step with: '+c.who);
   if(CFG.ai.notes&&c.note)L.push('Notes: '+c.note);
   if(c.steps.length)L.push('Steps so far:\n'+c.steps.map(s=>(s.d?'[x] ':'[ ] ')+s.t).join('\n'));
   return L.join('\n');
@@ -1985,7 +2453,8 @@ function paintAreas(){
     const col=h('input',{class:'swatch',type:'color','aria-label':'Colour for '+a.name});col.value=a.c;
     col.addEventListener('change',()=>{if(/^#[0-9a-f]{6}$/i.test(col.value)){a.c=col.value;cfgChanged(true);}});
     const nm=h('input',{class:'f-in',type:'text',maxlength:'40','aria-label':'Area name'});nm.value=a.name;
-    nm.addEventListener('change',()=>{const v=nm.value.trim().slice(0,40);if(!v){nm.value=a.name;return;}a.name=v;cfgChanged(true);});
+    nm.addEventListener('change',()=>{const v=nm.value.trim().slice(0,40);if(!v){nm.value=a.name;return;}renameArea(a,v);});
+    const mv=(d,ic,lbl)=>h('button',{class:'ia',type:'button','aria-label':'Move '+a.name+' '+lbl,html:svg(ic,16),disabled:i+d<0||i+d>=CFG.areas.length,onclick:()=>moveArea(i,d)});
     const rm=h('button',{class:'x',type:'button','aria-label':'Remove area '+a.name,html:svg(I.x,16),disabled:CFG.areas.length<=1,onclick:()=>{
       const used=[...S.cards.values()].filter(c=>c.area===a.key).length;
       if(used&&!rm.classList.contains('armed')){
@@ -1995,8 +2464,25 @@ function paintAreas(){
       }
       CFG.areas.splice(i,1);sfx.unstep();cfgChanged(true);paintAreas();
     }});
-    box.append(h('div',{class:'area-row'},col,nm,rm));
+    box.append(h('div',{class:'area-row'},col,nm,mv(-1,I.chevU,'up'),mv(1,I.chevD,'down'),rm));
   });
+}
+function moveArea(i,d){
+  const j=i+d;if(j<0||j>=CFG.areas.length)return;
+  const a=CFG.areas;[a[i],a[j]]=[a[j],a[i]];sfx.tap();cfgChanged(true);paintAreas();
+  const btn=$('#set-areas').children[j];if(btn){const b=btn.querySelectorAll('.ia')[d<0?0:1];if(b&&!b.disabled)b.focus();else btn.querySelector('.f-in').focus();}
+}
+/* The area code follows the name, so files and helpers see the new name. The old code is kept as an alias. */
+function renameArea(a,name){
+  a.name=name;
+  const old=a.key,root=slug(name);let k=root,n=2;
+  while(CFG.areas.some(x=>x!==a&&(x.key===k||(x.was||[]).includes(k))))k=root.slice(0,18)+'-'+n++;
+  if(k!==old){
+    a.was=[old,...(a.was||[]).filter(x=>x!==k&&x!==old)].slice(0,8);a.key=k;
+    for(const [id,c] of S.cards)if(c.area===old)S.cards.set(id,{...c,area:k});
+    if(S.filter.kind==='area'&&S.filter.area===old)S.filter.area=k;
+  }
+  cfgChanged(true);
 }
 function addArea(){
   if(CFG.areas.length>=12){toast('12 areas is the limit');return;}
@@ -2063,24 +2549,57 @@ function paintSettings(){
         h('button',{class:'btn plain',type:'button',id:'set-protocol',onclick:()=>{sfx.tap();copyText(PROTOCOL,'Protocol copied');}},ico(I.copy),'Copy the protocol')),
       h('p',{class:'hint',text:'The protocol is a short page of standing instructions. Give it to your assistant once if it accepts them. Every packet also carries its own instructions, so this is optional.'})));
 
+  /* folder sync */
+  pbody.append(h('div',{class:'sec'},h('h4',{text:'Folder sync'}),h('div',{id:'set-sync'})));
+  paintSyncSettings();
+
   /* board file */
   const imp=twoTap(h('button',{class:'btn plain',type:'button'},ico(I.up),'Import and replace'),'Tap again to replace the board',()=>pickImport(true));
   pbody.append(h('div',{class:'sec'},h('h4',{text:'Board file'}),
     h('div',{class:'acts'},h('button',{class:'btn plain',type:'button',onclick:exportBoard},ico(I.down),'Export'),
       h('button',{class:'btn plain',type:'button',onclick:()=>pickImport(false)},ico(I.up),'Import and merge'),imp),
-    h('p',{class:'hint',text:'An export is a plain JSON file of your cards and areas. It never holds the endpoint address or the token. A coworker can import it into their own copy.'})));
-  const clr=twoTap(h('button',{class:'btn danger',type:'button'},ico(I.trash),'Clear the board'),'Tap again to delete every card',()=>{S.cards.clear();persist();sfx.del();render();toast('Board cleared');});
+    h('p',{class:'hint',text:'An export is a plain JSON file of your cards and areas. It never holds the endpoint address or the token. Every import shows what will change before anything does.'})));
+  const clr=twoTap(h('button',{class:'btn danger',type:'button'},ico(I.trash),'Clear the board'),'Tap again to delete every card',()=>{for(const id of [...S.cards.keys()])forget(id);persist();sfx.del();render();toast('Board cleared');paintSettings();});
+  const ns=[...S.cards.values()].filter(isSample).length;
   pbody.append(h('div',{class:'sec'},h('h4',{text:'Start over'}),
-    h('div',{class:'acts'},h('button',{class:'btn plain',type:'button',onclick:()=>{seed();sfx.add();render();toast('Sample cards added');}},ico(I.plus),'Add sample cards'),clr)));
+    h('div',{class:'acts'},ns
+      ?h('button',{class:'btn plain',type:'button',id:'set-unsample',onclick:removeSamples},ico(I.trash),'Remove sample cards ('+ns+')')
+      :h('button',{class:'btn plain',type:'button',onclick:()=>{seed();sfx.add();render();toast('Sample cards added');paintSettings();}},ico(I.plus),'Add sample cards'),clr)));
   pbody.scrollTop=keep;
 }
+function removeSamples(){
+  let n=0;for(const c of [...S.cards.values()])if(isSample(c)){forget(c.id);n++;}
+  persist();sfx.del();render();toast(n+(n===1?' sample card removed':' sample cards removed'));paintSettings();
+}
+function paintSyncSettings(){
+  const box=$('#set-sync');if(!box)return;box.textContent='';
+  if(!FS_OK){box.append(h('p',{class:'hint',text:'This browser does not let a page use a folder, or it has been turned off. Export and Import still work.'}));return;}
+  const L=CFG.sync.linked;
+  if(!L){
+    box.append(h('div',{class:'acts'},h('button',{class:'btn plain',type:'button',id:'set-link',onclick:linkFolder},ico(I.folder),'Link a folder')),
+      h('p',{class:'hint',text:'The board keeps board.json in the folder, always the newest copy, and picks up update files that a helper leaves in the inbox folder inside it. Pick a folder on this computer that your workplace allows for work files.'}));
+    return;
+  }
+  const st=SY.state,on=st==='on'||st==='other'||st==='starting',bad=st==='locked'||st==='error'||st==='lost';
+  const txt=st==='on'?'On. Checked '+(clock(SY.readAt)||'just now')+(SY.wroteAt?', board.json written '+clock(SY.wroteAt):'')+'.'
+    :st==='other'?'On in another tab of this board.':st==='starting'?'Starting.':st==='paused'?'Paused. Nothing is read or written.'
+    :st==='locked'?'Waiting for you to allow the folder again.':st==='lost'?'The browser no longer has this folder.':st==='error'?'Stopped: '+SY.why:'Off.';
+  const unl=twoTap(h('button',{class:'btn plain',type:'button',id:'set-unlink'},ico(I.x),'Unlink'),'Tap again to unlink',unlinkFolder);
+  box.append(h('div',{class:'lock'+(bad?' open':''),id:'set-sync-state',text:'"'+L+'" · '+txt}),
+    h('div',{class:'acts'},
+      h('button',{class:'btn plain',type:'button',id:'set-sync-toggle',onclick:toggleSync},ico(on?I.syncOff:I.sync),on?'Pause':(bad?'Reconnect':'Sync now')),
+      st==='on'?h('button',{class:'btn plain',type:'button',id:'set-sync-now',onclick:()=>{sfx.tap();syncNow();}},ico(I.again),'Check now'):null,
+      h('button',{class:'btn plain',type:'button',onclick:linkFolder},ico(I.folder),'Change folder'),unl));
+  const auto=h('div',{class:'own two'});
+  [[true,'Apply when nothing conflicts'],[false,'Ask me first']].forEach(([v,n])=>auto.append(h('button',{type:'button','aria-pressed':CFG.sync.auto===v?'true':'false',text:n,onclick:()=>{if(CFG.sync.auto===v)return;CFG.sync.auto=v;saveCfg();sfx.tap();paintSyncSettings();syncNow();}})));
+  box.append(fld('Update files in the inbox',auto,'A change to a card you edited after the helper read it is a conflict. Conflicts always wait for you.'));
+}
 function exportBoard(){
-  flush();const at=new Date().toISOString();
-  const data={app:'work-kanban',version:1,exportedAt:at,board:{name:CFG.name,unit:CFG.unit,areas:CFG.areas},cards:[...S.cards.values()]};
+  flush();const data=boardFile(false);
   const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
   const a=h('a',{href:url,download:slug(CFG.name)+'-kanban-'+dayKey(new Date())+'.json'});
   document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
-  CFG.lastExport=at;saveCfg();paintSync();sfx.forward();toast('Board exported');
+  CFG.lastExport=data.exportedAt;saveCfg();paintSync();sfx.forward();toast('Board exported');
 }
 let importReplace=false;
 function pickImport(replace){importReplace=replace;const f=$('#file-in');f.value='';f.click();}
@@ -2091,25 +2610,80 @@ function importFile(file,replace){
   fr.onerror=()=>{sfx.err();toast('The browser could not read that file');};
   fr.onload=()=>{
     let o=null;try{o=JSON.parse(String(fr.result));}catch(e){}
-    if(!o||typeof o!=='object'||!Array.isArray(o.cards)){sfx.err();toast('That file is not a board export');return;}
-    const b=o.board&&typeof o.board==='object'?o.board:{};
-    if(replace){
-      CFG.areas=cleanAreas(b.areas);if(b.unit==='h'||b.unit==='$')CFG.unit=b.unit;S.cards=new Map();
-    }else if(Array.isArray(b.areas)){
-      for(const a of cleanAreas(b.areas)){if(CFG.areas.length>=12)break;if(!CFG.areas.some(x=>x.key===a.key))CFG.areas.push(a);}
-    }
-    AREAS=CFG.areas;AR=byKey(AREAS);
-    let n=0;
-    for(const d of o.cards.slice(0,2000)){
-      if(!d||typeof d!=='object')continue;
-      const id=okId(d.id)||newId(),c=norm(id,d),cur=S.cards.get(id);
-      if(cur&&(cur.updatedAt||'')>=(c.updatedAt||''))continue;
-      S.cards.set(id,c);n++;
-    }
-    sfx.add();cfgChanged(true);toast(n+(n===1?' card':' cards')+(replace?' loaded':' imported'));
-    if(pn&&pn.kind==='set')paintSettings();
+    if(!o||typeof o!=='object'||(!Array.isArray(o.cards)&&!Array.isArray(o.replies))){sfx.err();toast('That file is not a board export');return;}
+    if(replace&&!Array.isArray(o.cards)){sfx.err();toast('That file has no cards to load');return;}
+    openReview(planUpdate(o,{src:'import',label:file.name,replace}));
   };
   fr.readAsText(file);
+}
+
+/* ---------- review: every outside change is shown before it is applied ---------- */
+function openReview(plan,opt){
+  const title=plan.src==='import'?(plan.replace?'Replace the board':'Review the import'):plan.src==='held'?'Changes that need you':'Updates from '+(plan.from||'the inbox');
+  openPanel('review',title,plan.label||(plan.from?'From '+plan.from:''));
+  pn.plan=plan;pn.choices=new Map();pn.opt=opt||{};
+  for(const u of plan.conf)pn.choices.set('c:'+u.id,'mine');
+  for(const r of plan.replies)if(!r.ok)pn.choices.set('r:'+r.id+':'+r.st,'skip');
+  paintReview();
+}
+function paintReview(){
+  const plan=pn.plan,rows=[],line=(n,t,cls)=>{if(n)rows.push(h('li',{class:'rv'+(cls?' '+cls:'')},h('b',{text:String(n)}),h('span',{text:t})));};
+  pbody.textContent='';
+  const fine=plan.replies.filter(r=>r.ok).length;
+  if(plan.replace){
+    line(plan.drop,plan.drop===1?'card on this board now is removed':'cards on this board now are removed','warn');
+    line(plan.add.length,plan.add.length===1?'card is loaded from the file':'cards are loaded from the file');
+    line(plan.areas.length,'areas from the file replace yours');
+  }else{
+    line(plan.add.length,plan.add.length===1?'new card goes to the board':'new cards go to the board');
+    line(plan.upd.length,plan.upd.length===1?'card is updated':'cards are updated');
+    line(plan.conf.length,plan.conf.length===1?'card changed on both sides. You choose below':'cards changed on both sides. You choose below','warn');
+    line(fine,fine===1?'step result is filed':'step results are filed');
+    line(plan.replies.length-fine,'step '+(plan.replies.length-fine===1?'result has':'results have')+' no handshake. You choose below','warn');
+    line(plan.areas.length,(plan.areas.length===1?'new area: ':'new areas: ')+plan.areas.map(a=>a.name).join(', '));
+    line(plan.skip,plan.skip===1?'card is skipped because your copy is newer':'cards are skipped because your copy is newer','dim');
+    line(plan.same,plan.same===1?'card has no change':'cards have no change','dim');
+  }
+  line(plan.lost,(plan.lost===1?'card names an area':'cards name an area')+' this board has no room for. '+(plan.lost===1?'It goes':'They go')+' to '+(plan.replace?(plan.areas[0]||AREAS[0]).name:AREAS[0].name),'warn');
+  line(plan.gone,plan.gone===1?'update is for a card no longer on this board and is left out':'updates are for cards no longer on this board and are left out','dim');
+  line(plan.bad,plan.bad===1?'entry could not be read and is left out':'entries could not be read and are left out','dim');
+  const nothing=!plan.replace&&!plan.add.length&&!plan.upd.length&&!plan.conf.length&&!plan.replies.length&&!plan.areas.length;
+  pbody.append(h('div',{class:'sec'},h('h4',{text:'What changes'}),nothing?h('p',{class:'hint',text:'Nothing in this file changes the board.'}):null,h('ul',{class:'rv-list',id:'rv-list'},rows)));
+  const list=(head,items)=>{if(!items.length)return;const ul=h('ul',{class:'out-l'});items.slice(0,40).forEach(t=>ul.append(h('li',null,h('span',{text:t[0]}),t[1]?h('small',{text:t[1]}):null)));
+    if(items.length>40)ul.append(h('li',null,h('small',{text:'and '+(items.length-40)+' more'})));pbody.append(h('details',{class:'outwrap'},h('summary',{text:head}),ul));};
+  if(!plan.replace)list('New cards',plan.add.map(x=>[typeof x.data.title==='string'&&x.data.title.trim()?x.data.title.trim().slice(0,300):'Untitled',x.data.who?'@'+String(x.data.who).slice(0,40):'']));
+  list('Updates',plan.upd.map(u=>[u.title,'Changes '+u.fields]));
+  if(plan.conf.length){
+    const box=h('div',{class:'sec'},h('h4',{text:'Changed on both sides'}),h('p',{class:'hint',text:'You edited these cards after this copy of them was made. Yours stays unless you pick theirs.'}));
+    plan.conf.forEach(u=>box.append(choiceRow(u.title,'Their copy changes '+u.fields,'c:'+u.id,[['mine','Keep mine'],['theirs','Take theirs']])));
+    pbody.append(box);
+  }
+  const loose=plan.replies.filter(r=>!r.ok);
+  if(loose.length){
+    const box=h('div',{class:'sec'},h('h4',{text:'Step results without a handshake'}),h('p',{class:'hint',text:'These are missing their ACK or END line, so they may be cut off.'}));
+    loose.forEach(r=>box.append(choiceRow(r.title,CELLS[r.st]?CELLS[r.st].name:r.st,'r:'+r.id+':'+r.st,[['skip','Leave out'],['file','File it']])));
+    pbody.append(box);
+  }
+  const later=plan.src==='folder'||plan.src==='held';
+  pbody.append(h('div',{class:'acts'},
+    h('button',{class:'btn primary',type:'button',id:'rv-apply',onclick:applyReview},ico(I.check),nothing?(later?'Mark as read':'Close'):plan.replace?'Replace the board':'Apply'),
+    h('button',{class:'btn plain',type:'button',id:'rv-cancel',onclick:()=>{sfx.back();closePanel();}},later?'Not now':'Cancel')));
+}
+function choiceRow(title,sub,key,opts){
+  const own=h('div',{class:'own two'});
+  const paint=()=>{own.textContent='';opts.forEach(([v,n])=>own.append(h('button',{type:'button','aria-pressed':pn.choices.get(key)===v?'true':'false',text:n,onclick:()=>{pn.choices.set(key,v);sfx.tap();paint();}})));};
+  paint();
+  return h('div',{class:'cf'},h('div',{class:'cf-t'},h('b',{text:title}),h('small',{text:sub})),own);
+}
+function applyReview(){
+  if(!pn||pn.kind!=='review')return;
+  const plan=pn.plan,opt=pn.opt,res=applyPlan(plan,{choices:pn.choices});
+  closePanel(true);
+  const said=[];
+  if(plan.replace)said.push(res.added+(res.added===1?' card loaded':' cards loaded'));
+  else{if(res.added)said.push(res.added+' added');if(res.updated)said.push(res.updated+' updated');if(res.kept)said.push(res.kept+' kept as yours');if(res.filed)said.push(res.filed+(res.filed===1?' step result filed':' step results filed'));}
+  if(said.length){sfx.add();toast(said.join(', '));}
+  if(opt.onApply)opt.onApply(res);
 }
 
 /* ---------- wiring ---------- */
@@ -2126,6 +2700,7 @@ function wire(){
   q.addEventListener('input',()=>{clearTimeout(qt);qt=setTimeout(()=>{S.query=q.value.trim().toLowerCase();render();},140);});
   $('#ai-btn').innerHTML=svg(I.spark,18);$('#ai-btn').addEventListener('click',()=>{sfx.tap();openAi();});
   $('#set-btn').innerHTML=svg(I.tune,18);$('#set-btn').addEventListener('click',()=>{sfx.tap();openSettings();});
+  $('#sync-btn').addEventListener('click',toggleSync);
   $('#file-in').addEventListener('change',e=>importFile(e.target.files&&e.target.files[0],importReplace));
   scrim.addEventListener('click',()=>{if(performance.now()-openedAt<380)return;if(ed)closeSheet();if(pn)closePanel();});
   document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(ed)closeSheet();else if(pn)closePanel();});
@@ -2141,17 +2716,29 @@ function wire(){
     toast('Level '+lv.L+', '+rankName(lv.L)+'. '+(lv.span-lv.into)+' XP to '+rankName(lv.L+1)+'.');
   });
   window.addEventListener('resize',moveThumb);
-  /* another tab of the same board saved: pick its cards up, unless this tab has unsaved work on screen */
-  window.addEventListener('storage',e=>{if(e.key===KEY.cards&&!dirty&&!drag.busy&&!ed&&!pn){loadCards();render();}});
+  /* Another tab, or an add-on, saved: merge its changes in card by card. Nothing this tab holds is written over. */
+  window.addEventListener('storage',e=>{
+    if(e.key===KEY.cards){
+      if(!mergeIn(readStored()))return;
+      if(ed&&!ed.isNew&&!S.cards.has(ed.id)){closeSheet(true);toast('That card was deleted in another tab.');}
+      render();paintHeld();syncDirty();
+    }else if(e.key===KEY.cfg){
+      const prev=CFG.sync;CFG=loadCfg();cfgRev++;setAreas();nameOwners();
+      for(const [id,c] of S.cards)S.cards.set(id,norm(id,c));
+      buildChips();builtGroup=null;paintLabels();paintSync();render();syncCfgChanged(prev);
+      if(pn&&pn.kind==='set')paintSettings();
+    }else if(e.key===KEY.held)loadHeld();
+    else if(e.key===KEY.packets)loadPackets();
+  });
   let day=dayKey(new Date());setInterval(()=>{const d=dayKey(new Date());if(d!==day){day=d;render();}},60000);
 }
 function init(){
   nameOwners();buildStats();buildChips();wire();paintLabels();paintXp(0);
-  loadCards();loadPackets();
+  loadCards();loadPackets();loadHeld();
   if(!S.cards.size&&!store.read(KEY.seeded))seed();
   store.write(KEY.seeded,1);flush();
   if(!store.ok){notes.conn='This browser is not saving the board. Export a backup from Settings before you close the tab.';paintNotice();}
-  moveThumb();paintSync();render();
+  moveThumb();paintSync();render();syncBoot();
 }
 init();
 })();
