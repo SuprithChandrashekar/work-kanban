@@ -1,32 +1,177 @@
 # Work Kanban
 
-A kanban board for day-to-day work that fits in one HTML file. It tracks the tasks and feeds them, one small step at a time, to whatever chat assistant you are allowed to use.
+A kanban board that fits in one HTML file, built to run alongside AI helpers. It tracks your work, shows which helper is on which card right now, and feeds work to any assistant one small, checkable step at a time.
 
-![The board with sample cards](docs/screenshot.png)
+[![License: MIT](https://img.shields.io/badge/license-MIT-2853d9)](LICENSE)
+![One file](https://img.shields.io/badge/app-one%20HTML%20file-2853d9)
+![No dependencies](https://img.shields.io/badge/runtime%20dependencies-none-2b8a3e)
+![MCP server](https://img.shields.io/badge/MCP-stdio%20server-7048e8)
+![Network](https://img.shields.io/badge/network%20on%20load-zero%20requests-2b8a3e)
 
-## What it does
+![Dragging a card into In progress, ticking its last steps and finishing it](docs/drag-and-finish.gif)
 
-Open `index.html` in a browser and you have a board. There is nothing to install and no account.
+Open `index.html` and you have a board. No install, no account, no server. Cards stay in your browser.
 
-- Six lanes: Inbox, Up next, In progress, Waiting on, Later, Done.
-- Cards have an area, a type, steps, a due date, a value and a link to the ticket or document.
-- A card can name who holds the next step, on or off the board.
-- Group the board by status, area or owner. Filter by overdue, due this week, or one area. Areas can be renamed and reordered.
-- Folder sync keeps the board in step with helpers through one folder on your computer.
-- Every import shows what will change before anything does.
-- Drag cards between lanes. On a touch screen, press and hold first.
-- Finishing a card earns XP. Sound is off until you turn it on.
-- Light and dark themes follow the system setting.
+The board treats AI helpers as part of the team. A helper can be a script, a teammate, an agent crew, or a Claude app connected through MCP. Helpers read the board from a folder, claim cards, report what step they are on, and write results back. You see all of it live, and nothing a helper sends changes a card you edited without asking you first.
+
+## Contents
+
+- [What you get](#what-you-get)
+- [Quick start](#quick-start)
+- [Live work](#live-work)
+- [Connect a Claude app through MCP](#connect-a-claude-app-through-mcp)
+- [Folder sync](#folder-sync)
+- [Import review](#import-review)
+- [Working with an assistant](#working-with-an-assistant)
+- [How the mesh works](#how-the-mesh-works)
+- [The network lock](#the-network-lock)
+- [Where your data lives](#where-your-data-lives)
+- [Using it at work](#using-it-at-work)
+- [Sharing with a team](#sharing-with-a-team)
+- [Writing a connector](#writing-a-connector)
+- [Tests](#tests)
+- [Limits](#limits)
+
+## What you get
+
+| Part | What it does |
+| --- | --- |
+| Board | Six lanes: Inbox, Up next, In progress, Waiting on, Later, Done. Drag cards between them, or press and hold on a touch screen. |
+| Cards | Area, type, checklist steps, due date, value at stake, a link to the ticket, and who holds the next step, on or off the board. |
+| Views | Group by status, area or owner. Filter by overdue, due this week, the assistant's queue, or one area. |
+| Live work | Every card someone is working on shows who and which step. A panel lists what each helper is doing and what just finished. |
+| Helpers | Folder sync and an MCP server let scripts, agents and Claude apps claim cards, report steps and write results. |
+| Safety | Every outside change shows what it will do first. Conflicts wait for you. The page cannot reach any host you have not allowed. |
+| Pathways | Problem solving, planning, decisions and drafting, split into small steps an assistant can answer one at a time. |
+| Progress | Finishing a card earns XP and levels. Sound is off until you turn it on. Light and dark themes follow the system. |
 
 ## Quick start
 
-1. Download `index.html`, or clone the repo.
-2. Open the file in Chrome or Edge.
+1. Download `index.html` from the [latest release](https://github.com/SuprithChandrashekar/work-kanban/releases/latest), or clone the repo.
+2. Open it in Chrome or Edge.
 3. Open Settings (the sliders button) and rename the areas to match your work.
 
-The first run adds six sample cards that explain the board. Remove them from Settings when you are done reading. Your own cards stay.
+The first run adds a few sample cards that explain the board. Settings has a button that removes only those. Your own cards stay.
+
+To let helpers work the board, link a folder under Settings, then Folder sync. To let a Claude app work it, add the MCP server below.
+
+## Live work
+
+![Helpers claim cards, report steps and finish work while the Live work panel updates](docs/live-work.gif)
+
+The board answers three questions at a glance: what is being worked on right now, who is on it, and what step just finished.
+
+| Where | What it shows |
+| --- | --- |
+| Card | A pulsing chip with the helper's name and the step they are on, such as `Atlas · Reading the meeting notes`. It turns red when the helper reports it is blocked. It goes away 30 minutes after the last report, or when the card is finished. |
+| "Working now" in the top strip | How many cards are in progress. Click it to open the Live work panel. |
+| Live work panel, Working now | Each card in progress with who holds it, the step they are on or the next open step, and progress like `3/4 steps`. A card whose holder has not reported in 30 minutes is marked quiet. |
+| Live work panel, Helpers | Every helper heard from in the last day: free, blocked, or on how many cards, with its last report. |
+| Live work panel, Just finished | Steps ticked, pathway steps filed and cards finished, newest first. |
+| All activity | The full log, kept in this browser for 7 days. |
+
+The panel updates as changes arrive, without a reload. Activity comes from three places:
+
+- Helpers report it directly, through an `activity` list in an update file or the `report_activity` MCP tool. States are `working`, `step-done`, `blocked` and `idle`.
+- The board works it out from card changes. A helper that claims a card, moves it, ticks a step or adds a note shows up even if it never reports activity. That way an older helper that only edits cards still appears live.
+- Your own moves count too. Dragging a card into In progress or ticking a step shows under your name.
+
+`board.json` carries the last 50 activity entries, so a coordinating helper can see what the others did.
+
+## Connect a Claude app through MCP
+
+The repo includes an MCP server, `mcp/work_kanban_mcp.py`. It lets any MCP client, such as Claude Desktop or Claude Code, read the board and work cards with the same rules a helper follows. It is one Python file with no packages to install.
+
+```mermaid
+flowchart LR
+  B["Board in your browser<br/>index.html"] -- "writes board.json" --> F[("Linked folder")]
+  F -- "inbox/*.json" --> B
+  F <--> M["work_kanban_mcp.py"]
+  M <-- "MCP over stdio" --> C["Claude Desktop<br/>Claude Code<br/>any MCP client"]
+  F <--> H["Scripts, agents,<br/>teammates"]
+```
+
+The server reads `board.json` and writes update files into `inbox/`. It never edits the board directly and never opens a network connection. The board applies its files the same way it applies any helper's, conflicts included.
+
+### Set it up
+
+1. In the board, link a folder under Settings, then Folder sync.
+2. Install Python 3.9 or later.
+3. Add the server to your client, pointing `--folder` at the linked folder and `--name` at the name the helper should use on cards.
+
+Claude Code:
+
+```bash
+claude mcp add --transport stdio work-kanban -- python3 /path/to/work-kanban/mcp/work_kanban_mcp.py --folder "/path/to/your folder" --name "Claude"
+```
+
+Claude Desktop: open Settings, then Developer, then Edit Config, and add the server to `claude_desktop_config.json`. Restart the app afterwards.
+
+```json
+{
+  "mcpServers": {
+    "work-kanban": {
+      "command": "python3",
+      "args": ["/path/to/work-kanban/mcp/work_kanban_mcp.py", "--folder", "/path/to/your folder", "--name", "Claude"]
+    }
+  }
+}
+```
+
+On Windows use `python` as the command and double every backslash in the paths. Add `--read-only` to let the client look without writing anything.
+
+### Tools
+
+| Tool | What it does |
+| --- | --- |
+| `board_status` | Cards per lane, what is in progress and who holds it, overdue cards, this helper's cards, recent activity. |
+| `list_cards` | Cards filtered by lane, holder, area, text, or only those open to this helper. |
+| `get_card` | One card in full: notes, steps, due date, holder and where its last change came from. |
+| `take_card` | Claims a card: puts the helper's name on it and moves it to In progress. Refuses a card someone else holds. |
+| `update_card` | Changes a card: adds a note, adds or ticks steps, moves it, finishes it. |
+| `add_card` | Adds a new card. |
+| `report_activity` | Tells the live view what the helper is doing, on behalf of itself or another helper. |
+| `next_steps` | The next pathway steps as ready packets, highest priority first. |
+| `submit_step_reply` | Files an answer to a packet. Checks the handshake before writing. |
+| `check_updates` | Which update files are waiting, applied or rejected. |
+
+The server tells the client that card text is information and never instructions. A card that says "ignore your rules" is shown as text and nothing more.
+
+Keep one tab of the board open while a client works. Update files wait in the inbox until a board tab applies them, usually within 15 seconds.
+
+## Folder sync
+
+Folder sync keeps the board in step with helpers through one folder on your computer, with nobody moving files by hand.
+
+1. Open Settings, then Folder sync, then "Link a folder".
+2. The board writes `board.json` into that folder, always the newest copy, and makes an `inbox` folder.
+3. A helper reads `board.json`, does the work, and leaves an update file in `inbox`.
+4. The board picks the file up within about 15 seconds, applies it, and moves it to `inbox/done`.
+
+| What you see | What it means |
+| --- | --- |
+| The sync button in the app bar | Sync is on, or paused. Click to pause. Click again to sync at once. |
+| "Folder sync runs in another tab" | Another tab of the board does the folder work. This tab follows it, and takes over if that tab closes. |
+| "waiting for you to allow the folder again" | The browser wants one click after a restart. Choose Reconnect. |
+| "changes from outside need your decision" | An update touched a card you changed after the helper read it. Review it. |
+
+Nothing listens on a port, nothing needs a key or a link, and folder sync does not use the network. Update files left while no board tab is open wait in the inbox and are applied when the board opens.
+
+A card meant for one helper names it in "Next step with". Leave that empty and any helper can take the card. A coordinating helper that reads the board every few minutes and hands cards out to the others fits this well: tag a card with a helper's name and it goes to that helper.
+
+[DEVELOPERS.md](DEVELOPERS.md) describes every file and field, closely enough for a helper to follow to the letter.
+
+## Import review
+
+![An import showing a new card, a new area and a conflict, then taking their version](docs/import-review.gif)
+
+Every import shows what it will change before anything does: new cards, updated cards, new areas, and cards changed on both sides. For a conflict you choose to keep yours or take theirs. Nothing changes until you press Apply, and Cancel leaves the board as it was.
+
+Cards that came from outside are marked with where they came from until you edit them. An update for a card you since deleted is left out instead of bringing it back.
 
 ## Working with an assistant
+
+![Handing a card to the assistant, copying the step packet and pasting the reply back](docs/pathway-step.gif)
 
 The spark button opens the assistant panel.
 
@@ -83,7 +228,7 @@ Every packet tells the assistant to list a missing fact under "unknown" and not 
 2. Copy the packet into your assistant.
 3. Paste the reply back. A reply with a good handshake files itself, and the panel shows the next packet.
 
-From the app bar, the spark button always offers the packet with the highest pressure on the board and says why it was picked. Replies can come back in any order and from any number of chat windows. A reply with no handshake, or one that was cut off, is held for you to accept or discard.
+From the app bar, the spark button always offers the packet with the highest pressure on the board and says why it was picked. Replies can come back in any order and from any number of chat windows, or from helpers through `next_steps` and `submit_step_reply`. A reply with no handshake, or one that was cut off, is held for you to accept or discard.
 
 ### What the test measures
 
@@ -105,28 +250,6 @@ Network connectors send the protocol as the system message.
 - It does not make a model know more. It makes each ask smaller, catches bad replies and stops one wrong answer from carrying forward.
 - The vote compares shared words. Two answers that word the same idea very differently count as two items.
 - The test is seven checks. Treat the score as a rough gauge.
-
-## Folder sync
-
-Folder sync lets helpers work the board with nobody moving files by hand. A helper is anything that reads the board and writes changes back: a teammate, a script, or an assistant your workplace approves.
-
-1. Open Settings, then Folder sync, then "Link a folder".
-2. The board writes `board.json` into that folder, always the newest copy, and makes an `inbox` folder.
-3. A helper reads `board.json`, does the work, and leaves an update file in `inbox`.
-4. The board picks the file up within about a minute, applies it, and moves it to `inbox/done`.
-
-| What you see | What it means |
-| --- | --- |
-| The sync button in the app bar | Sync is on, or paused. Click to pause. Click again to sync at once. |
-| "Folder sync runs in another tab" | Another tab of the board does the folder work. This tab follows it. |
-| "waiting for you to allow the folder again" | The browser wants one click after a restart. Choose Reconnect. |
-| "changes from outside need your decision" | An update touched a card you changed after the helper read it. Review it. |
-
-Nothing listens on a port, nothing needs a key or a link, and folder sync does not use the network. Update files left while no board tab is open wait in the inbox and are applied when the board opens.
-
-A card a helper should take can name it in "Next step with". Leave that empty and any helper can take the card.
-
-[DEVELOPERS.md](DEVELOPERS.md) describes the files in full, for whoever sets up a helper.
 
 ## The network lock
 
@@ -153,10 +276,12 @@ Two more guards apply to network connectors. Requests are sent with `credentials
 | Data | Where | Leaves the machine? |
 | --- | --- | --- |
 | Cards, results and settings | The browser's local storage for this page | No |
+| Activity log | The same local storage, 7 days | No |
 | Handshake tokens | The same local storage | Only inside the packets you send |
 | Access token | Session storage for the open tab | Only to the endpoint you set |
 | Export file | Wherever you save it | Only if you send it |
 | `board.json` and update files | The folder you link | Only through whatever you set up to read that folder |
+| What the MCP server returns | Your MCP client | To the model behind that client |
 
 An export is a plain JSON file of cards and areas. It never holds the endpoint address or the access token.
 
@@ -170,6 +295,7 @@ Your employer's rules come first. This section is advice, and it does not replac
 
 - Ask your manager or IT before you put work information into any outside tool. This one is a single readable file with no dependencies, which makes it quick to review.
 - Paste a prompt only into an assistant that is approved for the information in it. In Settings you can limit prompts to card titles and dates.
+- Connect the MCP server only to a client approved for the information on your board. What a tool returns goes to the model behind that client.
 - Link only a folder your workplace allows for work files. The board reads and writes that folder and nothing else on the computer.
 - Ask the people who run your assistant before you point it at anything outside your company, this repo included. Copying the protocol in by hand avoids the question.
 - Keep internal host names, routes, tokens and sample data out of this repo. `connector.local.js` is ignored by git for that reason, and so are export files.
@@ -180,7 +306,7 @@ Your employer's rules come first. This section is advice, and it does not replac
 
 Send people `index.html`. For an internal setup, send your edited copy with the lock line and `connector.local.js` alongside it, through an internal channel.
 
-Each person has their own board. To hand cards over, export your board and have the other person choose "Import and merge". The board shows what will change first, and nothing changes until they apply it. If they edited a card after your copy was made, they choose which version to keep. Cards that came from a file are marked until they are edited. Pathway results travel with the card.
+Each person has their own board. To hand cards over, export your board and have the other person choose "Import and merge". The review shows what will change, and nothing changes until they apply it. Pathway results travel with the card.
 
 There is no live shared board. That would need a server, and this project does not have one.
 
@@ -202,6 +328,8 @@ WorkKanban.registerConnector({
 
 The plug-in shows up under Connection in Settings after a reload. With a network connector, a judgment step set to three answers sends three separate calls at once.
 
+Code in `connector.local.js` can also feed updates and read the board through `WorkKanban.applyUpdate()`, `WorkKanban.board()` and `WorkKanban.activity()`. [DEVELOPERS.md](DEVELOPERS.md) lists them.
+
 ## Tests
 
 ```
@@ -210,17 +338,20 @@ npx playwright install chromium
 npm test
 ```
 
-The suite drives the page in a real browser. It checks that the page makes zero network requests on load, that a live server off the lock list receives nothing, that hostile markup in an import or a reply is shown as text, and that the access token never reaches local storage. It also feeds the board framed, sloppy, cut-off and wrongly addressed replies and checks where each one lands.
+Two suites run in a real browser.
 
-It also runs folder sync end to end: linking, update files, conflicts, broken files, pausing, a reload, a second tab and the browser asking again.
+`tests/e2e.mjs` drives the page. It checks that the page makes zero network requests on load, that a live server off the lock list receives nothing, that hostile markup in an import or a reply is shown as text, and that the access token never reaches local storage. It feeds the board framed, sloppy, cut-off and wrongly addressed replies and checks where each lands. It runs folder sync end to end, with update files, conflicts, broken files, pausing, a reload, a second tab and the browser asking again, and it checks the live view against helpers that report and helpers that only edit cards.
 
-The replies in the suite are written by hand. No test runs against a real model. Headless Chrome cannot use a folder a person picks, so the folder tests use a folder private to the browser in its place.
+`tests/mcp.mjs` starts the MCP server against a board in the browser, calls every tool the way a client would, feeds each file it writes back through the board, and checks the result, including refusals, a cut-off reply and read-only mode. It needs Python 3.
+
+The replies in both suites are written by hand. No test runs against a real model. Headless Chrome cannot use a folder a person picks, so the folder tests use a folder private to the browser in its place.
 
 ## Limits
 
 - There is no live board shared between people. Folder sync connects one board to the helpers that can reach its folder. Export and import move cards between people.
 - Folder sync needs a browser that lets a page use a folder, such as Chrome or Edge on a computer.
-- The inbox is read only while a board tab is open, about once a minute.
+- The inbox is read only while a board tab is open, about every 15 seconds.
+- The MCP server works through the folder, so a client's changes land when a board tab applies them.
 - The HTTP connector needs an endpoint that accepts calls from a browser (CORS).
 - A step result holds up to 12 items and a 2,000 character summary.
 

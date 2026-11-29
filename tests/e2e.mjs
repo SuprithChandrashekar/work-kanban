@@ -32,7 +32,7 @@ const server = http.createServer((req, res) => {
 await new Promise(r => server.listen(0, '0.0.0.0', r));
 const PORT = server.address().port;
 
-const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, headless: true });
+const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', headless: true });
 
 async function open(opts = {}) {
   const ctx = await browser.newContext({ viewport: opts.viewport || { width: 1280, height: 820 }, colorScheme: opts.dark ? 'dark' : 'light', acceptDownloads: true, hasTouch: !!opts.touch });
@@ -700,6 +700,13 @@ console.log('20. folder sync');
     const put = IDBObjectStore.prototype.put, res = Object.getOwnPropertyDescriptor(IDBRequest.prototype, 'result');
     IDBObjectStore.prototype.put = function (v, k) { return put.call(this, v && v.kind === 'directory' ? 'test-folder' : v, k); };
     Object.defineProperty(IDBRequest.prototype, 'result', { get() { const v = res.get.call(this); return v === 'test-folder' ? window.__dir : v; } });
+    // Hold the board's database open until the stand-in folder is ready, so a read after a reload always finds it.
+    const idbOpen = IDBFactory.prototype.open, onok = Object.getOwnPropertyDescriptor(IDBRequest.prototype, 'onsuccess');
+    IDBFactory.prototype.open = function (...a) {
+      const r = idbOpen.apply(this, a);
+      if (a[0] === 'work-kanban') Object.defineProperty(r, 'onsuccess', { configurable: true, get() { return onok.get.call(r); }, set(fn) { onok.set.call(r, ev => opfs.then(() => fn.call(r, ev))); } });
+      return r;
+    };
     const q = FileSystemHandle.prototype.queryPermission;
     FileSystemHandle.prototype.queryPermission = async function (o) { return localStorage.getItem('test-perm') || q.call(this, o); };
     FileSystemHandle.prototype.requestPermission = async function () { localStorage.removeItem('test-perm'); return 'granted'; };
@@ -837,6 +844,116 @@ console.log('20. folder sync');
   ok((await ls(b, '')).includes('board.json'), 'and leaves the files in the folder');
   ok(errs.length === 0, 'no script errors', errs.join(' ; '));
   await ctx.close(); web.close();
+}
+
+
+// ---------------------------------------------------------------- v1.3
+console.log('21. live work view');
+{
+  const { ctx, page, log } = await open();
+  ok((await page.locator('#live-btn .k').textContent()) === 'Working now' && (await page.locator('#live-btn b').textContent()) === '1', 'the Working now tile counts cards in progress');
+  await page.click('#live-btn'); await page.waitForSelector('#panel.open');
+  ok((await page.locator('#live-now .lw').count()) === 1 && (await page.locator('#live-now .lw-main b').textContent()) === ROOT, 'the live view lists what is in progress');
+  ok((await page.locator('#live-now small').textContent()).includes('Next: Run 5 whys with the line lead · 2/4 steps'), 'with the next step and progress');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  // your own moves and ticks are logged
+  await page.locator('.card', { hasText: WEEK }).click(); await page.waitForSelector('#sheet.open');
+  await page.locator('#moves .mv', { hasText: 'In progress' }).click(); await page.waitForTimeout(300);
+  await page.fill('#f-step', 'Collect the numbers'); await page.keyboard.press('Enter');
+  await page.locator('#steps .tick').first().click(); await page.waitForTimeout(300);
+  await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+  await page.click('#live-btn'); await page.waitForSelector('#panel.open');
+  const fin = await page.locator('#live-done li').allTextContents();
+  ok(fin[0].includes('You finished the step: Collect the numbers') && fin[0].includes(WEEK), 'your finished step shows under Just finished', fin[0]);
+  ok((await page.locator('#live-btn b').textContent()) === '2', 'the tile follows the lane');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+
+  const ids = Object.fromEntries((await cardsOf(page)).map(c => [c.title, c]));
+  // a helper reports what it is doing, on behalf of another helper
+  let r = await page.evaluate(id => window.WorkKanban.applyUpdate({ from: 'Coordinator', activity: [{ card: id, state: 'working', step: 'Pulling 30 days of data', by: 'Jarvis' }, { state: 'idle', by: 'Friday' }] }), ids[ROOT].id);
+  await page.waitForTimeout(300);
+  const chip = page.locator('.card', { hasText: ROOT }).locator('.chip.live');
+  ok(await chip.count() === 1 && (await chip.textContent()) === 'Jarvis · Pulling 30 days of data', 'the card shows who is on it and the step', await chip.textContent().catch(() => ''));
+  ok((await cardsOf(page)).find(c => c.id === ids[ROOT].id).updatedAt === ids[ROOT].updatedAt, 'activity never changes the card itself');
+  // card changes are turned into activity too
+  const root = (await cardsOf(page)).find(c => c.id === ids[ROOT].id);
+  r = await page.evaluate(([id, at]) => window.WorkKanban.applyUpdate({ from: 'Coordinator', cards: [{ id, base: at, who: 'Atlas', tickSteps: ['Run 5 whys with the line lead'], addNote: 'Line lead says the seal lot changed on Monday.' }] }), [root.id, root.updatedAt]);
+  await page.waitForTimeout(300);
+  ok(r.updated === 1 && (await cardsOf(page)).find(c => c.id === root.id).steps[2].d === true, 'tickSteps ticks a step by its text');
+  await page.click('#live-btn'); await page.waitForSelector('#panel.open');
+  const allEv = await page.locator('details.outwrap li').allTextContents();
+  ok(allEv.some(t => t.startsWith('Atlas took the card')) && allEv.some(t => t.startsWith('Atlas finished the step: Run 5 whys')) && allEv.some(t => t.startsWith('Atlas reported: Line lead says the seal lot changed on Monday.')), 'claims, steps and notes become activity under the helper name', allEv.slice(0, 4).join(' | '));
+  const helpers = await page.locator('#live-helpers li').allTextContents();
+  ok(helpers.some(t => t.startsWith('Atlas · On 1 card')) && helpers.some(t => t.startsWith('Friday · Free')) && helpers.some(t => t.startsWith('Jarvis')), 'the helper list shows who is busy and who is free', helpers.join(' | '));
+  ok((await page.locator('#live-now .lw').first().locator('.lw-who').textContent()) === 'Atlas', 'the newest activity sits at the top with the card holder');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  // blocked, and quiet helpers
+  await page.evaluate(id => window.WorkKanban.applyUpdate({ from: 'Atlas', activity: [{ card: id, state: 'blocked', note: 'Waiting on the torque tool' }] }), root.id);
+  await page.waitForTimeout(300);
+  ok(await page.locator('.card', { hasText: ROOT }).locator('.chip.live.blocked').count() === 1, 'a blocked report shows on the card');
+  const MEET = 'Turn meeting notes into cards', mt = (await cardsOf(page)).find(c => c.title === MEET);
+  await page.evaluate(([id, at]) => window.WorkKanban.applyUpdate({ from: 'Coordinator', cards: [{ id, base: at, who: 'Vision', status: 'doing' }], activity: [{ card: id, state: 'working', step: 'Drafting', by: 'Vision' }] }), [mt.id, mt.updatedAt]);
+  await page.waitForTimeout(400);
+  await page.evaluate(id => { const a = JSON.parse(localStorage.getItem('wk-activity-v1')); for (const e of a) if (e.id === id) e.t = new Date(Date.now() - 50 * 60000).toISOString(); localStorage.setItem('wk-activity-v1', JSON.stringify(a)); }, mt.id);
+  await page.reload(); await page.waitForSelector('.card'); await page.waitForTimeout(300);
+  await page.click('#live-btn'); await page.waitForSelector('#panel.open');
+  const quiet = page.locator('#live-now .lw', { hasText: MEET }).locator('.lw-when.quiet');
+  ok(await quiet.count() === 1 && (await quiet.textContent()) === 'quiet 50m', 'a helper with no report for 30 minutes is flagged quiet', await quiet.textContent().catch(() => ''));
+  ok(await page.locator('.card', { hasText: MEET }).locator('.chip.live').count() === 0, 'and the live badge on its card fades');
+  ok((await page.locator('#live-now .lw', { hasText: WEEK }).locator('.lw-when.quiet').count()) === 0, 'a card you are working on yourself is never flagged quiet');
+  ok((await page.locator('#live-now .lw', { hasText: ROOT }).locator('small').textContent()).startsWith('Blocked: Waiting on the torque tool'), 'a blocked card says why in the live view');
+  await page.locator('#live-now .lw', { hasText: ROOT }).click(); await page.waitForSelector('#sheet.open');
+  ok((await page.inputValue('#f-title')) === ROOT, 'a live row opens its card');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  const bd = await page.evaluate(() => window.WorkKanban.board());
+  ok(Array.isArray(bd.activity) && bd.activity.some(e => e.by === 'Atlas' && e.k === 'blocked'), 'board.json carries recent activity for helpers');
+  await page.evaluate(id => window.WorkKanban.applyUpdate({ from: 'Atlas', activity: [{ card: id, state: 'working', step: 'Logged right before a reload' }] }), root.id);
+  await page.reload(); await page.waitForSelector('.card');
+  ok((await page.evaluate(() => window.WorkKanban.activity())).some(e => e.text === 'Logged right before a reload'), 'activity logged just before a reload is kept');
+  await page.evaluate(id => window.WorkKanban.applyUpdate({ from: 'Atlas', activity: [{ card: id, state: 'blocked', note: 'Waiting on the torque tool' }] }), root.id);
+  await page.waitForTimeout(400);
+  // a second tab sees the same activity
+  const p2 = await ctx.newPage(); await p2.goto(URL0); await p2.waitForSelector('.card');
+  ok(await p2.locator('.card', { hasText: ROOT }).locator('.chip.live.blocked').count() === 1, 'another tab shows the same live state');
+  await p2.evaluate(id => window.WorkKanban.applyUpdate({ from: 'Atlas', activity: [{ card: id, state: 'working', step: 'Back on it' }] }), root.id);
+  await page.waitForTimeout(700);
+  ok((await page.locator('.card', { hasText: ROOT }).locator('.chip.live').textContent()) === 'Atlas · Back on it', 'activity from one tab reaches the other');
+  await p2.close();
+  ok(realErrors(log).length === 0, 'no script errors', realErrors(log).join(' ; '));
+  await ctx.close();
+}
+
+console.log('22. imports fed by a script (add-on compatibility)');
+{
+  const { ctx, page, log } = await open();
+  const feed = (pg, obj, name) => pg.evaluate(([text, name]) => {
+    const dt = new DataTransfer(); dt.items.add(new File([text], name, { type: 'application/json' }));
+    const inp = document.getElementById('file-in'); inp.files = dt.files; inp.dispatchEvent(new Event('change', { bubbles: true }));
+  }, [JSON.stringify(obj), name]);
+  const wk = (await cardsOf(page)).find(c => c.title === WEEK);
+  await feed(page, { from: 'Bridge', cards: [{ id: wk.id, base: wk.updatedAt, status: 'doing', who: 'Atlas' }, { title: 'Fed by a script', status: 'next' }] }, 'out-1.json');
+  await page.waitForTimeout(500);
+  ok(await page.locator('#panel.open').count() === 0, 'a script-fed import does not stop for a review');
+  ok(await page.locator('.col[data-col="doing"] .card', { hasText: WEEK }).count() === 1 && await page.locator('.card h3', { hasText: 'Fed by a script' }).count() === 1, 'its changes apply');
+  ok((await page.locator('.card', { hasText: 'Fed by a script' }).locator('.chip.ext').textContent()) === 'from Bridge', 'and are marked with the sender');
+  ok((await page.locator('.card', { hasText: WEEK }).locator('.chip.live').textContent()) === 'Atlas · started', 'a helper that only edits cards still shows live', await page.locator('.card', { hasText: WEEK }).locator('.chip.live').textContent().catch(() => 'none'));
+  // an edit here, then a stale file: held, and held only once however often it is fed
+  await page.locator('.card', { hasText: WEEK }).click(); await page.waitForSelector('#sheet.open');
+  await page.fill('#f-note', 'Edited here'); await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+  const stale = { from: 'Bridge', cards: [{ id: wk.id, base: wk.updatedAt, status: 'later' }] };
+  await feed(page, stale, 'out-2.json'); await page.waitForTimeout(400);
+  await feed(page, stale, 'out-2.json'); await page.waitForTimeout(400);
+  ok(await page.locator('.col[data-col="doing"] .card', { hasText: WEEK }).count() === 1, 'a stale script-fed change does not overwrite your edit');
+  ok((await page.locator('#notice').textContent()).includes('1 change from outside needs your decision'), 'it waits for you, once, however often it is fed');
+  // a person choosing Import still gets the review
+  fs.writeFileSync(shots + '/manual.json', JSON.stringify({ cards: [{ title: 'Chosen by hand', status: 'inbox' }] }));
+  await openSettings(page);
+  const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.locator('#panel .btn', { hasText: 'Import and merge' }).click()]);
+  await fc.setFiles(shots + '/manual.json');
+  ok(await page.waitForSelector('#rv-apply', { timeout: 3000 }).then(() => true, () => false), 'a file a person picks still opens the review');
+  await page.click('#rv-cancel');
+  ok(realErrors(log).length === 0, 'no script errors', realErrors(log).join(' ; '));
+  await ctx.close();
 }
 
 await browser.close(); server.close();

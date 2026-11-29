@@ -10,3 +10,5 @@ connector.local.js
 node_modules/
 tests/.out/
 .DS_Store
+__pycache__/
+*.pyc
