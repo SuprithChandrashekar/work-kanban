@@ -742,7 +742,7 @@ console.log('20. folder sync');
   ok(bj.kind === 'board' && bj.cards.length === 6 && bj.board.areas.length === 8 && bj.protocol === 'WKM/1', 'board.json holds the whole board');
   ok(bj.queue.length === 1 && bj.queue[0].title === ROOT && /^WK-[A-Z2-9]{6}$/.test(bj.queue[0].token) && bj.queue[0].packet.startsWith('WK PACKET ' + bj.queue[0].token), 'board.json lists the next packet for each card on a pathway');
   ok(!/token|endpoint/i.test(JSON.stringify(bj.board)) && !('ai' in bj.board), 'board.json holds no connection details');
-  ok((await ls(a, 'inbox')).length === 0, 'an empty inbox folder is made');
+  ok(JSON.stringify(await ls(a, 'inbox')) === '["README.txt"]', 'an inbox folder is made, holding only a short README for helpers');
 
   // a helper takes a card, names itself and leaves a note
   const wk = bj.cards.find(c => c.title === WEEK);
@@ -754,7 +754,7 @@ console.log('20. folder sync');
   ok(await taken.count() === 1 && await taken.locator('.chip.who').textContent() === '@Atlas' && await taken.locator('.chip.ext').textContent() === 'from Atlas', 'the update is applied and marked with the sender');
   { const tc = (await cardsOf(a)).find(c => c.id === wk.id), last = tc.agent[tc.agent.length - 1];
     ok(last && last.by === 'Atlas' && last.text === 'Started the draft.' && !tc.note.includes('Started the draft.'), 'the note goes to agent notes under the sender name, not the description'); }
-  ok((await ls(a, 'inbox')).length === 0 && (await ls(a, 'inbox/done')).length === 1, 'the file moves to inbox/done');
+  ok((await ls(a, 'inbox')).filter(n => n !== 'README.txt').length === 0 && (await ls(a, 'inbox/done')).length === 1, 'the file moves to inbox/done');
   await a.waitForTimeout(1700); await tick(a);
   bj = JSON.parse(await readF(a, 'board.json'));
   ok(bj.cards.find(c => c.id === wk.id).status === 'doing', 'board.json catches up');
@@ -987,7 +987,8 @@ console.log('\nagent notes and card folders');
   root = await cardOf(ROOT);
   ok(r.notes === 1 && root.note === desc0 && root.agent[1].text === 'Pareto chart is in the folder.', 'text a helper appends to the description becomes an agent note');
   // a rewrite of the description waits for the person
-  r = await apply({ from: 'Atlas', cards: [{ id: root.id, note: 'A whole new description' }] });
+  const rewritten = desc0.slice(0, 45) + ' and the rest rewritten by a helper.';
+  r = await apply({ from: 'Atlas', cards: [{ id: root.id, note: rewritten }] });
   await page.waitForTimeout(300);
   ok(r.held === 1 && (await cardOf(ROOT)).note === desc0, 'a helper rewriting the description is held');
   // hostile text is only text
@@ -999,10 +1000,10 @@ console.log('\nagent notes and card folders');
   const rv = await page.locator('#rv-list').textContent();
   ok(rv.includes('agent note comes from a helper that does not hold the card') && rv.includes('helper wants to rewrite a description'), 'the review lists the stray note and the rewrite', rv);
   await page.locator('.cf', { hasText: 'Jarvis: I think it is the night shift.' }).locator('button', { hasText: 'Add it' }).click();
-  await page.locator('.cf', { hasText: 'New description: A whole new description' }).locator('button', { hasText: 'Take theirs' }).click();
+  await page.locator('.cf', { hasText: 'New description: ' + rewritten.slice(0, 40) }).locator('button', { hasText: 'Take theirs' }).click();
   await page.click('#rv-apply'); await page.waitForTimeout(400);
   root = await cardOf(ROOT);
-  ok(root.agent.some(x => x.by === 'Jarvis') && root.note === 'A whole new description', 'Add it and Take theirs apply what the person chose');
+  ok(root.agent.some(x => x.by === 'Jarvis') && root.note === rewritten, 'Add it and Take theirs apply what the person chose');
   ok(!(await page.locator('#notice').textContent()).includes('need'), 'and nothing is left waiting');
   // the open card: read-only notes, folder, files
   await tile(ROOT).locator('.chip.folder').click(); await page.waitForTimeout(300);
@@ -1054,6 +1055,198 @@ console.log('\nagent notes and card folders');
   await page.screenshot({ path: shots + '/v14-board.png' });
   ok(realErrors(log).length === 0, 'no script errors', realErrors(log).join(' ; '));
   await ctx.close();
+}
+
+// ---------------------------------------------------------------- v1.5: built-in instructions and a forgiving intake
+console.log('\nbuilt-in instructions for helpers');
+{
+  const { ctx, page, log } = await open();
+  const board = () => page.evaluate(() => window.WorkKanban.board());
+  const apply = o => page.evaluate(o => window.WorkKanban.applyUpdate(o), o);
+  const cardOf = async t => (await board()).cards.find(c => c.title === t);
+  const fill = (o, name) => JSON.parse(JSON.stringify(o).replaceAll('YOUR NAME', name));
+  let bd = await board();
+  ok(Object.keys(bd)[0] === 'forHelpers' && bd.forHelpers.steps.length >= 10 && bd.forHelpers.rules.length >= 8, 'board.json starts with the steps and rules for helpers');
+  ok(bd.forHelpers.steps[0].startsWith('1. Read board.json') && bd.forHelpers.rules.some(r => r.includes('Never change a title or a note')), 'in short numbered sentences');
+  ok(Array.isArray(bd.forHelpers.open) && bd.forHelpers.areas.length === 8 && bd.forHelpers.lanes.doing, 'it lists the open cards, the areas and the lanes');
+  const root = bd.cards.find(c => c.title === ROOT);
+  ok(root.forHelpers && typeof root.forHelpers.state === 'string', 'every card says what a helper may do with it');
+  // the person's own card has no templates; give one to a helper by naming it
+  let r = await apply({ from: 'Coordinator', cards: [{ id: root.id, base: root.updatedAt, owner: 'both', status: 'next' }] });
+  bd = await board();
+  let rc = bd.cards.find(c => c.id === root.id);
+  ok(rc.forHelpers.state === 'open' && bd.forHelpers.open.some(x => x.id === root.id), 'an open card is listed as open');
+  const T = rc.forHelpers.templates;
+  ok(T && T.take && T.note && T.finish && T.stepDone && T.take.cards[0].id === root.id && T.take.cards[0].base === rc.updatedAt, 'an open card carries ready templates with its id and base filled in');
+  ok(T.stepDone.cards[0].tickSteps[0] === rc.forHelpers.nextStep && rc.forHelpers.nextStep === 'Run 5 whys with the line lead', 'the stepDone template names the next open step');
+  // a weak model copies the templates one after another from the same board.json
+  r = await apply(fill(T.take, 'Atlas'));
+  ok(r.updated === 1 && (await cardOf(ROOT)).who === 'Atlas' && r.report.outcome === 'applied', 'the take template, with a name put in, takes the card');
+  r = await apply(fill(T.stepDone, 'Atlas'));
+  ok(r.updated === 1 && r.held === 0 && (await cardOf(ROOT)).steps.find(s => s.t === 'Run 5 whys with the line lead').d, 'a second template from the same board.json is not a conflict with itself');
+  r = await apply(fill(T.note, 'Atlas'));
+  ok(r.notes === 0 && r.report.notes.some(n => n.includes('still says')), 'a template sent with its capitals unchanged adds nothing and says why');
+  r = await apply(JSON.parse(JSON.stringify(T.note).replace('WHAT YOU FOUND, IN PLAIN SENTENCES', 'Seal torque is low on nights.')));
+  ok(r.notes === 0 && r.held === 1 && r.report.held[0].why.includes('Atlas'), 'a note signed YOUR NAME is held, and the result names who may write');
+  ok(r.report.notes.some(n => n.includes('Write your real name') || n.includes('Write your own name')), 'and the result says to write a real name');
+  // a person's edit, then a stale template: held
+  await page.waitForTimeout(900); await page.locator('.col .card:not(.ghost)', { hasText: ROOT }).first().locator('h3').click(); await page.waitForSelector('#sheet.open');
+  await page.fill('#f-note', 'Edited by the person'); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+  r = await apply(fill(T.finish, 'Atlas'));
+  ok(r.held >= 1 && (await cardOf(ROOT)).status !== 'done' && r.report.outcome !== 'applied', 'a template older than the person\u2019s edit is held');
+  await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('wk-held-v1') || '[]'); localStorage.setItem('wk-held-v1', '[]'); return s.length; });
+  await page.reload(); await page.waitForSelector('.card');
+  // forgiving reading: prose, fences, comments, trailing commas, curly quotes, renamed fields, odd values
+  const wk = await cardOf(WEEK);
+  const sloppy = 'Sure! Here is the update you asked for:\n```json\n{\n  // taking the card\n  "from": "Ada",\n  "card": { "card_id": "' + wk.id + '", "lane": "In Progress", "assignee": "@Ada", "comment": "Drafting now.", "deadline": "Dec 24, 2026", },\n}\n```\nLet me know if you need anything else.';
+  r = await apply(sloppy);
+  let w = await cardOf(WEEK);
+  ok(r.updated === 1 && w.status === 'doing' && w.who === 'Ada' && w.due === '2026-12-24', 'prose, a code fence, a comment, trailing commas and renamed fields are all read');
+  ok(w.agent.some(x => x.by === 'Ada' && x.text === 'Drafting now.') && r.report.repaired.some(x => x.includes('code block')) && r.report.repaired.some(x => x.includes('"lane" as "status"')), 'the note lands, and the result lists every repair');
+  r = await apply({ from: 'Ada', cards: [{ id: wk.id, base: w.updatedAt, status: 'complete-ish', due: 'next week', type: 'thingy' }] });
+  w = await cardOf(WEEK);
+  ok(w.status === 'doing' && w.due === '2026-12-24' && w.type === 'action', 'an unknown lane, date or type leaves the card as it was, never a default');
+  ok(r.report.notes.filter(n => /is not a lane|is not a date|is not a card type/.test(n)).length === 3, 'and each one is named in the result');
+  r = await apply({ from: 'Ada', cards: [{ id: wk.id, base: w.updatedAt, status: 'Done' }] });
+  ok((await cardOf(WEEK)).status === 'done', 'a lane written as its display name is understood');
+  r = await apply({ from: 'Ada', cards: [{ id: 'made-up-id', title: SUPP, addNote: 'Supplier confirmed by phone.', noteBy: 'Ada' }] });
+  ok(r.report.notes.some(n => n.includes('made-up-id')) && (await page.evaluate(() => window.WorkKanban.board())).cards.filter(c => c.title === SUPP).length === 1, 'a made-up id with a known title finds the card, and makes no duplicate');
+  r = await apply({ from: 'Ada', cards: [{ id: 'made-up-id' }] });
+  ok(r.added === 0 && r.report.notes.some(n => n.includes('No card has the id')), 'a made-up id with no title changes nothing and says so');
+  r = await apply({ from: 'Ada', cards: [{ title: 'Brand new task', status: 'next' }] });
+  const n0 = (await board()).cards.length;
+  r = await apply({ from: 'Ada', cards: [{ title: 'Brand new task', status: 'next' }] });
+  ok(r.added === 0 && (await board()).cards.length === n0, 'sending the same new card twice makes one card');
+  // steps sent back as plain text keep their ticks
+  const meet = await cardOf('Turn meeting notes into cards');
+  await apply({ from: 'Ada', cards: [{ id: meet.id, base: meet.updatedAt, who: 'Ada', steps: ['Read the notes', 'Make the cards'] }] });
+  let m = await cardOf('Turn meeting notes into cards');
+  await apply({ from: 'Ada', cards: [{ id: m.id, base: m.updatedAt, tickSteps: ['read the notes'] }] });
+  m = await cardOf('Turn meeting notes into cards');
+  await apply({ from: 'Ada', cards: [{ id: m.id, base: m.updatedAt, steps: ['Read the notes', 'Make the cards', 'Send them round'] }] });
+  m = await cardOf('Turn meeting notes into cards');
+  ok(m.steps.length === 3 && m.steps[0].d === true && m.steps[2].d === false, 'steps sent as plain text keep the ticks the board has');
+  r = await apply({ from: 'Ada', cards: [{ id: m.id, base: m.updatedAt, tickSteps: [3] }] });
+  ok(r.report.notes.some(n => n.includes('counted from 0')), 'a step number past the end is explained');
+  // only the holder hands a card on
+  r = await apply({ from: 'Jarvis', cards: [{ id: m.id, who: 'Jarvis', status: 'doing' }] });
+  m = await cardOf('Turn meeting notes into cards');
+  ok(m.who === 'Ada' && r.held === 1 && r.report.held[0].why.includes('Only Ada or you can hand it on'), 'a helper taking a card someone else holds is held, with the reason');
+  r = await apply({ from: 'Ada', cards: [{ id: m.id, base: m.updatedAt, who: '' }] });
+  ok((await cardOf('Turn meeting notes into cards')).who === '', 'the holder can let a card go');
+  // activity in other words
+  r = await apply({ from: 'Ada', activity: { card: m.id, state: 'Stuck', message: 'Waiting on the notes file' } });
+  ok(r.report.applied.some(x => /activity/.test(x.change)) && (await page.locator('.card', { hasText: 'Turn meeting notes into cards' }).locator('.chip.live.blocked').count()) === 1, 'an activity entry written as "Stuck" shows as blocked');
+  // a file with nothing usable
+  r = await apply({ from: 'Ada', cards: [{ id: m.id, base: m.updatedAt, title: m.title }] });
+  ok(r.report.outcome === 'nothing changed' && /changed nothing/.test(r.report.next), 'a file that changes nothing says what to check');
+  // the folder path chip copies and says so
+  await apply({ from: 'Ada', cards: [{ id: m.id, folder: 'C:\\Work\\Meeting\\cards.md' }] });
+  m = await cardOf('Turn meeting notes into cards');
+  ok(m.folder === 'C:\\Work\\Meeting' && m.files.length === 1 && m.files[0].name === 'cards.md', 'a file path sent as the folder lists the file and keeps its folder');
+  await page.evaluate(() => { window.__copied = null; navigator.clipboard.writeText = async t => { window.__copied = t; }; });
+  await page.locator('.card', { hasText: 'Turn meeting notes into cards' }).locator('.chip.folder').click(); await page.waitForTimeout(300);
+  ok((await page.evaluate(() => window.__copied)) === 'C:\\Work\\Meeting' && (await toastText(page)).includes('Folder path copied'), 'the folder chip copies the path and says it was copied');
+  // Settings shows the same instructions
+  await openSettings(page);
+  ok((await page.locator('#set-guide').inputValue()).startsWith('# How to work on this board') && await count(page, '#set-guide-copy') === 1, 'Settings shows the instructions with a Copy button');
+  await page.keyboard.press('Escape');
+  ok((await page.evaluate(() => window.WorkKanban.instructions())).includes('## Steps'), 'and page code can read them');
+  ok(realErrors(log).length === 0, 'no script errors', realErrors(log).join(' ; '));
+  await ctx.close();
+}
+
+console.log('\nthe folder, for weak helpers');
+{
+  const web = http.createServer((req, res) => {
+    const u = req.url.split('?')[0];
+    if (u === '/connector.local.js') { res.writeHead(200, { 'Content-Type': 'text/javascript' }); res.end(''); return; }
+    if (u === '/' || u === '/index.html') { res.writeHead(200, { 'Content-Type': 'text/html' }); res.end(fs.readFileSync(file)); return; }
+    res.writeHead(404); res.end();
+  });
+  await new Promise(r => web.listen(0, '127.0.0.1', r));
+  const BASE = 'http://127.0.0.1:' + web.address().port + '/index.html';
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 820 } });
+  await ctx.addInitScript(() => {
+    window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('weak', { create: true });
+    const opfs = navigator.storage.getDirectory().then(r => r.getDirectoryHandle('weak', { create: true })).then(d => { window.__dir = d; });
+    const put = IDBObjectStore.prototype.put, res = Object.getOwnPropertyDescriptor(IDBRequest.prototype, 'result');
+    IDBObjectStore.prototype.put = function (v, k) { return put.call(this, v && v.kind === 'directory' ? 'test-folder' : v, k); };
+    Object.defineProperty(IDBRequest.prototype, 'result', { get() { const v = res.get.call(this); return v === 'test-folder' ? window.__dir : v; } });
+    const idbOpen = IDBFactory.prototype.open, onok = Object.getOwnPropertyDescriptor(IDBRequest.prototype, 'onsuccess');
+    IDBFactory.prototype.open = function (...a) {
+      const r = idbOpen.apply(this, a);
+      if (a[0] === 'work-kanban') Object.defineProperty(r, 'onsuccess', { configurable: true, get() { return onok.get.call(r); }, set(fn) { onok.set.call(r, ev => opfs.then(() => fn.call(r, ev))); } });
+      return r;
+    };
+  });
+  const errs = [];
+  const at = (p, path) => p.evaluate(async path => { let d = await (await navigator.storage.getDirectory()).getDirectoryHandle('weak', { create: true }); const parts = path.split('/');
+    for (const x of parts.slice(0, -1)) d = await d.getDirectoryHandle(x, { create: true }); return (await (await d.getFileHandle(parts[parts.length - 1])).getFile()).text(); }, path);
+  const put = (p, path, text) => p.evaluate(async ([path, text]) => { let d = await (await navigator.storage.getDirectory()).getDirectoryHandle('weak', { create: true }); const parts = path.split('/');
+    for (const x of parts.slice(0, -1)) d = await d.getDirectoryHandle(x, { create: true });
+    const w = await (await d.getFileHandle(parts[parts.length - 1], { create: true })).createWritable(); await w.write(text); await w.close(); }, [path, text]);
+  const dirOf = (p, path) => p.evaluate(async path => { let d = await (await navigator.storage.getDirectory()).getDirectoryHandle('weak', { create: true });
+    if (path) for (const x of path.split('/')) d = await d.getDirectoryHandle(x, { create: true }); const o = []; for await (const [n, h] of d.entries()) if (h.kind === 'file') o.push(n); return o.sort(); }, path);
+  const round = async p => { await p.waitForTimeout(2200); await p.evaluate(() => window.WorkKanban.sync.now()); await p.waitForTimeout(400); };
+  const result = async (p, name) => JSON.parse(await at(p, 'results/' + name.replace(/\.(json|txt)$/, '') + '.result.json'));
+  const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message));
+  await p.goto(BASE); await p.waitForSelector('.card');
+  await openSettings(p); await p.click('#set-link'); await p.waitForTimeout(900); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+  const root = await dirOf(p, '');
+  ok(root.includes('AGENTS.md') && root.includes('board.json'), 'linking a folder writes AGENTS.md next to board.json');
+  const guide = await at(p, 'AGENTS.md');
+  ok(guide.startsWith('# How to work on this board') && guide.includes('## Steps') && guide.includes('## Rules') && guide.includes('| `doing` |') && guide.includes('results/<your file name>.result.json'), 'AGENTS.md holds the steps, rules, lanes and how to read a result');
+  ok((await at(p, 'inbox/README.txt')).includes('AGENTS.md'), 'the inbox has a README that points to AGENTS.md');
+  let bj = JSON.parse(await at(p, 'board.json'));
+  const wk = bj.cards.find(c => c.title === WEEK);
+  // a clean file gets an answer
+  await put(p, 'inbox/20261201-1000-ada-take.json', JSON.stringify({ from: 'Ada', cards: [{ id: wk.id, base: wk.updatedAt, who: 'Ada', status: 'doing' }] }));
+  await round(p);
+  let res = await result(p, '20261201-1000-ada-take.json');
+  ok(res.outcome === 'applied' && res.applied[0].change.includes('changed its') && res.next.startsWith('Read board.json again'), 'each file gets a result that says what happened and what to do next');
+  // sloppy text in a .txt file
+  await put(p, 'inbox/20261201-1001-ada-note.txt', 'Here you go:\n```\n{"from":"Ada","cards":[{"id":"' + wk.id + '","addNote":"Draft is half done.","noteBy":"Ada",}]}\n```');
+  await round(p);
+  res = await result(p, '20261201-1001-ada-note.txt');
+  ok(res.outcome === 'applied' && res.repaired.length >= 2 && !(await dirOf(p, 'inbox')).includes('20261201-1001-ada-note.txt'), 'a .txt file with prose and a code fence is read and filed');
+  // garbage is rejected with an answer
+  await put(p, 'inbox/20261201-1002-ada-oops.json', 'I could not finish the task, sorry.');
+  await round(p);
+  res = await result(p, '20261201-1002-ada-oops.json');
+  ok(res.outcome === 'rejected' && res.summary.includes('could not read') && res.next.includes('template') && (await dirOf(p, 'inbox/rejected')).length === 1, 'a file that is not JSON is rejected, with an answer saying how to fix it');
+  // a file put next to board.json instead of in the inbox
+  await p.waitForTimeout(2000); bj = JSON.parse(await at(p, 'board.json'));
+  const supp = bj.cards.find(c => c.title === SUPP);
+  await put(p, 'update-from-ada.json', JSON.stringify({ from: 'Ada', cards: [{ id: supp.id, base: supp.updatedAt, due: '2026-12-20' }] }));
+  await round(p);
+  res = await result(p, 'update-from-ada.json');
+  ok((await p.evaluate(id => window.WorkKanban.board().cards.find(c => c.id === id).due, supp.id)) === '2026-12-20' && !(await dirOf(p, '')).includes('update-from-ada.json') && res.notes.some(n => n.includes('Put your files in the inbox')), 'a file left next to board.json is read, filed in the inbox and explained');
+  // board.json copied whole into the inbox with one change
+  await p.waitForTimeout(2000); bj = JSON.parse(await at(p, 'board.json'));
+  const copy = JSON.parse(JSON.stringify(bj));
+  copy.cards.find(c => c.title === SUPP).status = 'later';
+  copy.cards.find(c => c.title === SUPP).who = 'Supplier';
+  const actBefore = (await p.evaluate(() => window.WorkKanban.activity())).length;
+  await put(p, 'inbox/20261201-1003-ada-board-copy.json', JSON.stringify(copy));
+  await round(p);
+  res = await result(p, '20261201-1003-ada-board-copy.json');
+  const sNow = await p.evaluate(id => window.WorkKanban.board().cards.find(c => c.id === id), supp.id);
+  ok(res.outcome === 'applied' && res.applied.length === 1 && sNow.status === 'later', 'a whole copy of board.json in the inbox applies only the card that changed', JSON.stringify(res).slice(0, 400));
+  ok((await p.evaluate(() => window.WorkKanban.activity())).length - actBefore <= 2, 'and does not replay the board\u2019s own activity log');
+  // board.json edited in place
+  await p.waitForTimeout(2000); bj = JSON.parse(await at(p, 'board.json'));
+  bj.cards.find(c => c.title === WEEK).addNote = 'Written straight into board.json.';
+  bj.cards.find(c => c.title === WEEK).noteBy = 'Ada';
+  await put(p, 'board.json', JSON.stringify(bj, null, 1));
+  await p.evaluate(id => window.WorkKanban.applyUpdate({ from: 'Ada', activity: [{ card: id, state: 'working', step: 'Poke' }] }), wk.id);
+  await p.waitForTimeout(2600);
+  const wNow = await p.evaluate(id => window.WorkKanban.board().cards.find(c => c.id === id), wk.id);
+  const resNames = await dirOf(p, 'results');
+  ok(wNow.agent.some(x => x.text === 'Written straight into board.json.'), 'a change written into board.json itself is taken in');
+  ok(resNames.some(n => /board-edit\.result\.json$/.test(n)) && JSON.parse(await at(p, 'board.json')).forHelpers, 'it gets a result telling the helper not to do that, and board.json is written fresh');
+  ok(errs.length === 0, 'no script errors', errs.join(' ; '));
+  await ctx.close(); web.close();
 }
 
 await browser.close(); server.close();

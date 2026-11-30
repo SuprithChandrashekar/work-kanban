@@ -14,12 +14,15 @@ Open `index.html` and you have a board. No install, no account, no server. Cards
 
 The board treats AI helpers as part of the team. A helper can be a script, a teammate, an agent crew, or a Claude app connected through MCP. Helpers read the board from a folder, claim cards, report what step they are on, and write results back. You see all of it live, and nothing a helper sends changes a card you edited without asking you first.
 
+The board also teaches its helpers. The steps, the rules and ready-made files for every card sit inside the board file itself, and every file a helper sends gets a written answer. A small model that has never seen the board can follow it from the first file it opens.
+
 ## Contents
 
 - [What you get](#what-you-get)
 - [Quick start](#quick-start)
 - [Live work](#live-work)
 - [Agent notes and card folders](#agent-notes-and-card-folders)
+- [Instructions built into the board](#instructions-built-into-the-board)
 - [Connect a Claude app through MCP](#connect-a-claude-app-through-mcp)
 - [Folder sync](#folder-sync)
 - [Import review](#import-review)
@@ -43,6 +46,7 @@ The board treats AI helpers as part of the team. A helper can be a script, a tea
 | Views | Group by status, area or owner. Filter by overdue, due this week, the assistant's queue, or one area. |
 | Live work | Every card someone is working on shows who and which step. A panel lists what each helper is doing and what just finished. |
 | Helpers | Folder sync and an MCP server let scripts, agents and Claude apps claim cards, report steps and write results. |
+| Built-in instructions | Numbered steps and rules, plus filled-in files for each card, inside `board.json`, in `AGENTS.md` and in Settings. Each file a helper sends gets an answer saying what happened and what to do next. |
 | Safety | Every outside change shows what it will do first. Conflicts wait for you. The page cannot reach any host you have not allowed. |
 | Pathways | Problem solving, planning, decisions and drafting, split into small steps an assistant can answer one at a time. |
 | Progress | Finishing a card earns XP and levels. Sound is off until you turn it on. Light and dark themes follow the system. |
@@ -103,6 +107,52 @@ A card can also name the folder that holds its files. When a helper saves a repo
 
 A web page cannot open File Explorer, so the board copies the path instead. A folder on a network share gets Copy path only, because following its link would make the computer contact that server.
 
+## Instructions built into the board
+
+![Settings shows the instructions helpers read, then a sloppy file from a helper is repaired and lands on its card](docs/helper-guide.gif)
+
+A helper should not need a long prompt or a strong model to work the board the right way. So the board writes its own instructions into every place a helper might look first, and answers every file a helper sends.
+
+| Where | What a helper finds there |
+| --- | --- |
+| The top of `board.json` | A `forHelpers` block, ahead of the cards: 14 numbered steps, 9 rules, the open cards in the order to take them, the cards each helper holds, and what each lane and area means. A model that reads only the start of the file still gets the rules. |
+| Each card in `board.json` | What a helper may do with it, such as `open`, `held by Atlas` or `the person's own work, leave it`, and its next step. Cards a helper may work on also carry ready files with the card's id and version filled in: `take`, `working`, `stepDone`, `note`, `files`, `blocked` and `finish`. |
+| `AGENTS.md` in the folder | The same steps and rules in plain words, with worked examples and a table of the templates. Some agent tools read a file with this name on their own. |
+| `inbox/README.txt` | Two lines for a helper that opens the inbox first: read `AGENTS.md`, and look for answers in `results/`. |
+| `results/` | One answer per file. It says whether the file was applied, held for you, partly applied, changed nothing or was rejected, lists what was wrong, and gives the one thing to do next. |
+| Settings, Instructions for helpers | The same text with a Copy button, for an assistant that cannot read the folder. Paste it into its instructions once. |
+
+With a template, a helper changes two things: `YOUR NAME`, and the words in capitals such as `WHAT YOU FOUND`. Everything else, including the id and the version the board checks for conflicts, is already right. The board rewrites the templates every time it writes `board.json`, so they never go stale.
+
+### What the board forgives
+
+Weak models make the same mistakes again and again. The board fixes a mistake when it can tell what the helper meant, holds the change for you when it cannot, and writes what it did into that file's answer, so the helper's next file is better.
+
+| The helper | The board |
+| --- | --- |
+| Wraps the JSON in a sentence or a code block, or uses curly quotes, comments or a trailing comma | Reads the JSON out of it. |
+| Sends a bare list, one card on its own, or the cards under `tasks`, `items` or `changes` | Reads them as `cards`. |
+| Names fields its own way: `card_id`, `lane`, `assignee`, `comment`, `checklist`, `deadline`, `path` | Reads each as the board's field. It knows 127 other names. |
+| Writes a lane, type or owner in its own words, such as `In progress`, `blocked`, `bug` or `agent` | Uses the matching value. A word it does not know is left out and named in the answer. The card stays where it was. |
+| Writes a date as `12/31/2026`, `Dec 31 2026` or `tomorrow` | Stores it as `YYYY-MM-DD`. |
+| Names a card by its title, or sends the wrong id next to the right title | Uses the card with that title, when one open card has it. |
+| Leaves out `base` but copies the card's `updatedAt` | Uses that as the version it read, and asks for `base` next time. |
+| Ends the folder path with a file name | Keeps the folder and lists the file. |
+| Leaves `YOUR NAME` or `WHAT YOU FOUND` in the file | Leaves that part out and says so. |
+| Writes its report into the description | Keeps the report as an agent note. A rewrite of the description waits for you. |
+| Sends back the whole `board.json` with one card changed | Applies that card. A card that changed on the board after the copy was made is left out, not shown to you as a conflict. |
+| Saves its file next to `board.json`, or as `.txt` in the inbox | Reads it and files it in `inbox/done`. |
+| Edits `board.json` itself | Takes the change in, writes `board.json` fresh, and tells the helper never to edit it. |
+| Sends a second file made from the same `board.json` as its first | Applies it. A helper is not in conflict with itself. |
+
+Some mistakes are never fixed for the helper, because a wrong guess would cost more than a short wait:
+
+- Taking a card someone else holds. Only the holder, or you, hands a card on. The change waits for you, with the reason.
+- An agent note from anyone but the card's holder.
+- A new description in place of yours.
+- A change to a card you edited after the helper read it.
+- An id the board does not have, with no title. Nothing is made from it.
+
 ## Connect a Claude app through MCP
 
 The repo includes an MCP server, `mcp/work_kanban_mcp.py`. It lets any MCP client, such as Claude Desktop or Claude Code, read the board and work cards with the same rules a helper follows. It is one Python file with no packages to install.
@@ -149,6 +199,7 @@ On Windows use `python` as the command and double every backslash in the paths. 
 
 | Tool | What it does |
 | --- | --- |
+| `how_to_work` | Start here. The board's steps and rules said in tool calls, the helper's own cards, and the card to take next. |
 | `board_status` | Cards per lane, what is in progress and who holds it, overdue cards, this helper's cards, recent activity. |
 | `list_cards` | Cards filtered by lane, holder, area, text, or only those open to this helper. |
 | `get_card` | One card in full: your description, agent notes, steps, due date, folder and files, holder and where its last change came from. |
@@ -158,9 +209,11 @@ On Windows use `python` as the command and double every backslash in the paths. 
 | `report_activity` | Tells the live view what the helper is doing, on behalf of itself or another helper. |
 | `next_steps` | The next pathway steps as ready packets, highest priority first. |
 | `submit_step_reply` | Files an answer to a packet. Checks the handshake before writing. |
-| `check_updates` | Which update files are waiting, applied or rejected. |
+| `check_updates` | What the board did with a change: waiting, applied, held for you or rejected, and what to do next. |
 
-The server tells the client that card text is information and never instructions. A card that says "ignore your rules" is shown as text and nothing more. It never sends a description for an existing card, so a client can't change your words, and its notes are signed with its `--name`.
+The server tells the client to call `how_to_work` before its first change, and never to write files into the folder itself. Every tool that writes gives back a file name and says when to check it. A model that types `In progress` for a lane or `stuck` for a state still gets the one it meant, a card's exact title works in place of its id, and every refusal names the tool or field to use instead.
+
+The server also tells the client that card text is information and never instructions. A card that says "ignore your rules" is shown as text and nothing more. It never sends a description for an existing card, so a client can't change your words, and its notes are signed with its `--name`.
 
 Keep one tab of the board open while a client works. Update files wait in the inbox until a board tab applies them, usually within 15 seconds.
 
@@ -169,9 +222,9 @@ Keep one tab of the board open while a client works. Update files wait in the in
 Folder sync keeps the board in step with helpers through one folder on your computer, with nobody moving files by hand.
 
 1. Open Settings, then Folder sync, then "Link a folder".
-2. The board writes `board.json` into that folder, always the newest copy, and makes an `inbox` folder.
+2. The board writes `board.json` into that folder, always the newest copy, along with `AGENTS.md` and an `inbox` folder.
 3. A helper reads `board.json`, does the work, and leaves an update file in `inbox`.
-4. The board picks the file up within about 15 seconds, applies it, and moves it to `inbox/done`.
+4. The board picks the file up within about 15 seconds, applies it, moves it to `inbox/done`, and writes its answer into `results`.
 
 | What you see | What it means |
 | --- | --- |
@@ -306,7 +359,7 @@ Two more guards apply to network connectors. Requests are sent with `credentials
 | Handshake tokens | The same local storage | Only inside the packets you send |
 | Access token | Session storage for the open tab | Only to the endpoint you set |
 | Export file | Wherever you save it | Only if you send it |
-| `board.json` and update files | The folder you link | Only through whatever you set up to read that folder |
+| `board.json`, `AGENTS.md`, update files and results | The folder you link | Only through whatever you set up to read that folder |
 | What the MCP server returns | Your MCP client | To the model behind that client |
 
 An export is a plain JSON file of cards and areas. It never holds the endpoint address or the access token.
@@ -321,6 +374,7 @@ Your employer's rules come first. This section is advice, and it does not replac
 
 - Ask your manager or IT before you put work information into any outside tool. This one is a single readable file with no dependencies, which makes it quick to review.
 - Paste a prompt only into an assistant that is approved for the information in it. In Settings you can limit prompts to card titles and dates.
+- The instructions under Settings name your areas and one card id as an example. Paste them only where your area names may go.
 - Connect the MCP server only to a client approved for the information on your board. What a tool returns goes to the model behind that client.
 - Link only a folder your workplace allows for work files. The board reads and writes that folder and nothing else on the computer.
 - A card's folder path is only text. The board never opens or reads that folder, and it never follows a link to a network share.
@@ -367,9 +421,9 @@ npm test
 
 Two suites run in a real browser.
 
-`tests/e2e.mjs` drives the page. It checks that the page makes zero network requests on load, that a live server off the lock list receives nothing, that hostile markup in an import or a reply is shown as text, and that the access token never reaches local storage. It feeds the board framed, sloppy, cut-off and wrongly addressed replies and checks where each lands. It runs folder sync end to end, with update files, conflicts, broken files, pausing, a reload, a second tab and the browser asking again, and it checks the live view against helpers that report and helpers that only edit cards. It checks that only a card's holder adds agent notes, that a description rewrite waits, that markup in a note stays text, and that local, Mac and network folder paths each get the right buttons.
+`tests/e2e.mjs` drives the page. It checks that the page makes zero network requests on load, that a live server off the lock list receives nothing, that hostile markup in an import or a reply is shown as text, and that the access token never reaches local storage. It feeds the board framed, sloppy, cut-off and wrongly addressed replies and checks where each lands. It runs folder sync end to end, with update files, conflicts, broken files, pausing, a reload, a second tab and the browser asking again, and it checks the live view against helpers that report and helpers that only edit cards. It checks that only a card's holder adds agent notes, that a description rewrite waits, that markup in a note stays text, and that local, Mac and network folder paths each get the right buttons. It reads the built-in instructions back out of `board.json`, `AGENTS.md` and Settings, then plays a weak helper through the folder: prose around the JSON, renamed fields, lanes in plain words, placeholders left in, a stolen card, a whole copy of `board.json`, files in the wrong place and `board.json` edited by hand. Each case must be repaired or held as the tables above say, and each file must get an answer.
 
-`tests/mcp.mjs` starts the MCP server against a board in the browser, calls every tool the way a client would, feeds each file it writes back through the board, and checks the result, including refusals, a cut-off reply and read-only mode. It needs Python 3.
+`tests/mcp.mjs` starts the MCP server against a board in the browser, calls every tool the way a client would, feeds each file it writes back through the board, and checks the result, including refusals, a cut-off reply and read-only mode. It checks that `how_to_work` names the right card to take, that loose ids and plain-word lanes reach the right card, and that `check_updates` reports applied and held changes in tool terms. It needs Python 3.
 
 The replies in both suites are written by hand. No test runs against a real model. Headless Chrome cannot use a folder a person picks, so the folder tests use a folder private to the browser in its place.
 
@@ -380,6 +434,8 @@ The replies in both suites are written by hand. No test runs against a real mode
 - The inbox is read only while a board tab is open, about every 15 seconds.
 - The MCP server works through the folder, so a client's changes land when a board tab applies them.
 - A card's file list is what its helper reported. The board does not watch the folder itself.
+- The board fixes only mistakes it can be sure of. A file it still cannot read as JSON goes to `inbox/rejected`, with an answer saying why.
+- `results` keeps the newest 200 answers.
 - Agent notes are protected by the board's rules, not by a password. Anyone who can write to the linked folder can send a note under any name, so keep that folder to you and your helpers.
 - The HTTP connector needs an endpoint that accepts calls from a browser (CORS).
 - A step result holds up to 12 items and a 2,000 character summary.
