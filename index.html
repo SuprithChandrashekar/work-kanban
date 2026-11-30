@@ -164,6 +164,30 @@ button{cursor:pointer}
 .chip.queue{background:var(--accent-soft);border-color:transparent;color:var(--accent-ink)}
 .chip.xp{background:var(--ok-soft);border-color:transparent;color:var(--ok)}
 .chip.st::before{content:"";width:7px;height:7px;border-radius:2px;background:var(--sc)}
+.chip.folder{cursor:pointer;font-family:var(--body);background:var(--accent-soft);border-color:transparent;color:var(--accent-ink)}
+.chip.folder.new{font-weight:600}
+.chip.folder:hover{filter:brightness(.97)}
+/* Agent notes: a read-only box with a moving multicolor edge, so helper text never looks like yours */
+.ai-ring{padding:1.5px;border-radius:10px;background:linear-gradient(90deg,#ff6a3d,#ff3d9a,#b44cff,#4d7cff,#2fd3ff,#ff6a3d);background-size:300% 100%;box-shadow:0 2px 14px rgba(180,76,255,.22)}
+#agent-sec .ai-ring,.ai-ring.live{animation:aiflow 7s linear infinite}
+@keyframes aiflow{to{background-position:300% 0}}
+.ai-in{background:var(--surface);border-radius:8.5px;padding:10px 12px;max-height:340px;overflow-y:auto}
+.ai-e+.ai-e{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.ai-m{margin-bottom:4px;font:500 11px/1.2 var(--mono);color:var(--ink-3)}
+.ai-t{font:400 14px/1.5 var(--body);color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere}
+.ai-h{display:flex!important;justify-content:space-between;align-items:center;gap:8px}
+.ai-who{display:inline-flex;gap:4px;align-items:center;text-transform:none;letter-spacing:0;font:500 11px/1 var(--body);color:var(--ink-3)}
+.card .ai-ring.peek{margin-top:8px;border-radius:7px;box-shadow:none}
+.card .ai-ring.peek .ai-in{border-radius:5.5px;padding:5px 8px;max-height:none;overflow:hidden;font:400 12px/1.4 var(--body);color:var(--ink-2)}
+.card .ai-c{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.fo-acts{margin-top:8px;display:flex;gap:8px;flex-wrap:wrap}
+a.btn{text-decoration:none}
+.fo-files{list-style:none;margin:8px 0 0;padding:0;border:1px solid var(--line);border-radius:8px}
+.fo-files li{display:flex;align-items:center;gap:8px;padding:7px 10px;font:400 13px/1.3 var(--body);color:var(--ink)}
+.fo-files li+li{border-top:1px solid var(--line)}
+.fo-files li>span:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere}
+.fo-files small{font:500 11px/1 var(--mono);color:var(--ink-3);white-space:nowrap}
+#folder-box .hint{margin-top:7px}
 a.chip.src{max-width:100%;overflow:hidden;text-overflow:ellipsis;font-family:var(--body);color:var(--ink-3)}
 
 .ghost{position:fixed!important;left:0;top:0;z-index:50;margin:0;pointer-events:none;cursor:grabbing;will-change:translate,rotate;scale:1;transform:none!important;transition:scale .18s var(--spring);box-shadow:var(--shadow-lift);border-color:var(--accent)}
@@ -428,6 +452,8 @@ const I={
   copy:'<rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/>',
   again:'<path d="M19 12a7 7 0 1 1-2.1-5"/><path d="M19 4.5V8h-3.5"/>',
   folder:'<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',
+  lock:'<rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>',
+  file:'<path d="M7 3.5h6.5L18 8v11.5a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z"/><path d="M13 3.5V8h5"/>',
   chevU:'<path d="M6 14.5l6-6 6 6"/>',
   chevD:'<path d="M6 9.5l6 6 6-6"/>',
   sync:'<path d="M19.5 9A8 8 0 0 0 5 7.5M4.5 15A8 8 0 0 0 19 16.5"/><path d="M19.5 4v5h-5M4.5 20v-5h5"/>',
@@ -467,7 +493,7 @@ const RANKS=['Apprentice','Technician','Engineer I','Engineer II','Senior Engine
 const ST=byKey(STATUSES),OW=byKey(OWNERS),TY=Object.create(null);TYPES.forEach(t=>{TY[t[0]]=t[1];});
 
 /* ---------- storage: this browser only ---------- */
-const KEY={cards:'wk-cards-v1',cfg:'wk-config-v1',sound:'wk-sound',seeded:'wk-seeded',token:'wk-ai-token',packets:'wk-packets-v1',held:'wk-held-v1',act:'wk-activity-v1'};
+const KEY={cards:'wk-cards-v1',cfg:'wk-config-v1',sound:'wk-sound',seeded:'wk-seeded',token:'wk-ai-token',packets:'wk-packets-v1',held:'wk-held-v1',act:'wk-activity-v1',seen:'wk-seen-v1'};
 const mem=Object.create(null);
 const store={
   ok:true,
@@ -517,7 +543,7 @@ function nameOwners(){OWNERS[1].name=CFG.ai.label;OWNERS[2].name='You and '+CFG.
 let aiToken='';try{aiToken=sessionStorage.getItem(KEY.token)||'';}catch(e){}
 function setToken(v){aiToken=v;try{if(v)sessionStorage.setItem(KEY.token,v);else sessionStorage.removeItem(KEY.token);}catch(e){}}
 
-const S={cards:new Map(),group:'status',filter:{kind:'all'},query:'',canWrite:true,loaded:false,hudHold:0,seen:new Set(),gone:new Set(),held:[],act:[]};
+const S={cards:new Map(),group:'status',filter:{kind:'all'},query:'',canWrite:true,loaded:false,hudHold:0,seen:new Set(),gone:new Set(),held:[],act:[],seenF:{}};
 const board=$('#board');let medal=null;
 
 /* ---------- data helpers ---------- */
@@ -536,7 +562,52 @@ function norm(id,d){
     src:str(d.src,120),url:okUrl(d.url),
     order:num(d.order),queue:!!d.queue,xp:Math.min(1e6,Math.max(0,num(d.xp))),doneAt:str(d.doneAt,40),
     createdAt:str(d.createdAt,40),updatedAt:str(d.updatedAt,40),by:d.by==='ai'?'ai':'you',mesh:normMesh(d.mesh),
-    who:str(d.who,60).replace(/^[@\s]+/,'').trim().slice(0,40),sample:!!d.sample,ext:normExt(d.ext)};
+    who:str(d.who,60).replace(/^[@\s]+/,'').trim().slice(0,40),sample:!!d.sample,ext:normExt(d.ext),
+    agent:normAgent(d.agent),folder:cleanPath(d.folder),files:normFiles(d.files)};
+}
+/* Agent notes: what the helper holding a card wrote back. People read them and never edit them. */
+function normAgent(a){
+  if(!Array.isArray(a))return[];
+  const s=(v,m)=>typeof v==='string'?v.replace(/[\u0000-\u0008\u000b-\u001f]/g,'').slice(0,m):'';
+  return a.slice(-200).map(x=>x&&typeof x==='object'?{t:s(x.t,40),by:s(x.by,40).trim()||'Helper',text:s(x.text,2000).trim()}:null)
+    .filter(x=>x&&x.text).sort((x,y)=>x.t<y.t?-1:x.t>y.t?1:0).slice(-50);
+}
+const agentKey=x=>x.t+'|'+x.by+'|'+x.text;
+function unionAgent(a,b){const m=new Map();for(const x of [...a,...b])m.set(agentKey(x),x);return normAgent([...m.values()]);}
+/* The folder is a path as text. Windows "Copy as path" wraps it in quotes, so those come off. */
+function cleanPath(v){return typeof v==='string'?v.replace(/[\u0000-\u001f]/g,'').trim().replace(/^"(.*)"$/,'$1').trim().slice(0,500):'';}
+function normFiles(a){
+  if(!Array.isArray(a))return[];
+  const s=(v,m)=>typeof v==='string'?v.replace(/[\u0000-\u001f]/g,'').trim().slice(0,m):'';
+  return a.slice(0,50).map(f=>typeof f==='string'?{name:s(f,200),at:''}:f&&typeof f==='object'?{name:s(f.name,200),at:s(f.at,40)}:null).filter(f=>f&&f.name);
+}
+/* A link the browser can follow, only for a folder on this computer. A network share is left as text:
+   opening one makes Windows contact that server, so the board never does it for you. */
+function folderUrl(p){
+  if(location.protocol!=='file:'||!p)return'';
+  const enc=parts=>parts.filter(Boolean).map(x=>encodeURIComponent(x)).join('/');
+  if(/^[A-Za-z]:[\\/]/.test(p))return'file:///'+p.slice(0,2)+'/'+enc(p.slice(3).split(/[\\/]+/))+'/';
+  if(/^\/(?![\/\\])/.test(p))return'file:///'+enc(p.split('/'))+'/';
+  return'';
+}
+const filesSig=c=>c.folder+'#'+c.files.map(f=>f.name+'@'+f.at).join('|');
+function filesNew(c){return!!c.files.length&&S.seenF[c.id]!==filesSig(c);}
+function markSeen(c){
+  if(!c||S.seenF[c.id]===filesSig(c))return;
+  S.seenF[c.id]=filesSig(c);
+  const keep={};for(const id in S.seenF)if(S.cards.has(id))keep[id]=S.seenF[id];S.seenF=keep;
+  store.write(KEY.seen,keep);
+}
+async function copyText(t){
+  try{await navigator.clipboard.writeText(t);return true;}catch(e){}
+  const ta=h('textarea',{style:'position:fixed;left:-9999px;top:0',readonly:true});ta.value=t;document.body.append(ta);ta.select();
+  let ok=false;try{ok=document.execCommand('copy');}catch(e){}ta.remove();return ok;
+}
+async function copyFolder(c){
+  if(!c||!c.folder)return;
+  const ok=await copyText(c.folder);
+  if(ok){sfx.tap();toast('Folder path copied. In File Explorer, press Ctrl+L and paste it.');}
+  else{sfx.err();toast('The browser would not copy. The path is: '+c.folder);}
 }
 /* ext records the last change that came from outside the board: a file, the linked folder or an add-on. */
 function normExt(x){
@@ -765,7 +836,9 @@ function mergeIn(inc,mine){
   for(const [id,c] of inc){
     if(S.gone.has(id))continue;
     const cur=S.cards.get(id),a=c.updatedAt||'',b=cur?cur.updatedAt||'':'';
-    if(!cur||a>b||(!mine&&a===b&&JSON.stringify(c)!==JSON.stringify(cur))){S.cards.set(id,c);ch=true;}
+    let next=!cur||a>b||(!mine&&a===b&&JSON.stringify(c)!==JSON.stringify(cur))?c:cur;
+    if(cur&&(cur.agent.length||c.agent.length)){const u=unionAgent(cur.agent,c.agent);if(u.length!==next.agent.length)next={...next,agent:u};}
+    if(next!==cur){S.cards.set(id,next);ch=true;}
   }
   for(const id of S.seen)if(!inc.has(id)&&S.cards.has(id)){S.cards.delete(id);ch=true;}
   S.seen=new Set(inc.keys());
@@ -829,7 +902,7 @@ function avatars(owner){
 }
 function cardEl(c){
   let el=els.get(c.id);
-  const sig=JSON.stringify([c.title,c.note,c.status,c.area,c.type,c.owner,c.due,c.value,c.steps,c.queue,c.xp,c.doneAt,c.src,c.url,S.group,dayKey(new Date()),cfgRev,c.mesh.p,Object.keys(c.mesh.o).length,c.who,fromOutside(c),liveSig(c)]);
+  const sig=JSON.stringify([c.title,c.note,c.status,c.area,c.type,c.owner,c.due,c.value,c.steps,c.queue,c.xp,c.doneAt,c.src,c.url,S.group,dayKey(new Date()),cfgRev,c.mesh.p,Object.keys(c.mesh.o).length,c.who,fromOutside(c),liveSig(c),c.agent.length,c.agent.length?agentKey(c.agent[c.agent.length-1]):'',filesSig(c),filesNew(c)]);
   if(el&&el._sig===sig)return el;
   if(!el){el=h('article',{class:'card',tabindex:'0',role:'button','data-id':c.id});els.set(c.id,el);bindCard(el);}
   el._sig=sig;const a=AR[c.area];
@@ -850,7 +923,11 @@ function cardEl(c){
   if(c.value>0)chips.append(h('span',{class:'chip value',text:fmtVal(c.value)+(c.status==='done'?(CFG.unit==='h'?' saved':' secured'):' at stake')}));
   if(c.mesh.p&&c.status!=='done'){const st=PATHS[c.mesh.p].stages;chips.append(h('span',{class:'chip queue',title:PATHS[c.mesh.p].name+' with '+CFG.ai.label},ico(I.spark,11),PATHS[c.mesh.p].short+' '+st.filter(x=>c.mesh.o[x]).length+'/'+st.length));}
   if(c.url)chips.append(h('a',{class:'chip src',href:c.url,target:'_blank',rel:'noopener noreferrer',draggable:'false'},ico(I.link,11),c.src||'Link'));
+  if(c.folder){const n=c.files.length,nw=filesNew(c);
+    chips.append(h('button',{class:'chip folder'+(nw?' new':''),type:'button',title:'Copy the folder path: '+c.folder,'aria-label':'Copy the folder path for '+c.title,onclick:e=>{e.stopPropagation();copyFolder(S.cards.get(c.id));}},ico(I.folder,11),(n?n+(n===1?' file':' files'):'Folder')+(nw?' · new':'')));}
   el.append(chips);
+  if(c.agent.length){const x=c.agent[c.agent.length-1];
+    el.append(h('div',{class:'ai-ring peek'+(lv?' live':''),title:'Agent notes from '+x.by},h('div',{class:'ai-in'},h('span',{class:'ai-c',text:x.by+': '+x.text}))));}
   return el;
 }
 /* A card shows where its last change came from until you edit it yourself. */
@@ -868,6 +945,7 @@ function fly(el,a,b){
 function settle(el){if(RM||!el.isConnected)return;el.animate([{transform:'scale(1.025,.975)'},{transform:'scale(.995,1.01)',offset:.5},{transform:'none'}],{duration:260,easing:SPRING});}
 function render(){
   if(drag.busy){pendingRender=true;return;}
+  if(ed&&!ed.isNew&&S.cards.has(ed.id))markSeen(S.cards.get(ed.id));
   const first=new Map(),prevParent=new Map();
   const sameBoard=builtGroup===S.group;
   if(sameBoard&&!RM)for(const [id,el] of els)if(el.isConnected){first.set(id,el.getBoundingClientRect());prevParent.set(id,el.parentNode);}
@@ -895,7 +973,7 @@ function render(){
   }
   const empty=S.cards.size?null:'No cards yet. Tap New card, or tap the spark button and turn your notes into cards.';
   if(empty!==notes.empty){notes.empty=empty;paintNotice();}
-  firstPaint=false;hud();
+  firstPaint=false;hud();syncSheet();
 }
 
 /* ---------- HUD ---------- */
@@ -1011,7 +1089,7 @@ function levelUp(L){
 const drag={active:false,busy:false,press:null,noClick:false};
 function bindCard(el){
   el.addEventListener('pointerdown',e=>pressStart(e,el));
-  el.addEventListener('click',e=>{if(e.target.closest('a'))return;if(drag.noClick){drag.noClick=false;return;}sfx.tap();openSheet(el.dataset.id);});
+  el.addEventListener('click',e=>{if(e.target.closest('a,button'))return;if(drag.noClick){drag.noClick=false;return;}sfx.tap();openSheet(el.dataset.id);});
   el.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target===el){e.preventDefault();sfx.tap();openSheet(el.dataset.id);}});
   el.addEventListener('contextmenu',e=>e.preventDefault());
   el.addEventListener('dragstart',e=>e.preventDefault());
@@ -1413,8 +1491,8 @@ function scoreHello(txt,ent){
    Every outside change takes one path: a manual import, a file in the linked folder's inbox, or an add-on calling
    WorkKanban.applyUpdate(). planUpdate() works out what would change without touching the board. applyPlan() applies it.
    A change to a card you edited after the outside copy was made is a conflict. It is never applied without you. */
-const PATCH_FIELDS=['title','note','status','area','type','owner','who','due','value','steps','url','src','mesh','doneAt','xp','queue'];
-const FIELD_NAMES={title:'title',note:'notes',status:'lane',area:'area',type:'type',owner:'owner',who:'next step with',due:'due date',value:'value',steps:'steps',url:'link',mesh:'pathway results'};
+const PATCH_FIELDS=['title','note','status','area','type','owner','who','due','value','steps','url','src','mesh','doneAt','xp','queue','folder','files'];
+const FIELD_NAMES={folder:'folder',files:'files',title:'title',note:'description',status:'lane',area:'area',type:'type',owner:'owner',who:'next step with',due:'due date',value:'value',steps:'steps',url:'link',mesh:'pathway results'};
 function fieldNames(keys){const out=[...new Set(keys.map(k=>FIELD_NAMES[k]).filter(Boolean))];return out.length?out.join(', '):'details';}
 const ACT_STATES={'working':'working','step-done':'step','blocked':'blocked','idle':'idle'};
 function okTime(v){const t=typeof v==='string'?Date.parse(v):NaN;return!isNaN(t)&&t<Date.now()+300000?new Date(t).toISOString():new Date().toISOString();}
@@ -1424,7 +1502,7 @@ function planUpdate(o,opt){
   opt=opt||{};
   const from=typeof o.from==='string'?o.from.trim().replace(/[\u0000-\u001f]/g,'').slice(0,40):'';
   const plan={src:opt.src||'import',label:String(opt.label||'').slice(0,120),from,replace:!!opt.replace,unit:'',
-    areas:[],add:[],upd:[],conf:[],skip:0,same:0,lost:0,bad:0,drop:0,gone:0,replies:[],acts:[]};
+    areas:[],add:[],upd:[],conf:[],skip:0,same:0,lost:0,bad:0,drop:0,gone:0,replies:[],acts:[],anotes:[],rewrites:[]};
   const b=o.board&&typeof o.board==='object'?o.board:{};
   const cards=Array.isArray(o.cards)?o.cards.slice(0,2000):[];
   if(plan.replace){
@@ -1457,6 +1535,11 @@ function planUpdate(o,opt){
     return r;
   };
   const by=from||(plan.src==='import'?'':'helper');
+  /* Helpers write to a card's agent notes, never to its description. Only the helper holding the card
+     (the name in "Next step with") can add a note straight away. Anything else waits for the person. */
+  const helper=plan.src!=='import',now=new Date().toISOString();
+  const nameOf=v=>typeof v==='string'?v.replace(/[\u0000-\u001f]/g,'').replace(/^[@\s]+/,'').trim().slice(0,40):'';
+  const sameName=(a,b)=>!!a&&!!b&&a.toLowerCase()===b.toLowerCase();
   for(const d of cards){
     if(!d||typeof d!=='object'){plan.bad++;continue;}
     const id=okId(d.id),cur=id?S.cards.get(id):null;
@@ -1464,13 +1547,30 @@ function planUpdate(o,opt){
     if(!cur&&id&&typeof d.base==='string'){plan.gone++;continue;}
     if(!cur){
       const data={...d};if('area' in d)data.area=mapArea(d.area);
-      if(typeof d.addNote==='string'&&d.addNote.trim())data.note=((typeof d.note==='string'&&d.note?d.note+'\n\n':'')+d.addNote.trim()).slice(0,4000);
+      if(typeof d.addNote==='string'&&d.addNote.trim()){
+        if(helper)data.agent=[...(Array.isArray(d.agent)?d.agent:[]),{t:now,by:nameOf(d.noteBy)||by,text:d.addNote.trim().slice(0,2000)}];
+        else data.note=((typeof d.note==='string'&&d.note?d.note+'\n\n':'')+d.addNote.trim()).slice(0,4000);
+      }
       if(Array.isArray(d.addSteps))data.steps=[...(Array.isArray(d.steps)?d.steps:[]),...d.addSteps.filter(t=>typeof t==='string').map(t=>({t,d:false}))];
       plan.add.push({id:id||newId(),data});
       continue;
     }
-    const patch=patchOf(d,cur,mapArea,by);
-    if(!Object.keys(patch).length){plan.same++;continue;}
+    const holder=has(d,'who')&&typeof d.who==='string'?nameOf(d.who):cur.who,nb=nameOf(d.noteBy)||by||'Helper';
+    const notes=[],known=new Set(cur.agent.map(agentKey));let dd=d,rewrite=null;
+    for(const x of normAgent(d.agent))if(!known.has(agentKey(x)))notes.push({...x,ok:!helper||sameName(x.by,holder)});
+    if(helper){
+      dd={...d};delete dd.addNote;delete dd.agent;delete dd.noteBy;delete dd.note;
+      const add=t=>{t=t.trim().slice(0,2000);if(t&&!notes.some(x=>x.text===t))notes.push({t:now,by:nb,text:t,ok:sameName(nb,holder)});};
+      if(typeof d.addNote==='string')add(d.addNote);
+      if(typeof d.note==='string'){
+        const n=d.note.slice(0,4000).trimEnd(),o=cur.note.trimEnd();
+        if(n!==o){if(n.startsWith(o))add(n.slice(o.length).trim().replace(/^[^\n]{0,60}:\n/,''));else rewrite={id,title:cur.title,note:n,inAt:typeof d.updatedAt==='string'?d.updatedAt.slice(0,40):''};}
+      }
+    }
+    for(const x of notes)plan.anotes.push({id,title:cur.title,by:x.by,text:x.text,t:x.t,ok:x.ok});
+    if(rewrite)plan.rewrites.push(rewrite);
+    const patch=patchOf(dd,cur,mapArea,by);
+    if(!Object.keys(patch).length){if(!notes.length&&!rewrite)plan.same++;continue;}
     const base=typeof d.base==='string'?d.base:null,inAt=typeof d.updatedAt==='string'?d.updatedAt.slice(0,40):'',mine=cur.updatedAt||'';
     let changed=false;
     if(base!==null)changed=mine>base;
@@ -1550,7 +1650,7 @@ function keepMine(u){
 }
 function applyPlan(plan,opt){
   opt=opt||{};
-  const by=plan.src==='import'?'':(plan.from||'helper'),choice=opt.choices||new Map(),res={added:0,updated:0,held:0,filed:0,kept:0};
+  const by=plan.src==='import'?'':(plan.from||'helper'),choice=opt.choices||new Map(),res={added:0,updated:0,held:0,filed:0,kept:0,notes:0};
   const live=plan.src!=='import';
   const areasBefore=CFG.areas.length;
   if(plan.replace){
@@ -1583,9 +1683,22 @@ function applyPlan(plan,opt){
     const rr=readCell(r.text);fitCell(r.st,rr);fileCell(c,r.st,rr);res.filed++;
     if(live)logAct('stage',S.cards.get(r.id),CELLS[r.st].name,r.from||c.who||by);
   }
+  (plan.anotes||[]).forEach((n,i)=>{
+    if(!n.ok){
+      const ch=choice.get('n:'+i);
+      if(opt.auto&&!ch){hold.push({k:'anote',id:n.id,title:n.title,by:n.by,text:n.text,t:n.t,from:by,at});return;}
+      if(ch!=='add')return;
+    }
+    if(addAgent(n.id,{t:n.t,by:n.by,text:n.text})){res.notes++;if(live||plan.src==='held')logAct('note',S.cards.get(n.id),n.text,n.by,n.t);}
+  });
+  (plan.rewrites||[]).forEach((w,i)=>{
+    const ch=choice.get('w:'+i);
+    if(opt.auto&&!ch){hold.push({k:'rewrite',id:w.id,title:w.title,note:w.note,inAt:w.inAt,from:by,at});return;}
+    if(ch==='theirs'){if(takePatch({id:w.id,patch:{note:w.note},inAt:w.inAt,live},by))res.updated++;}else res.kept++;
+  });
   for(const x of plan.acts||[])logAct(x.k,x.id?S.cards.get(x.id):null,x.text,x.by,x.at);
   /* The same file fed twice must not ask twice. */
-  const same=(x,y)=>x.k===y.k&&x.id===y.id&&(x.k==='conf'?JSON.stringify(x.patch)===JSON.stringify(y.patch):x.text===y.text);
+  const same=(x,y)=>x.k===y.k&&x.id===y.id&&(x.k==='conf'?JSON.stringify(x.patch)===JSON.stringify(y.patch):x.k==='anote'?x.text===y.text&&x.by===y.by:x.k==='rewrite'?x.note===y.note:x.text===y.text);
   const fresh=hold.filter(x=>!S.held.some(y=>same(x,y)));
   if(fresh.length){S.held=[...S.held,...fresh].slice(-100);saveHeld();}
   res.held=hold.length;
@@ -1593,10 +1706,16 @@ function applyPlan(plan,opt){
   if(plan.replace||CFG.areas.length!==areasBefore)cfgChanged(true);else render();
   return res;
 }
+/* Agent notes only ever grow. A note already on the card is not added twice. */
+function addAgent(id,e){
+  const cur=S.cards.get(id);if(!cur)return false;
+  const n=normAgent([e]);if(!n.length||cur.agent.some(x=>agentKey(x)===agentKey(n[0])))return false;
+  S.cards.set(id,{...cur,agent:normAgent([...cur.agent,n[0]])});return true;
+}
 function saveHeld(){store.write(KEY.held,S.held);paintHeld();}
 function loadHeld(){
   const raw=store.read(KEY.held);
-  S.held=Array.isArray(raw)?raw.filter(x=>x&&typeof x==='object'&&(x.k==='conf'||x.k==='reply')&&okId(x.id)).slice(-100):[];
+  S.held=Array.isArray(raw)?raw.filter(x=>x&&typeof x==='object'&&['conf','reply','anote','rewrite'].includes(x.k)&&okId(x.id)).slice(-100):[];
   paintHeld();
 }
 function paintHeld(){
@@ -1606,10 +1725,12 @@ function paintHeld(){
 }
 /* Held items reuse the review panel. Their conflict is checked again against the card as it is now. */
 function reviewHeld(){
-  const plan={src:'held',label:'',from:'',replace:false,areas:[],add:[],upd:[],conf:[],skip:0,same:0,lost:0,bad:0,drop:0,gone:0,replies:[]};
+  const plan={src:'held',label:'',from:'',replace:false,areas:[],add:[],upd:[],conf:[],skip:0,same:0,lost:0,bad:0,drop:0,gone:0,replies:[],anotes:[],rewrites:[]};
   for(const x of S.held){
     const c=S.cards.get(x.id);if(!c)continue;
-    if(x.k==='conf')plan.conf.push({id:x.id,title:c.title,patch:x.patch,inAt:x.inAt,fields:typeof x.fields==='string'?x.fields:fieldNames(Object.keys(x.patch||{})),from:x.from});
+    if(x.k==='anote')plan.anotes.push({id:x.id,title:c.title,by:String(x.by||'Helper'),text:String(x.text||''),t:String(x.t||''),ok:false});
+    else if(x.k==='rewrite')plan.rewrites.push({id:x.id,title:c.title,note:String(x.note||''),inAt:String(x.inAt||'')});
+    else if(x.k==='conf')plan.conf.push({id:x.id,title:c.title,patch:x.patch,inAt:x.inAt,fields:typeof x.fields==='string'?x.fields:fieldNames(Object.keys(x.patch||{})),from:x.from});
     else plan.replies.push({id:x.id,st:x.st,title:c.title,text:x.text,ok:false,from:x.from});
   }
   plan.from=(S.held[0]&&S.held[0].from)||'';
@@ -1894,7 +2015,7 @@ function openSheet(id,defaults){
   if(c)draft={...c,steps:c.steps.map(s=>({...s}))};
   else{draft=norm('',{status:'inbox',area:S.filter.kind==='area'?S.filter.area:AREAS[0].key,type:'action',owner:'you',...(defaults||{})});draft.title='';}
   ed={id:c?id:null,isNew:!c,draft};openedAt=performance.now();
-  paintSheet();
+  paintSheet();if(c&&filesNew(c)){markSeen(c);render();}
   scrim.classList.add('open');sheet.classList.add('open');sheet.setAttribute('aria-hidden','false');sfx.sheet(true);
   requestAnimationFrame(()=>{sbody.scrollTop=0;sbody.querySelectorAll('textarea').forEach(grow);});
   if(ed.isNew)setTimeout(()=>{const t=$('#f-title');if(t&&ed)t.focus();},380);
@@ -2052,9 +2173,12 @@ function paintSheet(){
   });
   const who=h('input',{class:'f-in',id:'f-who',type:'text',maxlength:'40',placeholder:'A teammate, a supplier or a helper',autocomplete:'off',spellcheck:'false',list:'who-list'});who.value=d.who;
   who.addEventListener('change',()=>{const v=who.value.replace(/^[@\s]+/,'').trim().slice(0,40);who.value=v;commit({who:v});sfx.tap();});
+  const folder=h('input',{class:'f-in',id:'f-folder',type:'text',maxlength:'500',placeholder:'C:\\Users\\you\\Documents\\Reports',autocomplete:'off',spellcheck:'false'});folder.value=d.folder;
+  folder.addEventListener('change',()=>{const v=cleanPath(folder.value);folder.value=v;commit({folder:v});sfx.tap();paintFolder();});
   const names=h('datalist',{id:'who-list'},[...new Set([...S.cards.values()].map(c=>c.who).filter(Boolean))].sort().slice(0,60).map(n=>h('option',{value:n})));
   sbody.append(
     title,note,
+    ed.isNew?null:h('div',{class:'sec',id:'agent-sec'}),
     h('div',{class:'sec'},h('h4',{text:ed.isNew?'Start it in':'Move to'}),h('div',{class:'moves',id:'moves'})),
     h('div',{class:'sec'},h('h4',{text:'Steps'}),h('ul',{class:'steps',id:'steps'}),
       h('div',{class:'addstep'},stepIn,h('button',{class:'btn plain',type:'button',style:'flex:none;height:42px;padding:0 12px','aria-label':'Add step',html:svg(I.plus,16),onclick:addStep}))),
@@ -2064,11 +2188,49 @@ function paintSheet(){
       h('div',{class:'fld'},h('label',{for:'f-due',text:'Due'}),due),
       h('div',{class:'fld'},h('label',{for:'f-value',text:CFG.unit==='h'?'Hours at stake':'Dollars at stake'}),val)),
     h('div',{class:'fld'},h('label',{for:'f-url',text:'Link to the ticket or document'}),link),
+    h('div',{class:'fld'},h('label',{for:'f-folder',text:'Folder for this card\u2019s files'}),folder,h('div',{id:'folder-box'})),
     h('div',{class:'fld'},h('label',{for:'f-who',text:'Next step with'}),who,names,h('p',{class:'hint',text:'Who holds the next step, on or off the board. A helper with this name takes the card. Leave it empty and any helper can.'})),
     h('div',{class:'fld'},h('span',{class:'lab',text:'Owner'}),h('div',{class:'own',id:'own'})),
     !ed.isNew&&aiMode()!=='off'?h('div',{class:'sec'},h('h4',{text:'Pathway with '+CFG.ai.label}),h('div',{id:'path'})):null,
     h('div',{class:'acts',id:'acts'}));
-  paintMoves();paintSteps();paintOwner();paintPath();paintActs();
+  paintMoves();paintSteps();paintOwner();paintPath();paintActs();paintAgent();paintFolder();
+}
+/* Agent notes are shown, not edited: there is no field to type in, only text. */
+function paintAgent(){
+  const box=$('#agent-sec');if(!box||!ed)return;
+  const d=ed.draft,list=d.agent||[];box.textContent='';
+  box.append(h('h4',{class:'ai-h'},h('span',{text:'Agent notes'}),h('span',{class:'ai-who'},ico(I.lock,11),d.who?'Only '+d.who+' can write here':'Only the helper in Next step with can write here')));
+  if(!list.length){box.append(h('p',{class:'hint',text:'When the helper holding this card reports back, its notes show here. You can read them, not change them.'}));return;}
+  const lv=S.cards.has(d.id)?liveOf(S.cards.get(d.id)):null;
+  const inner=h('div',{class:'ai-in',id:'f-agent',role:'log','aria-label':'Agent notes'});
+  for(const x of list){const t=new Date(x.t);
+    inner.append(h('div',{class:'ai-e'},h('div',{class:'ai-m',text:x.by+(isNaN(t)?'':' · '+fmtDate(t)+' '+t.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}))}),h('div',{class:'ai-t',text:x.text})));}
+  box.append(h('div',{class:'ai-ring'+(lv?' live':'')},inner));
+  requestAnimationFrame(()=>{inner.scrollTop=inner.scrollHeight;});
+}
+function paintFolder(){
+  const box=$('#folder-box');if(!box||!ed)return;
+  const d=ed.draft;box.textContent='';
+  if(!d.folder){box.append(h('p',{class:'hint',text:'Where the files for this card live. A helper can fill this in when it saves something.'}));return;}
+  const url=folderUrl(d.folder);
+  box.append(h('div',{class:'acts fo-acts'},
+    h('button',{class:'btn plain',type:'button',id:'f-copy',onclick:()=>copyFolder(d)},ico(I.copy),'Copy path'),
+    url?h('a',{class:'btn plain',id:'f-open',href:url,target:'_blank',rel:'noopener noreferrer'},ico(I.folder),'Show in browser'):null));
+  if(d.files.length){
+    const ul=h('ul',{class:'fo-files',id:'f-files'});
+    for(const f of d.files){const t=f.at?new Date(f.at):null;
+      ul.append(h('li',null,ico(I.file,13),h('span',{text:f.name}),t&&!isNaN(t)?h('small',{text:fmtDate(t)+' '+t.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})}):null));}
+    box.append(ul);
+  }
+  box.append(h('p',{class:'hint',text:url?'Copy path, then press Ctrl+L in File Explorer and paste. Show in browser lists the folder in a new tab.':/^\\\\|^\/\//.test(d.folder)?'This is a network folder. The board only copies the path, so nothing connects to that server until you paste it yourself.':'Copy path, then press Ctrl+L in File Explorer and paste.'}));
+}
+/* While a card is open, agent notes and files a helper sends show up without closing it. */
+function syncSheet(){
+  if(!ed||ed.isNew)return;const c=S.cards.get(ed.id);if(!c)return;
+  const d=ed.draft,f=$('#f-folder');
+  const aNew=JSON.stringify(c.agent)!==JSON.stringify(d.agent),fNew=c.folder!==d.folder||JSON.stringify(c.files)!==JSON.stringify(d.files);
+  if(aNew){d.agent=c.agent;paintAgent();}
+  if(fNew&&!(f&&document.activeElement===f)){d.folder=c.folder;d.files=c.files;if(f)f.value=c.folder;paintFolder();markSeen(c);}
 }
 
 /* ---------- panel shell: the assistant and settings both open in it ---------- */
@@ -2809,6 +2971,8 @@ function openReview(plan,opt){
   pn.plan=plan;pn.choices=new Map();pn.opt=opt||{};
   for(const u of plan.conf)pn.choices.set('c:'+u.id,'mine');
   for(const r of plan.replies)if(!r.ok)pn.choices.set('r:'+r.id+':'+r.st,'skip');
+  (plan.anotes||[]).forEach((n,i)=>{if(!n.ok)pn.choices.set('n:'+i,'skip');});
+  (plan.rewrites||[]).forEach((w,i)=>pn.choices.set('w:'+i,'mine'));
   paintReview();
 }
 function paintReview(){
@@ -2825,6 +2989,10 @@ function paintReview(){
     line(plan.conf.length,plan.conf.length===1?'card changed on both sides. You choose below':'cards changed on both sides. You choose below','warn');
     line(fine,fine===1?'step result is filed':'step results are filed');
     line(plan.replies.length-fine,'step '+(plan.replies.length-fine===1?'result has':'results have')+' no handshake. You choose below','warn');
+    const an=plan.anotes||[],okN=an.filter(n=>n.ok).length,rw=(plan.rewrites||[]).length;
+    line(okN,okN===1?'agent note is added':'agent notes are added');
+    line(an.length-okN,(an.length-okN===1?'agent note comes':'agent notes come')+' from a helper that does not hold the card. You choose below','warn');
+    line(rw,(rw===1?'helper wants':'helpers want')+' to rewrite a description. You choose below','warn');
     line(plan.areas.length,(plan.areas.length===1?'new area: ':'new areas: ')+plan.areas.map(a=>a.name).join(', '));
     line((plan.acts||[]).length,(plan.acts||[]).length===1?'activity update for the live view':'activity updates for the live view','dim');
     line(plan.skip,plan.skip===1?'card is skipped because your copy is newer':'cards are skipped because your copy is newer','dim');
@@ -2833,7 +3001,7 @@ function paintReview(){
   line(plan.lost,(plan.lost===1?'card names an area':'cards name an area')+' this board has no room for. '+(plan.lost===1?'It goes':'They go')+' to '+(plan.replace?(plan.areas[0]||AREAS[0]).name:AREAS[0].name),'warn');
   line(plan.gone,plan.gone===1?'update is for a card no longer on this board and is left out':'updates are for cards no longer on this board and are left out','dim');
   line(plan.bad,plan.bad===1?'entry could not be read and is left out':'entries could not be read and are left out','dim');
-  const nothing=!plan.replace&&!plan.add.length&&!plan.upd.length&&!plan.conf.length&&!plan.replies.length&&!plan.areas.length&&!(plan.acts||[]).length;
+  const nothing=!plan.replace&&!plan.add.length&&!plan.upd.length&&!plan.conf.length&&!plan.replies.length&&!plan.areas.length&&!(plan.acts||[]).length&&!(plan.anotes||[]).length&&!(plan.rewrites||[]).length;
   pbody.append(h('div',{class:'sec'},h('h4',{text:'What changes'}),nothing?h('p',{class:'hint',text:'Nothing in this file changes the board.'}):null,h('ul',{class:'rv-list',id:'rv-list'},rows)));
   const list=(head,items)=>{if(!items.length)return;const ul=h('ul',{class:'out-l'});items.slice(0,40).forEach(t=>ul.append(h('li',null,h('span',{text:t[0]}),t[1]?h('small',{text:t[1]}):null)));
     if(items.length>40)ul.append(h('li',null,h('small',{text:'and '+(items.length-40)+' more'})));pbody.append(h('details',{class:'outwrap'},h('summary',{text:head}),ul));};
@@ -2842,6 +3010,17 @@ function paintReview(){
   if(plan.conf.length){
     const box=h('div',{class:'sec'},h('h4',{text:'Changed on both sides'}),h('p',{class:'hint',text:'You edited these cards after this copy of them was made. Yours stays unless you pick theirs.'}));
     plan.conf.forEach(u=>box.append(choiceRow(u.title,'Their copy changes '+u.fields,'c:'+u.id,[['mine','Keep mine'],['theirs','Take theirs']])));
+    pbody.append(box);
+  }
+  const stray=(plan.anotes||[]).map((n,i)=>[n,i]).filter(([n])=>!n.ok);
+  if(stray.length){
+    const box=h('div',{class:'sec'},h('h4',{text:'Agent notes from someone else'}),h('p',{class:'hint',text:'Only the helper named in Next step with writes agent notes. These came from another name.'}));
+    stray.forEach(([n,i])=>box.append(choiceRow(n.title,n.by+': '+(n.text.length>140?n.text.slice(0,140)+'\u2026':n.text),'n:'+i,[['skip','Leave out'],['add','Add it']])));
+    pbody.append(box);
+  }
+  if((plan.rewrites||[]).length){
+    const box=h('div',{class:'sec'},h('h4',{text:'Description rewrites'}),h('p',{class:'hint',text:'A helper sent a new description instead of adding a note. Yours stays unless you pick theirs.'}));
+    plan.rewrites.forEach((w,i)=>box.append(choiceRow(w.title,'New description: '+(w.note.length>140?w.note.slice(0,140)+'\u2026':w.note),'w:'+i,[['mine','Keep mine'],['theirs','Take theirs']])));
     pbody.append(box);
   }
   const loose=plan.replies.filter(r=>!r.ok);
@@ -2867,7 +3046,7 @@ function applyReview(){
   closePanel(true);
   const said=[];
   if(plan.replace)said.push(res.added+(res.added===1?' card loaded':' cards loaded'));
-  else{if(res.added)said.push(res.added+' added');if(res.updated)said.push(res.updated+' updated');if(res.kept)said.push(res.kept+' kept as yours');if(res.filed)said.push(res.filed+(res.filed===1?' step result filed':' step results filed'));}
+  else{if(res.added)said.push(res.added+' added');if(res.updated)said.push(res.updated+' updated');if(res.kept)said.push(res.kept+' kept as yours');if(res.filed)said.push(res.filed+(res.filed===1?' step result filed':' step results filed'));if(res.notes)said.push(res.notes+(res.notes===1?' agent note added':' agent notes added'));}
   if(said.length){sfx.add();toast(said.join(', '));}
   if(opt.onApply)opt.onApply(res);
 }
@@ -2923,7 +3102,7 @@ function wire(){
 }
 function init(){
   nameOwners();buildStats();buildChips();wire();paintLabels();paintXp(0);
-  loadCards();loadPackets();loadHeld();loadAct();
+  loadCards();loadPackets();loadHeld();loadAct();{const sf=store.read(KEY.seen);S.seenF=sf&&typeof sf==='object'&&!Array.isArray(sf)?sf:{};}
   if(!S.cards.size&&!store.read(KEY.seeded))seed();
   store.write(KEY.seeded,1);flush();
   if(!store.ok){notes.conn='This browser is not saving the board. Export a backup from Settings before you close the tab.';paintNotice();}

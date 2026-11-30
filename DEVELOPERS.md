@@ -78,7 +78,10 @@ A manual export from Settings has the same shape with `"kind": "export"` and no 
 | --- | --- | --- |
 | `id` | text | Stable id. Use it to address the card. |
 | `title` | text, up to 300 | What needs doing. |
-| `note` | text, up to 4,000 | Details. |
+| `note` | text, up to 4,000 | The description. It belongs to the person. Helpers do not change it, see "Agent notes". |
+| `agent` | list of `{ "t": time, "by": name, "text": text }` | Agent notes, oldest first, up to 50. Read only. See "Agent notes". |
+| `folder` | text, up to 500 | Full path of the folder that holds this card's files, such as `C:\Users\sam\Documents\Quality\Root cause`. |
+| `files` | list of `{ "name": text, "at": time }` | The files in that folder, as the helper reported them. Up to 50. |
 | `status` | `inbox`, `next`, `doing`, `waiting`, `later`, `done` | The lane. See "Lanes". |
 | `area` | area key | One of `board.areas[].key`. |
 | `type` | `action`, `decision`, `issue`, `follow`, `admin`, `idea` | Kind of work. |
@@ -129,7 +132,8 @@ Write the file under another name first, such as `20261201-1504-ada.tmp`, and re
   "cards": [
     { "id": "c1a2b3", "base": "2026-12-01T15:04:05.000Z", "status": "doing", "who": "Ada" },
     { "id": "c4d5e6", "base": "2026-12-01T14:10:00.000Z", "addNote": "Supplier confirmed the 9 December ship date.", "status": "done" },
-    { "id": "c7f8a9", "base": "2026-12-01T14:55:00.000Z", "tickSteps": ["Pull the last 30 days of data"] },
+    { "id": "c7f8a9", "base": "2026-12-01T14:55:00.000Z", "tickSteps": ["Pull the last 30 days of data"],
+      "folder": "C:\\Users\\sam\\Documents\\Quality\\Root cause", "files": ["defects-30-days.csv", "pareto.png"] },
     { "title": "Order replacement seals", "area": "quality", "status": "next", "owner": "both", "who": "Ada" }
   ],
   "activity": [
@@ -141,7 +145,7 @@ Write the file under another name first, such as `20261201-1504-ada.tmp`, and re
 
 | Field | Meaning |
 | --- | --- |
-| `from` | The helper's name, up to 40 characters. The board marks changed cards "from" this name and signs added notes with it. |
+| `from` | The helper's name, up to 40 characters. The board marks changed cards "from" this name, and signs agent notes with it unless a card change gives `noteBy`. |
 | `cards` | Changes to cards, and new cards. |
 | `activity` | What helpers are doing right now. See "Reporting live work". |
 | `replies` | Answers to step packets. See "Step packets". |
@@ -152,7 +156,8 @@ Any of the three lists can be left out. A file with only `activity` changes no c
 
 - `id` and `base` are required. `base` is the card's `updatedAt` from the `board.json` you read.
 - Send only the fields you change. Anything you leave out stays as it is.
-- `addNote` adds text to the end of the note, under your name and the date. Use it to report back. Sending `note` replaces the whole note.
+- `addNote` adds an agent note to the card. Use it to report back. It is signed with `noteBy` if you send it, and with `from` if you don't. See "Agent notes" for who may write one.
+- `folder` sets the card's folder path and `files` replaces its list of files. Send both when you save something for the card. See "Card folders".
 - `addSteps` is a list of step texts to add to the checklist. Steps already on the card are not added twice.
 - `tickSteps` marks checklist steps done. Give each step by its text, matched without regard to case, or by its position counting from 0. Steps it does not find are skipped.
 - To finish a card, send `"status": "done"`. The board records the finish.
@@ -177,6 +182,10 @@ Use a key from `board.areas`. An older code from a `was` list still works. A key
 | Activity text, activity `by` | 200 and 40 characters |
 | Title, note, `who` | 300, 4,000 and 40 characters |
 | Steps on a card | 40 |
+| Agent note text, `noteBy` | 2,000 and 40 characters |
+| Agent notes on a card | 50, the oldest drop off |
+| `folder` | 500 characters |
+| `files` | 50 entries, 200 characters a name |
 
 ## What the board does with an update
 
@@ -186,11 +195,52 @@ Use a key from `board.areas`. An older code from a `was` list still works. A key
 | The person changed the card after `base` | Held. The person chooses to keep their version or take yours. Nothing changes until they do. |
 | The card is no longer on the board | Left out. Its `base` shows it came from a card the person has since deleted. |
 | A field holds a value the board does not accept | That field falls back to a safe default, as the tables above describe. |
+| An agent note comes from the card's holder | Added to the card's agent notes. |
+| An agent note comes from anyone else, or the card has no holder | Held. The person chooses Add it or Leave out. |
+| `note` is the description with text added at the end | The added text becomes an agent note. The description stays as it is. |
+| `note` is a different description | Held. The person chooses to keep theirs or take yours. |
 | An activity entry has an unknown `state`, or names a card that is gone | That entry is left out. The rest of the file applies. |
 | The file is not JSON, or has none of `cards`, `activity` or `replies` | Moved to `inbox/rejected/`. The person is told. |
 | The person chose "Ask me first" in Settings | The file waits in the inbox until they review it. |
 
 A held change stays listed on the board until the person decides. Do not send it again. Read the next `board.json` instead.
+
+## Agent notes
+
+Each card has two text areas. The description (`note`) is the person's. Agent notes (`agent`) are where helpers report back. The board shows agent notes in a box with a moving multicolor edge, on the card and in the open card, and gives the person no way to edit them.
+
+Only the helper holding a card writes its agent notes. Holding means the card's `who` is that helper's name, compared without regard to case. A note is signed with `noteBy` from the card change, or with the file's `from` when there is no `noteBy`.
+
+```json
+{ "from": "Coordinator", "cards": [ { "id": "c7f8a9", "who": "Atlas", "addNote": "Seal torque below spec is 61% of defects.", "noteBy": "Atlas" } ] }
+```
+
+- Claim the card and add the note in the same change if you like. The board checks the holder after the change's own `who`.
+- A helper that writes for others, such as one that hands out work, sets `noteBy` to the name of the helper that did the work. Without it the note is signed with `from`, and waits for the person unless `from` holds the card.
+- A note from any other name waits for the person. The board lists it under "Agent notes from someone else" with Add it and Leave out.
+- The same note is never added twice. A held note is listed once, however often the file comes.
+- Helpers that report by adding text to the end of `note`, as older versions asked, still work. The added text becomes an agent note, and a leading line such as `Ada, 1 Dec:` is dropped because the note is already signed.
+- A `note` that rewrites the description is held as a description rewrite. The person keeps theirs or takes yours.
+- Agent notes travel in exports. When a person imports another board's export, its agent notes are added without asking, because that board already checked them.
+
+The board gives the person no way to edit agent notes. That is a rule of the page, not a lock: anyone who can write to the folder can write a file with any name in it. Keep the folder where only you and your helpers can write.
+
+## Card folders
+
+A card can name the folder that holds its files. A helper that saves something for a card sends the folder's full path and the names of the files:
+
+```json
+{ "from": "Atlas", "cards": [ { "id": "c7f8a9", "folder": "C:\\Users\\sam\\Documents\\Quality\\Root cause",
+  "files": ["defects-30-days.csv", { "name": "pareto.png", "at": "2026-12-01T15:20:00.000Z" }] } ] }
+```
+
+- `folder` is text. The board never opens, reads or lists that folder. It shows the path and copies it. When the board itself runs from a file on this computer, it also gives a link that lists the folder in a new browser tab.
+- Quotes around the path, as Windows "Copy as path" adds, are removed.
+- A path on a network share, starting with `\\` or `//`, gets no link. Following one makes the computer contact that server, so the board only copies it.
+- `files` replaces the whole list. Each entry is a name, or `{ "name", "at" }` with the time the file was saved. The card marks the files new until the person opens it.
+- The person can type or change the folder in the open card. `files` is only ever what a helper reported.
+
+A web page cannot open File Explorer. The fastest route from a card to the folder is Copy path, then Ctrl+L in File Explorer and paste.
 
 ## Reporting live work
 
@@ -215,7 +265,7 @@ Reporting is optional. The board also logs activity when an update changes a car
 | `who` set to a new name | That name took the card |
 | `status` changed | Started, finished, or moved to another lane |
 | A step newly ticked | Finished the step |
-| `addNote` | Reported, with the note text |
+| An agent note added | Reported, with the note text |
 | A new card | Added the card |
 
 So a helper that only edits cards still shows up live. Reporting `working` with a step adds what it is doing between those changes, which is what makes the card chip useful.
@@ -269,7 +319,7 @@ A file named `connector.local.js` next to `index.html` runs inside the board pag
 
 | Call | What it does |
 | --- | --- |
-| `WorkKanban.applyUpdate(update)` | Applies an update object with the same rules as an inbox file. Returns counts: `added`, `updated`, `held`, `filed`, `kept`. |
+| `WorkKanban.applyUpdate(update)` | Applies an update object with the same rules as an inbox file. Returns counts: `added`, `updated`, `held`, `filed`, `kept`, `notes`. |
 | `WorkKanban.board()` | Returns the same object as `board.json`. |
 | `WorkKanban.activity()` | Returns the activity log, oldest first, in the `board.json` entry shape. |
 | `WorkKanban.sync.now()` | Reads the inbox and writes `board.json` now, when this tab runs folder sync. |
@@ -282,7 +332,7 @@ Page code can also hand a file to the board's Import button. A file that arrives
 
 ## The MCP server
 
-`mcp/work_kanban_mcp.py` is a helper that MCP clients can drive. It follows every rule on this page: it reads `board.json`, writes one update file into `inbox/` per change, sends `base` with every card change, claims cards through `who`, and reports activity under its `--name`. The README lists its tools and how to add it to a client.
+`mcp/work_kanban_mcp.py` is a helper that MCP clients can drive. It follows every rule on this page: it reads `board.json`, writes one update file into `inbox/` per change, sends `base` with every card change, claims cards through `who`, signs agent notes with `noteBy` set to its `--name`, and reports activity under that name. It never sends `note` for a card that exists, so it cannot change a description. The README lists its tools and how to add it to a client.
 
 | Option | Meaning |
 | --- | --- |
@@ -295,6 +345,7 @@ It uses only the Python standard library and opens no network connection. Its up
 ## What stays stable
 
 - Card fields and file fields are only ever added. A file written for this version stays readable by later ones.
+- One behavior changed in 1.4: `addNote`, and text a helper appends to `note`, now go to agent notes, and only the card's holder adds them without the person's review. Before 1.4 they went into the description.
 - Area codes stay valid after a rename through `was`.
 - Packets keep the `WKM/1` frame described in `PROTOCOL.md`.
 - The board's storage in the browser keeps its names, so an existing board carries over when `index.html` is replaced with a newer copy.
@@ -308,4 +359,6 @@ It uses only the Python standard library and opens no network connection. Its up
 | An update file lands in `inbox/rejected/` | It is valid JSON and has a `cards`, `activity` or `replies` list. |
 | A helper never shows in Live work | Its files carry `activity`, or change cards. Entries need a known `state`. A card chip fades 30 minutes after the last entry. |
 | A change never shows | It may be held for the person, or `base` may be from an older `board.json`. |
+| Agent notes keep waiting for review | The card's `who` is the helper's name, and the note is signed with that name through `noteBy` or `from`. |
+| The folder link is missing | The board was opened from a web address, or the path is a network share. Only a board opened as a file links to a folder. Copy path still works. |
 | Settings says the browser does not allow a folder | Use Chrome or Edge on a computer, or move cards with Export and Import. |

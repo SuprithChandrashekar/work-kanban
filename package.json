@@ -1,6 +1,6 @@
 {
   "name": "work-kanban",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "description": "One-file kanban board for working with AI helpers: live work view, folder sync and an MCP server",
   "license": "MIT",

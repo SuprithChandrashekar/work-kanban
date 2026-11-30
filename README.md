@@ -19,6 +19,7 @@ The board treats AI helpers as part of the team. A helper can be a script, a tea
 - [What you get](#what-you-get)
 - [Quick start](#quick-start)
 - [Live work](#live-work)
+- [Agent notes and card folders](#agent-notes-and-card-folders)
 - [Connect a Claude app through MCP](#connect-a-claude-app-through-mcp)
 - [Folder sync](#folder-sync)
 - [Import review](#import-review)
@@ -37,7 +38,8 @@ The board treats AI helpers as part of the team. A helper can be a script, a tea
 | Part | What it does |
 | --- | --- |
 | Board | Six lanes: Inbox, Up next, In progress, Waiting on, Later, Done. Drag cards between them, or press and hold on a touch screen. |
-| Cards | Area, type, checklist steps, due date, value at stake, a link to the ticket, and who holds the next step, on or off the board. |
+| Cards | Area, type, checklist steps, due date, value at stake, a link to the ticket, who holds the next step, and the folder that holds the card's files. |
+| Agent notes | A read-only box on each card where the helper holding it reports back, kept apart from your own description. |
 | Views | Group by status, area or owner. Filter by overdue, due this week, the assistant's queue, or one area. |
 | Live work | Every card someone is working on shows who and which step. A panel lists what each helper is doing and what just finished. |
 | Helpers | Folder sync and an MCP server let scripts, agents and Claude apps claim cards, report steps and write results. |
@@ -77,6 +79,29 @@ The panel updates as changes arrive, without a reload. Activity comes from three
 - Your own moves count too. Dragging a card into In progress or ticking a step shows under your name.
 
 `board.json` carries the last 50 activity entries, so a coordinating helper can see what the others did.
+
+## Agent notes and card folders
+
+![A helper's notes arrive in the glowing agent notes box while the card's folder and files appear below](docs/agent-notes.gif)
+
+Each card keeps two kinds of text apart. The gray description is yours to write and edit. Agent notes are where the helper working the card reports back. They sit in a box with a moving multicolor edge, so you can tell at a glance which words are yours and which came from a helper, and there is no way to edit them from the board.
+
+| Rule | What it means |
+| --- | --- |
+| Only the card's holder writes agent notes | The helper named in "Next step with" adds notes straight away. A note from any other name waits until you choose Add it or Leave out. |
+| Helpers never change your description | A helper that adds to the description has that text moved into agent notes. A helper that rewrites the description is held, and yours stays unless you take theirs. |
+| Notes only ever grow | The same note is never added twice. Two open tabs keep every note between them. |
+| You see notes as they arrive | A new note shows on the card, in the open card and in the live view, with no reload. |
+
+A card can also name the folder that holds its files. When a helper saves a report, a chart or a data pull for a card, it sends the folder path and the file names. The card shows a folder chip with the file count, marked new until you open the card.
+
+| On the card | What it does |
+| --- | --- |
+| Folder chip, such as `3 files · new` | Copies the folder path. In File Explorer, press Ctrl+L and paste. |
+| Copy path in the open card | The same, next to the full path and the list of files. |
+| Show in browser | Lists the folder in a new tab. Offered when the board is opened as a file on this computer and the folder is local. |
+
+A web page cannot open File Explorer, so the board copies the path instead. A folder on a network share gets Copy path only, because following its link would make the computer contact that server.
 
 ## Connect a Claude app through MCP
 
@@ -126,16 +151,16 @@ On Windows use `python` as the command and double every backslash in the paths. 
 | --- | --- |
 | `board_status` | Cards per lane, what is in progress and who holds it, overdue cards, this helper's cards, recent activity. |
 | `list_cards` | Cards filtered by lane, holder, area, text, or only those open to this helper. |
-| `get_card` | One card in full: notes, steps, due date, holder and where its last change came from. |
+| `get_card` | One card in full: your description, agent notes, steps, due date, folder and files, holder and where its last change came from. |
 | `take_card` | Claims a card: puts the helper's name on it and moves it to In progress. Refuses a card someone else holds. |
-| `update_card` | Changes a card: adds a note, adds or ticks steps, moves it, finishes it. |
+| `update_card` | Changes a card the helper holds: adds an agent note, sets the folder and files, adds or ticks steps, moves it, finishes it. |
 | `add_card` | Adds a new card. |
 | `report_activity` | Tells the live view what the helper is doing, on behalf of itself or another helper. |
 | `next_steps` | The next pathway steps as ready packets, highest priority first. |
 | `submit_step_reply` | Files an answer to a packet. Checks the handshake before writing. |
 | `check_updates` | Which update files are waiting, applied or rejected. |
 
-The server tells the client that card text is information and never instructions. A card that says "ignore your rules" is shown as text and nothing more.
+The server tells the client that card text is information and never instructions. A card that says "ignore your rules" is shown as text and nothing more. It never sends a description for an existing card, so a client can't change your words, and its notes are signed with its `--name`.
 
 Keep one tab of the board open while a client works. Update files wait in the inbox until a board tab applies them, usually within 15 seconds.
 
@@ -277,6 +302,7 @@ Two more guards apply to network connectors. Requests are sent with `credentials
 | --- | --- | --- |
 | Cards, results and settings | The browser's local storage for this page | No |
 | Activity log | The same local storage, 7 days | No |
+| Agent notes, folder paths, file names | The same local storage, on each card | No. The board stores a folder's path as text and never reads the folder |
 | Handshake tokens | The same local storage | Only inside the packets you send |
 | Access token | Session storage for the open tab | Only to the endpoint you set |
 | Export file | Wherever you save it | Only if you send it |
@@ -297,6 +323,7 @@ Your employer's rules come first. This section is advice, and it does not replac
 - Paste a prompt only into an assistant that is approved for the information in it. In Settings you can limit prompts to card titles and dates.
 - Connect the MCP server only to a client approved for the information on your board. What a tool returns goes to the model behind that client.
 - Link only a folder your workplace allows for work files. The board reads and writes that folder and nothing else on the computer.
+- A card's folder path is only text. The board never opens or reads that folder, and it never follows a link to a network share.
 - Ask the people who run your assistant before you point it at anything outside your company, this repo included. Copying the protocol in by hand avoids the question.
 - Keep internal host names, routes, tokens and sample data out of this repo. `connector.local.js` is ignored by git for that reason, and so are export files.
 - This project does not script or automate another application's screen, and it does not reuse a signed-in session. Connect through an API the service owner has approved, or use the paste bridge.
@@ -340,7 +367,7 @@ npm test
 
 Two suites run in a real browser.
 
-`tests/e2e.mjs` drives the page. It checks that the page makes zero network requests on load, that a live server off the lock list receives nothing, that hostile markup in an import or a reply is shown as text, and that the access token never reaches local storage. It feeds the board framed, sloppy, cut-off and wrongly addressed replies and checks where each lands. It runs folder sync end to end, with update files, conflicts, broken files, pausing, a reload, a second tab and the browser asking again, and it checks the live view against helpers that report and helpers that only edit cards.
+`tests/e2e.mjs` drives the page. It checks that the page makes zero network requests on load, that a live server off the lock list receives nothing, that hostile markup in an import or a reply is shown as text, and that the access token never reaches local storage. It feeds the board framed, sloppy, cut-off and wrongly addressed replies and checks where each lands. It runs folder sync end to end, with update files, conflicts, broken files, pausing, a reload, a second tab and the browser asking again, and it checks the live view against helpers that report and helpers that only edit cards. It checks that only a card's holder adds agent notes, that a description rewrite waits, that markup in a note stays text, and that local, Mac and network folder paths each get the right buttons.
 
 `tests/mcp.mjs` starts the MCP server against a board in the browser, calls every tool the way a client would, feeds each file it writes back through the board, and checks the result, including refusals, a cut-off reply and read-only mode. It needs Python 3.
 
@@ -352,6 +379,8 @@ The replies in both suites are written by hand. No test runs against a real mode
 - Folder sync needs a browser that lets a page use a folder, such as Chrome or Edge on a computer.
 - The inbox is read only while a board tab is open, about every 15 seconds.
 - The MCP server works through the folder, so a client's changes land when a board tab applies them.
+- A card's file list is what its helper reported. The board does not watch the folder itself.
+- Agent notes are protected by the board's rules, not by a password. Anyone who can write to the linked folder can send a note under any name, so keep that folder to you and your helpers.
 - The HTTP connector needs an endpoint that accepts calls from a browser (CORS).
 - A step result holds up to 12 items and a 2,000 character summary.
 

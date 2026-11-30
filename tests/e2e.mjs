@@ -752,7 +752,8 @@ console.log('20. folder sync');
   await settle(a);
   const taken = a.locator('.col[data-col="doing"] .card', { hasText: WEEK });
   ok(await taken.count() === 1 && await taken.locator('.chip.who').textContent() === '@Atlas' && await taken.locator('.chip.ext').textContent() === 'from Atlas', 'the update is applied and marked with the sender');
-  ok((await cardsOf(a)).find(c => c.id === wk.id).note.includes('Atlas, ') && (await cardsOf(a)).find(c => c.id === wk.id).note.endsWith('Started the draft.'), 'the note is added under the sender name');
+  { const tc = (await cardsOf(a)).find(c => c.id === wk.id), last = tc.agent[tc.agent.length - 1];
+    ok(last && last.by === 'Atlas' && last.text === 'Started the draft.' && !tc.note.includes('Started the draft.'), 'the note goes to agent notes under the sender name, not the description'); }
   ok((await ls(a, 'inbox')).length === 0 && (await ls(a, 'inbox/done')).length === 1, 'the file moves to inbox/done');
   await a.waitForTimeout(1700); await tick(a);
   bj = JSON.parse(await readF(a, 'board.json'));
@@ -877,7 +878,7 @@ console.log('21. live work view');
   ok((await cardsOf(page)).find(c => c.id === ids[ROOT].id).updatedAt === ids[ROOT].updatedAt, 'activity never changes the card itself');
   // card changes are turned into activity too
   const root = (await cardsOf(page)).find(c => c.id === ids[ROOT].id);
-  r = await page.evaluate(([id, at]) => window.WorkKanban.applyUpdate({ from: 'Coordinator', cards: [{ id, base: at, who: 'Atlas', tickSteps: ['Run 5 whys with the line lead'], addNote: 'Line lead says the seal lot changed on Monday.' }] }), [root.id, root.updatedAt]);
+  r = await page.evaluate(([id, at]) => window.WorkKanban.applyUpdate({ from: 'Coordinator', cards: [{ id, base: at, who: 'Atlas', tickSteps: ['Run 5 whys with the line lead'], addNote: 'Line lead says the seal lot changed on Monday.', noteBy: 'Atlas' }] }), [root.id, root.updatedAt]);
   await page.waitForTimeout(300);
   ok(r.updated === 1 && (await cardsOf(page)).find(c => c.id === root.id).steps[2].d === true, 'tickSteps ticks a step by its text');
   await page.click('#live-btn'); await page.waitForSelector('#panel.open');
@@ -952,6 +953,105 @@ console.log('22. imports fed by a script (add-on compatibility)');
   await fc.setFiles(shots + '/manual.json');
   ok(await page.waitForSelector('#rv-apply', { timeout: 3000 }).then(() => true, () => false), 'a file a person picks still opens the review');
   await page.click('#rv-cancel');
+  ok(realErrors(log).length === 0, 'no script errors', realErrors(log).join(' ; '));
+  await ctx.close();
+}
+
+// ---------------------------------------------------------------- v1.4: agent notes and card folders
+console.log('\nagent notes and card folders');
+{
+  const { ctx, page, log } = await open();
+  const apply = o => page.evaluate(o => window.WorkKanban.applyUpdate(o), o);
+  const cardOf = async title => (await page.evaluate(() => window.WorkKanban.board())).cards.find(c => c.title === title);
+  const tile = t => page.locator('.card', { hasText: t });
+  let root = await cardOf(ROOT);
+  const desc0 = root.note;
+  let r = await apply({ from: 'Coordinator', cards: [{ id: root.id, base: root.updatedAt, who: 'Atlas', status: 'doing', addNote: 'Pulled 30 days of data. Seal torque leads.', noteBy: 'Atlas',
+    folder: '"C:\\Users\\sam\\Documents\\Quality\\Root cause"', files: ['defects.csv', { name: 'pareto.png', at: new Date().toISOString() }] }] });
+  await page.waitForTimeout(300);
+  root = await cardOf(ROOT);
+  ok(r.notes === 1 && root.agent.length === 1 && root.agent[0].by === 'Atlas' && root.note === desc0, 'a note from the holder goes to agent notes and leaves the description alone');
+  ok(root.folder === 'C:\\Users\\sam\\Documents\\Quality\\Root cause' && root.files.length === 2, 'the folder path loses its quotes and the files are listed');
+  ok((await tile(ROOT).locator('.ai-ring.peek').textContent()) === 'Atlas: Pulled 30 days of data. Seal torque leads.', 'the tile shows the latest agent note');
+  ok((await tile(ROOT).locator('.chip.folder').textContent()) === '2 files · new', 'the tile shows the folder with its new files');
+  // a note from a helper that does not hold the card waits
+  r = await apply({ from: 'Jarvis', cards: [{ id: root.id, addNote: 'I think it is the night shift.' }] });
+  await page.waitForTimeout(300);
+  ok(r.held === 1 && (await cardOf(ROOT)).agent.length === 1, 'a note from someone who does not hold the card is held');
+  r = await apply({ from: 'Jarvis', cards: [{ id: root.id, addNote: 'I think it is the night shift.' }] });
+  ok((await page.locator('#notice').textContent()).includes('1 change from outside needs your decision'), 'and held once, however often it comes');
+  // the old way of reporting, appending to the description, now lands in agent notes
+  root = await cardOf(ROOT);
+  r = await apply({ from: 'Atlas', cards: [{ id: root.id, note: root.note + '\n\nAtlas, 30 Nov:\nPareto chart is in the folder.' }] });
+  await page.waitForTimeout(300);
+  root = await cardOf(ROOT);
+  ok(r.notes === 1 && root.note === desc0 && root.agent[1].text === 'Pareto chart is in the folder.', 'text a helper appends to the description becomes an agent note');
+  // a rewrite of the description waits for the person
+  r = await apply({ from: 'Atlas', cards: [{ id: root.id, note: 'A whole new description' }] });
+  await page.waitForTimeout(300);
+  ok(r.held === 1 && (await cardOf(ROOT)).note === desc0, 'a helper rewriting the description is held');
+  // hostile text is only text
+  r = await apply({ from: 'Atlas', cards: [{ id: root.id, addNote: '<img src=x onerror="window.__pwn=1"><b>bold</b>' }] });
+  await page.waitForTimeout(300);
+  ok(await count(page, '.card .ai-ring img, .card .ai-ring b') === 0 && !(await page.evaluate(() => window.__pwn)), 'markup in an agent note shows as text');
+  // the review: add the stray note, take the rewrite
+  await page.click('#notice .nb'); await page.waitForSelector('#rv-apply');
+  const rv = await page.locator('#rv-list').textContent();
+  ok(rv.includes('agent note comes from a helper that does not hold the card') && rv.includes('helper wants to rewrite a description'), 'the review lists the stray note and the rewrite', rv);
+  await page.locator('.cf', { hasText: 'Jarvis: I think it is the night shift.' }).locator('button', { hasText: 'Add it' }).click();
+  await page.locator('.cf', { hasText: 'New description: A whole new description' }).locator('button', { hasText: 'Take theirs' }).click();
+  await page.click('#rv-apply'); await page.waitForTimeout(400);
+  root = await cardOf(ROOT);
+  ok(root.agent.some(x => x.by === 'Jarvis') && root.note === 'A whole new description', 'Add it and Take theirs apply what the person chose');
+  ok(!(await page.locator('#notice').textContent()).includes('need'), 'and nothing is left waiting');
+  // the open card: read-only notes, folder, files
+  await tile(ROOT).locator('.chip.folder').click(); await page.waitForTimeout(300);
+  ok(await count(page, '#sheet.open') === 0 && /Folder path copied|The path is: C:\\Users/.test(await toastText(page)), 'the folder chip copies the path and does not open the card', await toastText(page));
+  await tile(ROOT).locator('h3').click(); await page.waitForSelector('#sheet.open');
+  ok(await count(page, '#f-agent .ai-e') === 4 && await count(page, '#agent-sec textarea, #agent-sec input, #agent-sec [contenteditable]') === 0, 'the open card shows every agent note with nothing to edit them');
+  ok((await page.locator('#agent-sec .ai-who').textContent()) === 'Only Atlas can write here', 'and says who may write there');
+  ok((await page.locator('#f-open').getAttribute('href')) === 'file:///C:/Users/sam/Documents/Quality/Root%20cause/' && await count(page, '#f-files li') === 2, 'a local folder gets a browser link, and its files are listed');
+  await page.evaluate(id => window.WorkKanban.applyUpdate({ from: 'Atlas', cards: [{ id, addNote: 'Night shift misses two torque checks.' }] }), root.id);
+  await page.waitForTimeout(300);
+  ok(await count(page, '#f-agent .ai-e') === 5, 'a note that arrives while the card is open shows at once');
+  await page.fill('#f-folder', '\\\\fileserver\\quality\\root-cause'); await page.press('#f-folder', 'Tab'); await page.waitForTimeout(200);
+  ok(await count(page, '#f-open') === 0 && (await page.locator('#folder-box .hint').textContent()).includes('network folder'), 'a network folder gets no link, only Copy path');
+  await page.fill('#f-folder', '/Users/sam/Reports'); await page.press('#f-folder', 'Tab'); await page.waitForTimeout(200);
+  ok((await page.locator('#f-open').getAttribute('href')) === 'file:///Users/sam/Reports/', 'a Mac or Linux folder gets a link too');
+  await page.fill('#f-note', 'My own words'); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+  root = await cardOf(ROOT);
+  ok(root.note === 'My own words' && root.folder === '/Users/sam/Reports', 'the person still edits the description and the folder');
+  ok(!(await tile(ROOT).locator('.chip.folder').textContent()).includes('new'), 'opening the card clears the new marker');
+  // the live view, the helper file and a reload
+  await page.click('#live-btn'); await page.waitForSelector('#panel.open');
+  ok((await page.locator('details.outwrap li').allTextContents()).some(t => t.startsWith('Atlas reported: Night shift misses two torque checks.')), 'agent notes show in the live view');
+  await page.keyboard.press('Escape');
+  const bd = await page.evaluate(() => window.WorkKanban.board());
+  const bc = bd.cards.find(c => c.id === root.id);
+  ok(bc.agent.length === 5 && bc.folder === '/Users/sam/Reports' && bc.files.length === 2, 'board.json carries agent notes, the folder and the files');
+  await page.reload(); await page.waitForSelector('.card');
+  ok((await cardOf(ROOT)).agent.length === 5, 'agent notes survive a reload');
+  // two tabs: a note from one tab and an edit in the other both stay
+  const p2 = await ctx.newPage(); await p2.goto(URL0); await p2.waitForSelector('.card');
+  await page.evaluate(id => window.WorkKanban.applyUpdate({ from: 'Atlas', cards: [{ id, addNote: 'From the first tab.' }] }), root.id);
+  await p2.waitForTimeout(500);
+  await p2.locator('.card', { hasText: ROOT }).locator('h3').click(); await p2.waitForSelector('#sheet.open');
+  await p2.fill('#f-title', ROOT + ' (line 2)'); await p2.keyboard.press('Escape'); await p2.waitForTimeout(700);
+  const merged = (await page.evaluate(() => JSON.parse(localStorage.getItem('wk-cards-v1')))).find(c => c.id === root.id);
+  ok(merged.title === ROOT + ' (line 2)' && merged.agent.some(x => x.text === 'From the first tab.'), 'a note from one tab and an edit in another both stay');
+  await p2.close();
+  // a teammate's export brings its agent notes along
+  const exp = await page.evaluate(() => window.WorkKanban.board());
+  const ec = exp.cards.find(c => c.id === root.id);
+  ec.agent = [...ec.agent, { t: new Date().toISOString(), by: 'Friday', text: 'Checked on the other board.' }];
+  fs.writeFileSync(shots + '/teammate-v14.json', JSON.stringify({ app: 'work-kanban', kind: 'export', board: exp.board, cards: [ec] }));
+  await openSettings(page);
+  const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.locator('#panel .btn', { hasText: 'Import and merge' }).click()]);
+  await fc.setFiles(shots + '/teammate-v14.json'); await page.waitForSelector('#rv-apply');
+  ok((await page.locator('#rv-list').textContent()).includes('1agent note is added'), 'an import from a person shows the agent notes it adds');
+  await page.click('#rv-apply'); await page.waitForTimeout(300);
+  ok((await cardOf(ROOT + ' (line 2)')).agent.some(x => x.by === 'Friday'), 'and adds them');
+  await page.screenshot({ path: shots + '/v14-board.png' });
   ok(realErrors(log).length === 0, 'no script errors', realErrors(log).join(' ; '));
   await ctx.close();
 }

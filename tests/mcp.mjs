@@ -85,7 +85,7 @@ r = await s.call('add_card', { title: 'Book the training room', area: 'admin', s
 r = await s.call('report_activity', { state: 'working', card: meet, step: 'Making the cards' });
 res = await feedInbox();
 const m2 = (await page.evaluate(() => window.WorkKanban.board())).cards.find(c => c.id === meet);
-ok(m2.steps.length === 2 && m2.steps[0].d && !m2.steps[1].d && m2.note.endsWith('Found four action items.'), 'the board takes the steps, the tick and the note');
+ok(m2.steps.length === 2 && m2.steps[0].d && !m2.steps[1].d && m2.agent.some(x => x.by === 'Ada' && x.text === 'Found four action items.') && !m2.note.includes('Found four'), 'the board takes the steps, the tick, and the note as an agent note');
 ok((await page.evaluate(() => JSON.parse(localStorage.getItem('wk-cards-v1')))).find(c => c.id === meet).steps.length === 2, 'and saves them');
 ok(await page.locator('.card h3', { hasText: 'Book the training room' }).count() === 1, 'and the new card');
 ok((await page.locator('.card', { hasText: 'Turn meeting notes into cards' }).locator('.chip.live').textContent()) === 'Ada · Making the cards', 'the live badge follows the report');
@@ -93,6 +93,16 @@ r = await s.call('update_card', { id: meet, status: 'bogus' });
 ok(r.bad && /status must be one of/.test(r.text), 'a bad value is refused with a reason');
 r = await s.call('update_card', { id: meet });
 ok(r.bad && /Nothing to change/.test(r.text), 'an empty change is refused');
+r = await s.call('update_card', { id: meet, folder: 'C:\\Users\\ada\\Reports\\Meeting', files: ['cards.md', 'notes.txt'] });
+ok(!r.bad, 'update_card sets the folder and files');
+r = await s.call('update_card', { id: rootId, add_note: 'Checked the seal lot.', force: true });
+ok(!r.bad && /waits for the person/.test(r.data.note || ''), 'a note on a card this helper does not hold is sent, with a warning that it waits');
+res = await feedInbox();
+const m3 = (await page.evaluate(() => window.WorkKanban.board())).cards;
+ok(m3.find(c => c.id === meet).folder === 'C:\\Users\\ada\\Reports\\Meeting' && m3.find(c => c.id === meet).files.length === 2, 'the board takes the folder and files');
+ok(!m3.find(c => c.id === rootId).agent.some(x => x.text === 'Checked the seal lot.') && res.some(x => x.held === 1), 'and holds the note for the person');
+r = await s.call('get_card', { id: meet });
+ok(r.data.agent_notes.length === 1 && r.data.agent_notes[0].by === 'Ada' && r.data.folder === 'C:\\Users\\ada\\Reports\\Meeting', 'get_card shows agent notes and the folder');
 
 console.log('4. pathway steps');
 r = await s.call('next_steps');
@@ -108,7 +118,7 @@ r = await s.call('check_updates');
 ok(r.data.waiting.length === 2, 'check_updates lists what waits in the inbox');
 res = await feedInbox();
 ok((await page.locator('.card', { hasText: 'Root cause on the repeat defect' }).locator('.chip.queue').textContent()) === 'Solve 1/6', 'the board files the answer on its card');
-ok((await page.locator('#notice').textContent()).includes('needs your decision'), 'the cut-off answer waits for the person');
+ok(/2 changes from outside need your decision/.test(await page.locator('#notice').textContent()), 'the cut-off answer waits for the person, beside the held note');
 
 console.log('5. safety');
 const bj = JSON.parse(fs.readFileSync(path.join(dir, 'board.json'), 'utf8'));
