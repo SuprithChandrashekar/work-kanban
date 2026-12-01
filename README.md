@@ -16,12 +16,18 @@ The board treats AI helpers as part of the team. A helper can be a script, a tea
 
 The board also teaches its helpers. The steps, the rules and ready-made files for every card sit inside the board file itself, and every file a helper sends gets a written answer. A small model that has never seen the board can follow it from the first file it opens.
 
+You decide which cards they touch. A helper works only on a card you hand it, and the board refuses any change a helper sends for a card you own. On a card you share, the helper does the work and you move it to Done.
+
+On every card a helper may work on, the board names the one thing to do next: read the card back, think it through one pathway step at a time, do the steps, then close. The assistant panel shows you what the helper finished, what it plans next, what it needs from you, and how fast the whole team answers.
+
 It also holds helpers to one way of writing. Every note is one of five shapes with labeled lines, written in plain engineering English, with a source behind every number. The board fixes the formatting itself, names each rule a note broke, and draws every note the same way, whichever model wrote it.
 
 ## Contents
 
 - [What you get](#what-you-get)
 - [Quick start](#quick-start)
+- [Who works on a card](#who-works-on-a-card)
+- [The assistant panel](#the-assistant-panel)
 - [Live work](#live-work)
 - [Agent notes and card folders](#agent-notes-and-card-folders)
 - [Instructions built into the board](#instructions-built-into-the-board)
@@ -29,7 +35,7 @@ It also holds helpers to one way of writing. Every note is one of five shapes wi
 - [Connect a Claude app through MCP](#connect-a-claude-app-through-mcp)
 - [Folder sync](#folder-sync)
 - [Import review](#import-review)
-- [Working with an assistant](#working-with-an-assistant)
+- [Chat apps and endpoints](#chat-apps-and-endpoints)
 - [How the mesh works](#how-the-mesh-works)
 - [The network lock](#the-network-lock)
 - [Where your data lives](#where-your-data-lives)
@@ -44,7 +50,9 @@ It also holds helpers to one way of writing. Every note is one of five shapes wi
 | Part | What it does |
 | --- | --- |
 | Board | Six lanes: Inbox, Up next, In progress, Waiting on, Later, Done. Drag cards between them, or press and hold on a touch screen. |
-| Cards | Area, type, checklist steps, due date, value at stake, a link to the ticket, who holds the next step, and the folder that holds the card's files. |
+| Cards | Area, type, checklist steps, due date, value at stake, any number of links, notes for the assistant, who holds the next step, and the folder that holds the card's files. |
+| Owners | You, the assistant, or both. Helpers work only on cards you hand them. The board refuses their changes to your own cards and leaves the move to Done on shared cards to you. |
+| Assistant panel | Six jobs: what the helper finished and plans next, your notes for it, its status with blockers and who did what, what it needs from you, one-click suggestions with a prompt box and Undo, and a speed test of the whole agent team. |
 | Agent notes | A read-only box on each card where the helper holding it reports back, kept apart from your own description. |
 | Views | Group by status, area or owner. Filter by overdue, due this week, the assistant's queue, or one area. |
 | Live work | Every card someone is working on shows who and which step. A panel lists what each helper is doing and what just finished. |
@@ -52,7 +60,7 @@ It also holds helpers to one way of writing. Every note is one of five shapes wi
 | Built-in instructions | Numbered steps and rules, plus filled-in files for each card, inside `board.json`, in `AGENTS.md` and in Settings. Each file a helper sends gets an answer saying what happened and what to do next. |
 | Work code | Five note shapes, numbered writing, formatting, conduct and citation rules, and a source record behind every claim. The board fixes formatting, flags the rest, and shows each helper's share of notes that follow the code. |
 | Safety | Every outside change shows what it will do first. Conflicts wait for you. The page cannot reach any host you have not allowed. |
-| Pathways | Problem solving, planning, decisions and drafting, split into small steps an assistant can answer one at a time. |
+| Pathways | Problem solving, planning, decisions and drafting, split into small steps a helper answers one at a time. The board names each helper's next move on every card. |
 | Progress | Finishing a card earns XP and levels. Sound is off until you turn it on. |
 | Theme | Light and dark follow the computer until you choose. The moon and sun button in the top bar switches them, and Settings can go back to following the computer. |
 
@@ -64,7 +72,48 @@ It also holds helpers to one way of writing. Every note is one of five shapes wi
 
 The first run adds a few sample cards that explain the board. Settings has a button that removes only those. Your own cards stay.
 
-To let helpers work the board, link a folder under Settings, then Folder sync. To let a Claude app work it, add the MCP server below.
+To let helpers work the board, link a folder under Settings, then Folder sync. To let a Claude app work it, add the MCP server below. Then hand a card over: open it and press Hand to Assistant.
+
+## Who works on a card
+
+Every card has an owner, and only you set it.
+
+| Owner | What a helper may do | Who moves it to Done |
+| --- | --- | --- |
+| You | Read the card and answer your prompts about it. Nothing else. | You |
+| Assistant | Take it, brief, answer its pathway steps, add and tick steps, report, save files, add links, finish it. | The helper |
+| Both | The same as Assistant. | You. The helper's finish waits for your review. |
+
+- New cards are yours. "Hand to Assistant" on the card hands one over: the owner becomes the assistant, the card starts on the pathway for its type, and an Inbox or Later card moves to Up next. The button then reads "Take back".
+- Naming a helper in "Next step with" chooses which helper, once the card is handed over. On a card you own it hands nothing over. The board offers a Hand over button when you type a helper's name there.
+- A helper's change to a card you own is refused, and its answer says why. Settings has "Hold for my review" for the change to wait for you instead.
+- Helpers never change the owner, a title, your description or your notes for the assistant.
+- After an upgrade from 1.x, the board lists your cards that name a helper but are still yours, each with a Hand over button.
+
+## The assistant panel
+
+![A card handed to the assistant: the helper files pathway steps, raises a blocker, the person answers with a note, then Surprise me and the speed test](docs/assistant-panel.gif)
+
+The spark button opens the panel. Opened from a card, each job works on that card. Opened from the top bar, it works on the whole board. Nothing in it builds a prompt for you to copy: helpers work through the linked folder or the MCP server, and the panel shows what they do.
+
+| Job | On a card | On the whole board |
+| --- | --- | --- |
+| Next packet | The pathway steps and the card's steps on one rail: done (with who and when), now, next. The last thing finished, and what is planned next. | The cards with the assistant, with progress and next move. |
+| Notes to cards | Your rough notes for the helper: links, facts, bullets. Enter adds each one, pasted bullets become one note each, and each can be removed with Undo. Helpers read them as `context`. | Pick a card. |
+| Status update | The owner control, what the helper is working on in its own words, blockers that only helpers can write, and who worked on what, including the agents a helper called. | Helpers seen today, every open blocker, owner counts, and cards that name a helper but are yours. |
+| What next | The helper's next move, and what waits for you: a blocker, a question with its recommendation, a finish to review. | The same for every card. |
+| Suggest steps | "Surprise me" shows the single most important action now, and Another shows the next. A prompt box sends your question to the helper, and your words move matching suggestions up at once. Answers come back under the prompt with Add as step. Undo reverses the last thing you did here. | The same, across the board. |
+| Test the assistant | A speed test, below. | |
+
+### The speed test
+
+"Test the assistant" runs a live check of the path your helpers use. It times the page, browser storage and a write and read in the linked folder, counts files waiting in the inbox, checks `AGENTS.md`, then sends a short test packet to every helper through `board.json` and times each answer as it arrives, with a score out of seven. A dial shows the fastest round trip. The table below it shows each helper's current card, its median time to take a handed card, to brief and to finish over its last five cards, its share of notes that follow the work code, and its last ten test times. With an HTTP endpoint it times the endpoint too.
+
+### Links, blockers and who did what
+
+- A card holds up to 20 links. Type or paste one into the link field and press Enter, and the field is ready for the next. Pasting several adds each. The tile shows the first site and how many more.
+- A helper's blocked note raises a blocker, B1, B2. The tile shows Blocked. You read it in the card and in Status update and cannot edit it. It clears when the helper reports work again, and the helper waits until you add a note, a prompt or an edit.
+- Every ticked step and pathway answer records who did it and when.
 
 ## Live work
 
@@ -120,8 +169,8 @@ A helper should not need a long prompt or a strong model to work the board the r
 
 | Where | What a helper finds there |
 | --- | --- |
-| The top of `board.json` | A `forHelpers` block, ahead of the cards: 14 numbered steps, 9 rules, the open cards in the order to take them, the cards each helper holds, and what each lane and area means. A model that reads only the start of the file still gets the rules. |
-| Each card in `board.json` | What a helper may do with it, such as `open`, `held by Atlas` or `the person's own work, leave it`, and its next step. Cards a helper may work on also carry ready files with the card's id and version filled in: `take`, `working`, `stepDone`, `note`, `files`, `blocked` and `finish`. |
+| The top of `board.json` | A `forHelpers` block, ahead of the cards: 11 numbered steps, 10 rules, what each next move means, your open prompts, a running speed test, the open cards in the order to take them, the cards each helper holds, and what each lane and area means. A model that reads only the start of the file still gets the rules. |
+| Each card in `board.json` | What a helper may do with it, such as `open`, `held by Atlas` or `the person's own work, leave it`, and its next step. Cards a helper may work on also carry `do`, the one thing to do now, the pathway packet when that is the move, and ready files with the card's id, version and token filled in: `take`, `brief`, `stepAnswer`, `working`, `stepDone`, `note`, `files`, `question`, `blocked`, `team`, `answer` and `finish`. |
 | `AGENTS.md` in the folder | The same steps and rules in plain words, with worked examples and a table of the templates. Some agent tools read a file with this name on their own. |
 | `inbox/README.txt` | Two lines for a helper that opens the inbox first: read `AGENTS.md`, and look for answers in `results/`. |
 | `results/` | One answer per file. It says whether the file was applied, held for you, partly applied, changed nothing or was rejected, lists what was wrong, and gives the one thing to do next. |
@@ -268,16 +317,19 @@ On Windows use `python` as the command and double every backslash in the paths. 
 
 | Tool | What it does |
 | --- | --- |
-| `how_to_work` | Start here. The board's steps and rules said in tool calls, the work code with every rule by id, the helper's own cards, and the card to take next. |
-| `board_status` | Cards per lane, what is in progress and who holds it, overdue cards, this helper's cards, recent activity. |
+| `how_to_work` | Start here. The board's steps and rules said in tool calls, who may work on a card, what each next move means, the work code with every rule by id, the helper's own cards, and the card to take next. |
+| `board_status` | Cards per lane, what is in progress and who holds it, overdue cards, this helper's cards, cards open to it with their next move, your prompts, a running speed test, recent activity. |
 | `list_cards` | Cards filtered by lane, holder, area, text, or only those open to this helper. |
-| `get_card` | One card in full: your description, agent notes, steps, due date, folder and files, holder and where its last change came from. |
-| `take_card` | Claims a card: puts the helper's name on it and moves it to In progress. Refuses a card someone else holds. |
-| `update_card` | Changes a card the helper holds: adds a note in one of the five shapes with its sources, sets the folder and files, adds or ticks steps, moves it, finishes it. Returns the rule checks the note broke. |
+| `get_card` | One card in full: your description, notes for the assistant, links, agent notes, steps, blockers, team, folder and files, holder, and the one thing to do next. |
+| `take_card` | Claims a card: puts the helper's name on it and moves it to In progress. Refuses a card you own or someone else holds. |
+| `update_card` | Changes a card the helper holds: adds a note in one of the five shapes with its sources, sets the folder and files, adds or ticks steps, adds links, names the agents it called, moves it, finishes it. Returns the rule checks the note broke. Refuses a card you own. |
 | `add_card` | Adds a new card. |
 | `report_activity` | Tells the live view what the helper is doing, on behalf of itself or another helper. |
 | `next_steps` | The next pathway steps as ready packets, highest priority first. |
-| `submit_step_reply` | Files an answer to a packet. Checks the handshake before writing. |
+| `answer_step` | Answers a pathway packet with a token, a summary, items and unknowns. |
+| `submit_step_reply` | Files a framed answer to a packet. Checks the handshake before writing. |
+| `answer_prompt` | Answers a question you typed into the board. Advice only. |
+| `answer_test` | Answers a running speed test. |
 | `check_updates` | What the board did with a change: waiting, applied, held for you or rejected, and what to do next. |
 
 The server tells the client to call `how_to_work` before its first change, and never to write files into the folder itself. Every tool that writes gives back a file name and says when to check it. `update_card` runs the same checks the board runs and returns the rules a note broke at once, so a model can fix its next note in the same conversation. A note can be text with labeled lines or an object such as `{"shape":"update","result":"...","evidence":"..."}`. A model that types `In progress` for a lane or `stuck` for a state still gets the one it meant, a card's exact title works in place of its id, and every refusal names the tool or field to use instead.
@@ -304,7 +356,7 @@ Folder sync keeps the board in step with helpers through one folder on your comp
 
 Nothing listens on a port, nothing needs a key or a link, and folder sync does not use the network. Update files left while no board tab is open wait in the inbox and are applied when the board opens.
 
-A card meant for one helper names it in "Next step with". Leave that empty and any helper can take the card. A coordinating helper that reads the board every few minutes and hands cards out to the others fits this well: tag a card with a helper's name and it goes to that helper.
+Hand a card over first, then name a helper in "Next step with" to send it to that helper. Leave that empty and any helper can take the card. A coordinating helper that reads the board every few minutes and hands cards out to the others fits this well: hand a card over, tag it with a helper's name, and it goes to that helper.
 
 [DEVELOPERS.md](DEVELOPERS.md) describes every file and field, closely enough for a helper to follow to the letter.
 
@@ -316,32 +368,24 @@ Every import shows what it will change before anything does: new cards, updated 
 
 Cards that came from outside are marked with where they came from until you edit them. An update for a card you since deleted is left out instead of bringing it back.
 
-## Working with an assistant
+## Chat apps and endpoints
 
 ![Handing a card to the assistant, copying the step packet and pasting the reply back](docs/pathway-step.gif)
 
-The spark button opens the assistant panel.
+An assistant that cannot read the folder can still work the board, through the panel. Pick the connection in Settings.
 
-| Job | What you give it | What comes back |
-| --- | --- | --- |
-| Next packet | A card on a pathway | The result of its next step, filed on the card |
-| Notes to cards | Meeting notes, an email, a rough list | Cards in your Inbox |
-| Suggest steps | One card | Steps on that card |
-| Status update | The board | An update grouped by done, in progress, blocked, next |
-| What next | The board | Three cards to do next, with a reason each |
-| Test the assistant | Nothing from your board | A score out of seven |
-
-### Three ways to connect
+### Ways to connect
 
 | Connection | How it works | Network use |
 | --- | --- | --- |
-| Paste bridge | The board writes the prompt. You paste it into your chat app and paste the reply back. | None |
+| Agent team | Helpers read `board.json` in the linked folder and write update files to its inbox. The default. | None |
+| Chat app, copy and paste | Next packet and Test the assistant add Copy packet and Paste reply. You move the text. | None |
 | HTTP endpoint | The board calls an OpenAI-style chat completions address. | Only hosts on the lock list |
 | Plug-in | A private `connector.local.js` calls a service with a different API. | Only hosts on the lock list |
 
-The paste bridge is the default. It works with any assistant, including desktop apps and assistants that have no API, because you are the one moving the text.
+The agent team is the default. The chat app mode works with any assistant, including desktop apps and assistants that have no API, because you are the one moving the text. A 1.x board set to the paste bridge moves to the agent team once, and the chat app mode stays one Settings choice away.
 
-"Show prompt" and "Show packet" display the exact text before anything is copied or sent.
+"Show packet" displays the exact text before anything is copied or sent.
 
 ## How the mesh works
 
@@ -371,11 +415,11 @@ Every packet tells the assistant to list a missing fact under "unknown" and not 
 
 ### The loop
 
-1. Open a card and tap "Hand to assistant". The card goes onto the pathway for its type.
-2. Copy the packet into your assistant.
-3. Paste the reply back. A reply with a good handshake files itself, and the panel shows the next packet.
+1. Open a card and press "Hand to Assistant". The card goes onto the pathway for its type.
+2. A helper takes it, sends its brief, then answers one packet at a time, each from `board.json` with a ready template. The panel's Next packet rail moves as each answer is filed.
+3. After the last thinking step, the helper works the card's steps, which the checks, fixes and plan steps have filled in, then finishes.
 
-From the app bar, the spark button always offers the packet with the highest pressure on the board and says why it was picked. Replies can come back in any order and from any number of chat windows, or from helpers through `next_steps` and `submit_step_reply`. A reply with no handshake, or one that was cut off, is held for you to accept or discard.
+With the chat app mode, you copy each packet into your assistant and paste the reply back. A reply with a good handshake files itself, and the panel shows the next packet. From the app bar, the spark button offers the packet with the highest pressure on the board and says why it was picked. Replies can come back in any order and from any number of chat windows, or from helpers through `answer_step`, `submit_step_reply` or a `.txt` file. A reply with no handshake, or one that was cut off, is held for you to accept or discard.
 
 ### What the test measures
 
@@ -450,7 +494,7 @@ Your employer's rules come first. This section is advice, and it does not replac
 - Source records hold pointers and short summaries: who, when, where, and 25 words or fewer. Tell your helpers never to paste whole emails, chats or documents into a note or a record. A person named in a source is named because the work needs it.
 - Ask the people who run your assistant before you point it at anything outside your company, this repo included. Copying the protocol in by hand avoids the question.
 - Keep internal host names, routes, tokens and sample data out of this repo. `connector.local.js` is ignored by git for that reason, and so are export files.
-- This project does not script or automate another application's screen, and it does not reuse a signed-in session. Connect through an API the service owner has approved, or use the paste bridge.
+- This project does not script or automate another application's screen, and it does not reuse a signed-in session. Connect through an API the service owner has approved, or use the chat app mode, where you move the text yourself.
 - Code can flow from this repo into your workplace. Sending changes the other way needs your employer's agreement.
 
 ## Sharing with a team
@@ -491,11 +535,11 @@ npm test
 
 Two suites run in a real browser.
 
-`tests/e2e.mjs` drives the page. It checks that the page makes zero network requests on load, that a live server off the lock list receives nothing, that hostile markup in an import or a reply is shown as text, and that the access token never reaches local storage. It feeds the board framed, sloppy, cut-off and wrongly addressed replies and checks where each lands. It runs folder sync end to end, with update files, conflicts, broken files, pausing, a reload, a second tab and the browser asking again, and it checks the live view against helpers that report and helpers that only edit cards. It checks that only a card's holder adds agent notes, that a description rewrite waits, that markup in a note stays text, and that local, Mac and network folder paths each get the right buttons. It reads the built-in instructions back out of `board.json`, `AGENTS.md` and Settings, then plays a weak helper through the folder: prose around the JSON, renamed fields, lanes in plain words, placeholders left in, a stolen card, a whole copy of `board.json`, files in the wrong place and `board.json` edited by hand. Each case must be repaired or held as the tables above say, and each file must get an answer. It feeds the work code a note written the way weak models write, a clean note, notes sent as fields, clashing markers, a Finish on Reported evidence and a non-holder's sources, then checks the stored text, the source records, the drawn card, the brief buttons and the pass rate. It switches the theme by button and by Settings, across a reload and two tabs.
+`tests/e2e.mjs` drives the page. It checks that the page makes zero network requests on load, that a live server off the lock list receives nothing, that hostile markup in an import or a reply is shown as text, and that the access token never reaches local storage. It feeds the board framed, sloppy, cut-off and wrongly addressed replies and checks where each lands. It runs folder sync end to end, with update files, conflicts, broken files, pausing, a reload, a second tab and the browser asking again, and it checks the live view against helpers that report and helpers that only edit cards. It checks that only a card's holder adds agent notes, that a description rewrite waits, that markup in a note stays text, and that local, Mac and network folder paths each get the right buttons. It reads the built-in instructions back out of `board.json`, `AGENTS.md` and Settings, then plays a weak helper through the folder: prose around the JSON, renamed fields, lanes in plain words, placeholders left in, a stolen card, a whole copy of `board.json`, files in the wrong place and `board.json` edited by hand. Each case must be repaired or held as the tables above say, and each file must get an answer. It feeds the work code a note written the way weak models write, a clean note, notes sent as fields, clashing markers, a Finish on Reported evidence and a non-holder's sources, then checks the stored text, the source records, the drawn card, the brief buttons and the pass rate. It switches the theme by button and by Settings, across a reload and two tabs. For 2.0 it checks that a helper cannot change, finish or claim a card you own, the hold setting, hand over and take back, the helper-name offer, the Both review, links added with Enter and by paste with duplicates and bad links caught, notes for the assistant with Undo, the next move from brief through each pathway step to the card's steps, JSON and `.txt` step answers, blockers raised and cleared, team, questions, prompts with answers, Add as step and Undo, the progress rail, the speed test with helper answers through the page and the folder, and an upgrade from a 1.x board.
 
-`tests/mcp.mjs` starts the MCP server against a board in the browser, calls every tool the way a client would, feeds each file it writes back through the board, and checks the result, including refusals, a cut-off reply and read-only mode. It checks that `how_to_work` names the right card to take, that loose ids and plain-word lanes reach the right card, and that `check_updates` reports applied and held changes in tool terms. It checks that `update_card` sends notes in their shapes with their sources and returns the same rule checks the board applies. It needs Python 3.
+`tests/mcp.mjs` starts the MCP server against a board in the browser, calls every tool the way a client would, feeds each file it writes back through the board, and checks the result, including refusals, a cut-off reply and read-only mode. For 2.0 it checks that cards you own are refused even with force, that the owner cannot be set, the next move on each card, and `answer_step`, `answer_prompt` and `answer_test` end to end. It checks that `how_to_work` names the right card to take, that loose ids and plain-word lanes reach the right card, and that `check_updates` reports applied and held changes in tool terms. It checks that `update_card` sends notes in their shapes with their sources and returns the same rule checks the board applies. It needs Python 3.
 
-The replies in both suites are written by hand. No test runs against a real model. Headless Chrome cannot use a folder a person picks, so the folder tests use a folder private to the browser in its place.
+The replies in both suites are written by hand. No test runs against a real model. Headless Chrome cannot use a folder a person picks, so the folder tests use a folder private to the browser in its place. Headless Chrome can also be slow to pass browser storage between pages opened from a file, so the checks that need two tabs at once load the board from a small local server, and a reload starts from the storage the board wrote before it.
 
 ## Limits
 
@@ -508,6 +552,9 @@ The replies in both suites are written by hand. No test runs against a real mode
 - `results` keeps the newest 200 answers.
 - The work code checks form, not truth. A note can follow every rule and still be wrong. The conduct rules and the evidence classes make that easier to see, not impossible.
 - The board converts only the common `Name date: said` patterns. Other ways of quoting people are flagged under C2 and left as written.
+- The owner is enforced on what helpers send, not by a password. Anyone who can write to the linked folder can send files as a helper, and the board refuses those for your cards.
+- The speed test reaches only helpers that read `board.json`, or an add-on that reads the page. It waits five minutes for answers.
+- Suggestions under "Surprise me" come from rules about the card and from your helper's answers. The board itself runs no model.
 - Agent notes are protected by the board's rules, not by a password. Anyone who can write to the linked folder can send a note under any name, so keep that folder to you and your helpers.
 - The HTTP connector needs an endpoint that accepts calls from a browser (CORS).
 - A step result holds up to 12 items and a 2,000 character summary.
