@@ -1086,7 +1086,7 @@ console.log('\nbuilt-in instructions for helpers');
   ok(r.updated === 1 && r.held === 0 && (await cardOf(ROOT)).steps.find(s => s.t === 'Run 5 whys with the line lead').d, 'a second template from the same board.json is not a conflict with itself');
   r = await apply(fill(T.note, 'Atlas'));
   ok(r.notes === 0 && r.report.notes.some(n => n.includes('still says')), 'a template sent with its capitals unchanged adds nothing and says why');
-  r = await apply(JSON.parse(JSON.stringify(T.note).replace('WHAT YOU FOUND, IN PLAIN SENTENCES', 'Seal torque is low on nights.')));
+  r = await apply(JSON.parse(JSON.stringify(T.note).replace('WHAT YOU FOUND, WITH NUMBERS [S1]', 'Seal torque is low on nights.')));
   ok(r.notes === 0 && r.held === 1 && r.report.held[0].why.includes('Atlas'), 'a note signed YOUR NAME is held, and the result names who may write');
   ok(r.report.notes.some(n => n.includes('Write your real name') || n.includes('Write your own name')), 'and the result says to write a real name');
   // a person's edit, then a stale template: held
@@ -1243,10 +1243,130 @@ console.log('\nthe folder, for weak helpers');
   await p.waitForTimeout(2600);
   const wNow = await p.evaluate(id => window.WorkKanban.board().cards.find(c => c.id === id), wk.id);
   const resNames = await dirOf(p, 'results');
-  ok(wNow.agent.some(x => x.text === 'Written straight into board.json.'), 'a change written into board.json itself is taken in');
+  ok(wNow.agent.some(x => x.text.startsWith('Written straight into')), 'a change written into board.json itself is taken in');
   ok(resNames.some(n => /board-edit\.result\.json$/.test(n)) && JSON.parse(await at(p, 'board.json')).forHelpers, 'it gets a result telling the helper not to do that, and board.json is written fresh');
   ok(errs.length === 0, 'no script errors', errs.join(' ; '));
   await ctx.close(); web.close();
+}
+
+// ---------------------------------------------------------------- v1.6: dark mode toggle
+console.log('\ndark mode toggle');
+{
+  const { ctx, page, log } = await open();
+  const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const attr = () => page.evaluate(() => document.documentElement.getAttribute('data-theme'));
+  const light = await bg();
+  ok(await attr() === null && await page.locator('#theme-btn').getAttribute('aria-pressed') === 'false' && /dark mode/.test(await page.locator('#theme-btn').getAttribute('aria-label')), 'with no choice made, the board follows the computer and offers dark mode');
+  await page.click('#theme-btn');
+  ok(await attr() === 'dark' && await bg() !== light && /Dark mode on/.test(await toastText(page)), 'the top bar button switches to dark mode');
+  ok(await page.locator('#theme-btn').getAttribute('aria-pressed') === 'true' && /light mode/.test(await page.locator('#theme-btn').getAttribute('aria-label')), 'the button then offers light mode');
+  const p2 = await ctx.newPage(); await p2.goto(URL0); await p2.waitForSelector('.card');
+  ok(await p2.evaluate(() => document.documentElement.getAttribute('data-theme')) === 'dark', 'a new tab opens dark');
+  await page.reload(); await page.waitForSelector('.card');
+  ok(await attr() === 'dark', 'the choice survives a reload');
+  const first = await p2.evaluate(() => new Promise(r => { const t = document.documentElement.getAttribute('data-theme'); r(t); }));
+  ok(first === 'dark', 'and is set before the first paint by the script in the head');
+  await page.click('#set-btn'); await page.waitForSelector('#set-theme');
+  ok(await page.locator('#set-theme').inputValue() === 'dark', 'Settings shows the theme');
+  await page.selectOption('#set-theme', 'light');
+  ok(await attr() === 'light' && await bg() === light, 'Settings can pin light');
+  await p2.waitForTimeout(200);
+  ok(await p2.evaluate(() => document.documentElement.getAttribute('data-theme')) === 'light', 'other open tabs follow the change');
+  await page.selectOption('#set-theme', 'system');
+  ok(await attr() === null && await page.evaluate(() => localStorage.getItem('wk-theme')) === null, 'Follow the computer clears the choice');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.waitForTimeout(100);
+  ok(await bg() !== light && await page.locator('#theme-btn').getAttribute('aria-pressed') === 'true', 'following the computer, the board goes dark with it and the button updates');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+  await page.click('#theme-btn');
+  ok(await attr() === 'light' && await bg() === light, 'the button pins light over a dark computer');
+  ok(realErrors(log).length === 0, 'no script errors', realErrors(log).join(' ; '));
+  await ctx.close();
+}
+
+// ---------------------------------------------------------------- v1.6: the work code
+console.log('\nthe work code: how helpers write, format and cite');
+{
+  const { ctx, page, log } = await open();
+  const board = () => page.evaluate(() => window.WorkKanban.board());
+  const apply = o => page.evaluate(o => window.WorkKanban.applyUpdate(o), o);
+  const MEET = 'Turn meeting notes into cards';
+  let bd = await board();
+  const meet = bd.cards.find(c => c.title === MEET), T = meet.forHelpers.templates;
+  ok(Array.isArray(bd.forHelpers.howToWrite) && bd.forHelpers.howToWrite.length === 6 && bd.forHelpers.shapes.update.join() === 'Result,Evidence,Next', 'board.json carries the writing rules and the note shapes near the top');
+  ok(bd.forHelpers.steps.some(s => s.includes('send a "brief"')) && bd.forHelpers.steps.some(s => s.includes('Fix every rule it names')), 'the steps include the brief and fixing named rules');
+  ok(T.brief && T.question && T.note.cards[0].addNote.startsWith('Result: ') && T.note.cards[0].sources[0].id === 'S1' && T.finish.cards[0].addNote.startsWith('Outcome: '), 'templates come in the note shapes, with a source record to fill in');
+  const guide = await page.evaluate(() => window.WorkKanban.instructions());
+  ok(guide.includes('## How to write on this board') && /- W1\. Put the bottom line first/.test(guide) && /- C2\. Start with the fact/.test(guide) && guide.includes('"cls":"reported"'), 'AGENTS.md carries every rule with its id and a source example');
+  let r = await apply({ from: 'Vega', cards: [{ id: meet.id, base: meet.updatedAt, who: 'Vega', status: 'doing' }] });
+  ok(r.updated === 1, 'a helper takes the card');
+  // what a weak model writes
+  r = await apply({ from: 'Vega', cards: [{ id: meet.id, noteBy: 'Vega', addNote: '🚀 **RESULT -** Rambo 11/05: said the supplier can ship in like 9 weeks probably!! We leverage the data in defects.csv — it\'s crucial' }] });
+  const rep = r.report.repaired.join(' | '), nts = r.report.notes.join(' | ');
+  ok(r.notes === 1 && /removed emoji/.test(rep) && /removed bold/.test(rep) && /removed exclamation marks/.test(rep) && /replaced dashes/.test(rep) && /backticks/.test(rep), 'emoji, bold, exclamation marks and dashes are fixed, and file names get backticks', rep);
+  ok(/turned "Name date: said" into the fact and a source record/.test(rep), 'the "Name date: said" pattern is converted');
+  ok(/W5: Vague words: .*probably/.test(nts) && /W6: Plain words: "use" for "leverage"/.test(nts) && /W7: Leave out: crucial/.test(nts) && /W8: Engineering register: it's/.test(nts), 'vague, inflated, banned and casual words are named with their rule ids', nts);
+  ok(/S1: The date 11\/05 has no year and could be \d{4}-11-05 or \d{4}-05-11/.test(nts), 'a date that could mean two days is never guessed, and the answer says why');
+  let mc = (await board()).cards.find(c => c.id === meet.id), last = mc.agent[mc.agent.length - 1];
+  ok(last.text.startsWith('Result: The supplier can ship in like 9 weeks probably [S1]. We leverage the data in `defects.csv`') && last.shape === 'update' && last.flags.join() === 'W5,W6,W7,W8', 'the note is stored as an update, with the fact first, the marker after it, and its rule flags', JSON.stringify(last));
+  ok(mc.sources.length === 1 && mc.sources[0].who === 'Rambo' && mc.sources[0].when === '' && mc.sources[0].cls === 'reported' && mc.sources[0].by === 'Vega', 'the name and the unclear date go into a Reported source record');
+  // a clean note, whose S1 clashes with the card's S1
+  r = await apply({ from: 'Vega', cards: [{ id: meet.id, noteBy: 'Vega', addNote: 'Result: Quoted lead time is 9 weeks from PO date [S1].\nEvidence: Supplier quote email [S1].\nNext: Plan the seal order on 9 weeks. Check again on 2026-12-15.', sources: [{ id: 'S1', kind: 'e-mail', who: 'Supplier sales contact', when: 'Nov 5 2026', where: 'Email to purchasing', what: 'Quote for the seal kit, 9 weeks from PO' }] }] });
+  mc = (await board()).cards.find(c => c.id === meet.id); last = mc.agent[mc.agent.length - 1];
+  ok(r.notes === 1 && r.report.notes.length === 0 && last.flags.length === 0, 'a note that follows the code breaks no rule', r.report.notes.join(' | '));
+  ok(last.text.includes('9 weeks from PO date [S2].') && mc.sources[1].id === 'S2' && mc.sources[1].kind === 'email' && mc.sources[1].when === '2026-11-05' && mc.sources[1].cls === 'reported', 'a clashing marker is renumbered, and the record is cleaned up', JSON.stringify(mc.sources[1]));
+  // what the checks catch
+  r = await apply({ from: 'Vega', cards: [{ id: meet.id, noteBy: 'Vega', addNote: 'Result: Station 4 torque drifted 12 % over the shift.\nEvidence: The MES log [S9].' }] });
+  ok(/C1: Result has a number with no source marker/.test(r.report.notes.join(' ')) && /C3: S9 has no source record/.test(r.report.notes.join(' ')), 'a number without a marker and a marker without a record are both flagged');
+  r = await apply({ from: 'Vega', cards: [{ id: meet.id, noteBy: 'Vega', addNote: 'The line ran fine today and nobody saw any problem with the seals or the torque tools on the night shift or the day shift this week at all.' }] });
+  ok(/F1: The note has no labels/.test(r.report.notes.join(' ')) && /W2: A sentence has (2[6-9]|3\d) words/.test(r.report.notes.join(' ')), 'a note without labels and an overlong sentence are flagged', r.report.notes.join(' | '));
+  r = await apply({ from: 'Vega', cards: [{ id: meet.id, noteBy: 'Vega', addNote: 'Outcome: Seal kit ordered.\nEvidence:\n- Supplier confirmed by phone [S2]', }] });
+  ok(/C4: The evidence for this Finish is not Measured or Confirmed/.test(r.report.notes.join(' ')), 'a Finish resting on Reported evidence is flagged');
+  r = await apply({ from: 'Vega', cards: [{ id: meet.id, noteBy: 'Vega', addNote: 'Result: Leak rate is 61% at 34mm depth [S10].', sources: [{ id: 'S10', kind: 'data', when: '2026-11-30', where: 'leak-test.csv', what: 'Leak test, 56 parts' }, { id: 'S11', kind: 'person', who: 'Line lead', what: 'Unused' }] }] });
+  mc = (await board()).cards.find(c => c.id === meet.id); last = mc.agent[mc.agent.length - 1];
+  ok(last.text === 'Result: Leak rate is 61 % at 34 mm depth [S10].' && mc.sources.some(s => s.id === 'S10' && s.cls === 'measured'), 'units get a space before them, and a data source defaults to Measured', last.text);
+  ok(/S11 is not cited in the note, so it was left out/.test(r.report.notes.join(' ')) && !mc.sources.some(s => s.what === 'Unused'), 'a source no note cites is left out and named');
+  // a note sent as fields, and labels sent at card level
+  r = await apply({ from: 'Vega', cards: [{ id: meet.id, noteBy: 'Vega', addNote: { shape: 'question', question: 'Order 200 or 400 seal kits?', options: ['200 now, 200 in January', '400 now'], recommendation: '400 now. The price break is at 400 [S10].', default: 'Order 200 on 2026-12-05.' } }] });
+  mc = (await board()).cards.find(c => c.id === meet.id); last = mc.agent[mc.agent.length - 1];
+  ok(last.shape === 'question' && last.text.startsWith('Question: Order 200 or 400 seal kits?\nOptions:\n- 200 now') && last.flags.length === 0, 'a note sent as fields is written as labeled lines', last.text);
+  r = await apply({ from: 'Vega', cards: [{ id: meet.id, noteBy: 'Vega', situation: 'The MES export stops at 2026-11-17.', request: 'Line lead to send the missing 3 days by 2026-12-02.' }] });
+  mc = (await board()).cards.find(c => c.id === meet.id); last = mc.agent[mc.agent.length - 1];
+  ok(last.shape === 'blocked' && /read the note fields as labeled lines/.test(r.report.repaired.join(' ')), 'labels sent as card fields become a note too');
+  // a helper that does not hold the card
+  r = await apply({ from: 'Rex', cards: [{ id: meet.id, noteBy: 'Rex', addNote: 'Result: Torque is 11.2 N·m [S1].', sources: [{ id: 'S1', kind: 'data', when: '2026-11-30', where: 'MES export', what: 'Torque log' }] }] });
+  mc = (await board()).cards.find(c => c.id === meet.id);
+  ok(r.held === 1 && !mc.sources.some(s => s.where === 'MES export'), 'a note from a non-holder waits with its sources, which stay off the card');
+  // the brief
+  r = await apply({ from: 'Vega', cards: [{ id: meet.id, noteBy: 'Vega', addNote: 'Goal: Turn the 2026-11-28 meeting notes into one card per action.\nDone when:\n- Every action has a card with an owner\n- No duplicate cards\nFacts:\n- The notes list 7 actions [S12].\nGaps:\n- None\nOut of scope:\n- Scheduling the follow-up', sources: [{ id: 'S12', kind: 'document', who: 'Line lead', when: '2026-11-28', where: 'meeting-notes.docx', what: 'Seven action items' }] }] });
+  ok(r.notes === 1 && r.report.notes.length === 0, 'a brief that follows the code is taken as it is', r.report.notes.join(' | '));
+  // display
+  await page.locator('.col .card:not(.ghost)', { hasText: MEET }).first().locator('h3').click(); await page.waitForSelector('#f-brief');
+  ok((await page.locator('#f-brief .nt-l').allTextContents()).join() === 'Goal,Done when,Facts,Gaps,Out of scope' && await page.locator('#f-brief .shp.brief').count() === 1, 'the brief sits in its own box above the notes, with its labels in order');
+  ok(await page.locator('#f-agent .nt-grid').count() >= 4 && await page.locator('#f-agent .shp.update').count() >= 2 && await page.locator('#f-agent .shp.question').count() === 1, 'shaped notes are drawn as label grids with a shape chip');
+  ok(await page.locator('#f-agent .nt-code', { hasText: 'defects.csv' }).count() === 1 && (await page.locator('#f-agent .nt-flag').first().textContent()).startsWith('Breaks '), 'file names show as code, and a note that broke rules says which');
+  ok(await page.locator('#f-agent .src-chip.reported').count() >= 2 && await page.locator('#f-agent .src-chip.missing', { hasText: 'S9' }).count() === 1, 'markers show as chips colored by evidence class, and a missing record shows red');
+  ok(await page.locator('#f-sources .src-row').count() === 4 && (await page.locator('#src-S1').textContent()).includes('Rambo'), 'the card lists its sources');
+  await page.locator('#f-agent .src-chip', { hasText: 'S2' }).first().click(); await page.waitForTimeout(150);
+  ok(await page.locator('#src-S2.hit').count() === 1, 'a marker jumps to its source');
+  const before = await page.inputValue('#f-note');
+  await page.click('#f-use-brief'); await page.waitForTimeout(200);
+  ok((await page.inputValue('#f-note')).startsWith('Goal: Turn the 2026-11-28') && (await board()).cards.find(c => c.id === meet.id).noteWas === before, 'Use as description puts the brief in the description and keeps the old wording');
+  await page.click('#f-restore'); await page.waitForTimeout(200);
+  ok(await page.inputValue('#f-note') === before && (await board()).cards.find(c => c.id === meet.id).noteWas === '', 'Restore my wording brings it back');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+  const peek = await page.locator('.col .card:not(.ghost)', { hasText: MEET }).first().locator('.ai-c').textContent();
+  ok(peek.startsWith('Vega · Brief: Turn the 2026-11-28 meeting notes') && !peek.includes('[S'), 'the tile shows the bottom line of the newest note, without markers', peek);
+  await page.click('#live-btn'); await page.waitForSelector('#live-helpers');
+  ok(/Vega · .* · \d+ % notes to code/.test((await page.locator('#live-helpers li').allTextContents()).join(' | ')), 'Live work shows each helper\'s 7-day share of notes that broke no rule');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+  // the percent setting
+  await page.click('#set-btn'); await page.selectOption('#set-units', 'us'); await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  r = await apply({ from: 'Vega', cards: [{ id: meet.id, noteBy: 'Vega', addNote: 'Result: Scrap fell to 4 % on 2026-11-30 [S10].' }] });
+  mc = (await board()).cards.find(c => c.id === meet.id);
+  ok(mc.agent[mc.agent.length - 1].text === 'Result: Scrap fell to 4% on 2026-11-30 [S10].', 'the US setting writes percent without a space');
+  ok(realErrors(log).length === 0, 'no script errors', realErrors(log).join(' ; '));
+  await ctx.close();
 }
 
 await browser.close(); server.close();

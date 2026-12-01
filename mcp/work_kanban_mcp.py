@@ -18,7 +18,7 @@ import os
 import re
 import sys
 
-VERSION = "1.5.0"
+VERSION = "1.6.0"
 PROTOCOLS = ["2025-06-18", "2025-03-26", "2024-11-05"]
 STATUSES = ["inbox", "next", "doing", "waiting", "later", "done"]
 LANES = {"inbox": "Inbox", "next": "Up next", "doing": "In progress", "waiting": "Waiting on", "later": "Later", "done": "Done"}
@@ -35,7 +35,9 @@ INSTRUCTIONS = (
     "edited after you read it is held for them to decide, so read again instead of repeating it. Report back on a card "
     "with add_note: it goes to the card's agent notes, which people read but never edit. Only the helper holding the "
     "card can add one straight away. The card's description belongs to the person, so these tools never change it. "
-    "Never write files into the board folder yourself. These tools write them for you."
+    "Never write files into the board folder yourself. These tools write them for you. "
+    "Write every note in one shape with labeled lines (brief, update, blocked, question, finish), in professional engineering English, "
+    "with a source marker such as [S1] after every number and the matching record in sources. how_to_work lists the rules."
 )
 
 # The same work as the board's own instructions in board.json and AGENTS.md, said in tool calls.
@@ -44,13 +46,15 @@ TOOL_STEPS = [
     "Call board_status. Look at 'yours'. Those are the cards you hold. If you hold one, keep working on it and skip step 2.",
     "If you hold none, call list_cards with open_to_helpers true. Call take_card with the id of the first card. Work on one card at a time.",
     "Call get_card with that id. The title says what to do. 'note' has the details. 'steps' is the checklist. Do the steps in order.",
+    "Before any work, call update_card with add_note as a brief: Goal, Done when, Facts, Gaps, Out of scope, each label on its own line.",
     "When you start a step, call report_activity with state 'working', the card id, and the step.",
     "When you finish a step, call update_card with the card id and tick_steps set to that step's text.",
-    "To report what you found, call update_card with add_note. Write plain sentences.",
+    "To report what you found, call update_card with add_note as an update: 'Result: ...', 'Evidence: ...', 'Next: ...' on separate lines. Put [S1] after every number and pass the record in sources.",
     "If you saved files, call update_card with folder set to the full folder path and files set to the file names.",
-    "When the whole card is done, call update_card with status 'done' and add_note saying what you did. Then call report_activity with state 'idle'.",
-    "If you are stuck, call report_activity with state 'blocked' and say why in step. Then stop and wait for the person. Do not guess.",
-    "Every tool that changes the board gives you a file name. Wait about 20 seconds, then call check_updates with that file. Do what its 'next' says.",
+    "If a decision belongs to the person, call update_card with add_note as a question: Question, Options, Recommendation, Default.",
+    "When the whole card is done, call update_card with status 'done' and add_note as a finish: Outcome, Cause, Evidence, Files, Open items. Then call report_activity with state 'idle'.",
+    "If you are stuck, call report_activity with state 'blocked', then update_card with add_note as blocked: Situation, Background, Assessment, Request. Then stop and wait. Do not guess.",
+    "Every tool that changes the board gives you a file name and any rule checks. Wait about 20 seconds, then call check_updates with that file. Do what its 'next' says and fix every rule it names in your next note.",
     "Before your next change, call board_status again. Then go back to step 1.",
 ]
 TOOL_RULES = [
@@ -267,6 +271,194 @@ def str_list(v, limit, each):
 
 
 # ---------- tools ----------
+
+# ---------- the work code: the same shapes and checks the board applies (v1.6) ----------
+SHAPES = {
+    "brief": (["Goal", "Done when", "Facts", "Gaps", "Out of scope"], ["Goal", "Done when"]),
+    "update": (["Result", "Evidence", "Next"], ["Result"]),
+    "blocked": (["Situation", "Background", "Assessment", "Request"], ["Situation", "Request"]),
+    "question": (["Question", "Options", "Recommendation", "Default"], ["Question", "Recommendation"]),
+    "finish": (["Outcome", "Cause", "Evidence", "Files", "Open items"], ["Outcome", "Evidence"]),
+}
+FIRST = {"Goal": "brief", "Result": "update", "Situation": "blocked", "Question": "question", "Outcome": "finish"}
+CODE_TOP = [
+    "Every note is one shape: brief, update, blocked, question or finish. Labels on their own lines, in order.",
+    "The first line is the bottom line.",
+    "Short sentences. Digits with units. Dates as YYYY-MM-DD. File names and ids in backticks.",
+    "Put [S1] after every number or outside claim, and pass the matching record in sources.",
+    "Start with the fact, never with \"Name said\" or \"Name 11/05:\".",
+    "Professional engineering English. No hype, praise, apology, emoji or exclamation marks.",
+]
+CODE = {
+    "W": ["Put the bottom line first. The first line states the result, the decision needed, or the blocker.",
+          "Keep each sentence to 25 words or fewer, and each instruction to 20 or fewer.",
+          "Write one idea per sentence. Put the main point before conditions and exceptions.",
+          "Use active voice. Past tense for work done, present tense for facts, future tense only with a date.",
+          "Be specific: numbers with units, dates, exact names. Do not write soon, various, some, or a lot.",
+          "Use plain technical words, one term for one thing. Write use, start, check. Do not write leverage, utilize, commence.",
+          "No hype, praise, apology or filler.",
+          "Write professional engineering English. No contractions, slang, jokes or exclamation marks.",
+          "Format only with the F rules.",
+          "Keep a note to 120 words or fewer. Put longer material in a file in the card folder and name the file."],
+    "F": ["One label per line, written as \"Label: value\", in the order of the shape.",
+          "Several items under a label: one per line, starting with \"- \". Steps in order: \"1.\", \"2.\". One level only.",
+          "Write numbers in digits with a space before the unit: 34 mm, 12.5 N·m, 61 %.",
+          "Write dates as YYYY-MM-DD and times as 24-hour with a zone: 2026-12-01 09:15 CT.",
+          "Put ids, part numbers, file names, paths and commands in backticks, copied exactly.",
+          "No headings, bold, italics, tables, emoji, or links inside sentences. A link goes on its own \"Link:\" line."],
+    "P": ["Report only what you checked. Mark the rest \"Not verified\".",
+          "Give a source for every number.",
+          "A card is done only when every \"Done when\" check has evidence.",
+          "Stay inside the card. New work goes on a new card.",
+          "At the first blocker, send a Blocked note and wait. Do not guess.",
+          "A decision that belongs to the person goes in a Question note, with options and your recommendation."],
+    "C": ["Put a source marker such as [S1] after every number, date, commitment or outside claim.",
+          "Start with the fact. Never start with a name and a date. Never write \"X said\", \"per X\" or \"according to X\".",
+          "Every marker needs a source record with kind, when and where.",
+          "A Finish needs Measured or Confirmed evidence. Reported is not enough.",
+          "Put the marker right after the claim it supports."],
+}
+SRC_KINDS = ["person", "meeting", "email", "chat", "document", "data", "query", "system"]
+SRC_CLS = ["measured", "confirmed", "reported", "assumed"]
+BAN = ["delve", "tapestry", "testament", "pivotal", "crucial", "vibrant", "intricate", "meticulous", "seamless", "seamlessly", "holistic",
+       "synergy", "game-changer", "cutting-edge", "groundbreaking", "best-in-class", "world-class", "unlock", "empower", "elevate", "showcase",
+       "underscore", "underscores", "foster", "embark", "great question", "i hope this helps", "happy to help", "certainly", "absolutely",
+       "of course", "feel free", "let me know", "as an ai", "i apologize", "apologies", "sorry", "kindly", "amazing", "awesome", "fantastic",
+       "great news", "exciting", "excited", "basically", "literally", "robust"]
+VAGUE = ["soon", "asap", "shortly", "various", "several", "a lot", "lots of", "some", "a few", "many", "at some point", "etc",
+         "probably", "maybe", "perhaps", "i think", "i guess", "kind of", "sort of", "roughly"]
+PLAIN = {"leverage": "use", "utilize": "use", "commence": "start", "facilitate": "help", "in order to": "to", "prior to": "before"}
+SLANG = ["gonna", "wanna", "kinda", "sorta", "gotta", "lol", "btw", "tbh", "yeah", "yep", "nope", "blah"]
+LABELS = {re.sub(r"[^a-z]", "", l.lower()): l for ls, _ in SHAPES.values() for l in ls}
+LABELS["link"] = "Link"
+
+
+def has_word(s, w):
+    return re.search(r"(?<![\w-])" + re.escape(w).replace(r"\ ", r"\s+") + r"(?![\w-])", s, re.I) is not None
+
+
+def note_text(v):
+    """A note given as fields, {"shape": "update", "result": "...", "evidence": "..."}, written as labeled lines."""
+    if isinstance(v, str):
+        return v.strip()[:2000], ""
+    if not isinstance(v, dict):
+        return "", ""
+    shape = str(v.get("shape") or "").lower()
+    shape = shape if shape in SHAPES else ""
+    order = SHAPES[shape][0] if shape else [l for ls, _ in SHAPES.values() for l in ls]
+    keys = {re.sub(r"[^a-z]", "", str(k).lower()): k for k in v}
+    lines, seen = [], set()
+    for lab in order + ["Link"]:
+        k = keys.get(re.sub(r"[^a-z]", "", lab.lower()))
+        if k is None or lab in seen:
+            continue
+        seen.add(lab)
+        val = v[k]
+        if isinstance(val, list):
+            items = [str(x).strip() for x in val if str(x).strip()]
+            if items:
+                lines.append(lab + ":")
+                lines += ["- " + x for x in items]
+        elif str(val).strip():
+            lines.append(lab + ": " + str(val).strip())
+    return "\n".join(lines)[:2000], shape
+
+
+def note_checks(note, known):
+    """The checks the board will run, so a client can fix a note in the same turn. Returns ["W2: ...", ...]."""
+    out = []
+    flag = lambda i, m: out.append(i + ": " + m) if not any(x.startswith(i + ": " + m[:20]) for x in out) else None
+    items, lead, cur = [], [], None
+    for line in note.split("\n"):
+        m = re.match(r"^([A-Za-z][A-Za-z ]{1,28}):\s?(.*)$", line)
+        lab = LABELS.get(re.sub(r"[^a-z]", "", m.group(1).lower())) if m else None
+        if lab and m.group(1).strip() == lab:
+            cur = [lab, [m.group(2).strip()] if m.group(2).strip() else []]
+            items.append(cur)
+        elif line.strip():
+            (cur[1] if cur else lead).append(line.strip())
+    labs = [x[0] for x in items]
+    shape = ""
+    if labs:
+        score = {k: len([l for l in ls if l in labs]) for k, (ls, _) in SHAPES.items()}
+        best = max(score.values())
+        shape = FIRST.get(next((l for l in labs if l in FIRST), ""), "") if best and score.get(FIRST.get(next((l for l in labs if l in FIRST), ""), ""), 0) == best else max(score, key=score.get) if best else ""
+    if not shape:
+        flag("F1", "The note has no labels. Use a shape, for example \"Result: ...\" then \"Evidence: ...\" then \"Next: ...\".")
+    else:
+        ls, need = SHAPES[shape]
+        for n in need:
+            if not any(x[0] == n and x[1] for x in items):
+                flag("F1", "The %s has no \"%s\"." % (shape, n))
+        if lead or (labs and labs[0] != ls[0]):
+            flag("W1", "Start with \"%s\". It is the bottom line." % ls[0])
+    plain = re.sub(r"`[^`]*`", "`x`", note)
+    for line in (lead + [l for x in items for l in x[1]]):
+        for sen in re.split(r"(?<=[.?!])\s+(?=[A-Z0-9`\"(])", re.sub(r"^(?:-\s|\d+\.\s)", "", line)):
+            n = len(re.findall(r"[A-Za-z0-9][\w'%./·-]*", re.sub(r"\[S\d+\]", " ", re.sub(r"`[^`]*`", " x ", sen))))
+            if n > 25:
+                flag("W2", "A sentence has %d words. The limit is 25." % n)
+                break
+    low = plain.lower()
+    for rid, lst, msg in (("W5", VAGUE, "Vague words"), ("W7", BAN, "Leave out")):
+        hit = [w for w in lst if has_word(low, w)]
+        if hit:
+            flag(rid, msg + ": " + ", ".join(hit[:4]) + ".")
+    hit = [w for w in PLAIN if has_word(low, w)]
+    if hit:
+        flag("W6", "Plain words: " + ", ".join('"%s" for "%s"' % (PLAIN[w], w) for w in hit[:3]) + ".")
+    casual = re.findall(r"\b\w+(?:n't|'re|'ve|'ll|'d|'m)\b|\b(?:it|that|there|here|what|who|let)'s\b", plain, re.I) + [w for w in SLANG if has_word(low, w)]
+    if casual or "!" in plain:
+        flag("W8", "Engineering register: " + ", ".join((casual + (["!"] if "!" in plain else []))[:4]) + ".")
+    n = len(re.findall(r"[A-Za-z0-9][\w'%./·-]*", re.sub(r"\[S\d+\]", " ", note)))
+    if n > 120:
+        flag("W10", "The note has %d words. The limit is 120. Put the detail in a file and name it." % n)
+    for x in items:
+        if x[0] in ("Result", "Evidence", "Facts", "Outcome", "Cause"):
+            for l in x[1]:
+                bare = re.sub(r"\[S\d+\]", "", re.sub(r"`[^`]*`", "", l))
+                if re.search(r"\d", bare) and not re.search(r"\[S\d+\]", l) and "not verified" not in l.lower():
+                    flag("C1", "%s has a number with no source marker. Add [S1] and a record in sources." % x[0])
+                    break
+    unq = re.sub(r'"[^"]*"', "", plain)
+    if re.search(r"\b(?:said|says|told (?:me|us)|mentioned)\b|\baccording to\b", unq, re.I) or re.search(r"(?:^|[\s(])[Pp]er [A-Z][a-z]+", unq) \
+            or re.search(r"(?m)^(?:[A-Za-z ]+:\s)?[A-Z][\w.'-]*(?:\s[A-Z][\w.'-]*)?\s*\(?\d{1,2}[/.]\d{1,2}", plain):
+        flag("C2", "Start with the fact, then the marker. Do not write \"X said\", \"Name 11/05:\" or \"according to X\".")
+    miss = sorted({m for m in re.findall(r"\[(S\d+)\]", note) if m not in known})
+    if miss:
+        flag("C3", ", ".join(miss) + " has no source record. Pass it in sources with kind, when and where.")
+    if shape == "finish":
+        ev = " ".join(l for x in items if x[0] == "Evidence" for l in x[1])
+        if not any(known.get(m, {}).get("cls") in ("measured", "confirmed") for m in re.findall(r"\[(S\d+)\]", ev)):
+            flag("C4", "The evidence for this Finish is not Measured or Confirmed. Cite data you pulled or a document of record.")
+    return out
+
+
+def clean_sources(v):
+    """Source records as the board wants them. Unknown keys are dropped. The board cleans them again."""
+    if isinstance(v, dict):
+        v = [v]
+    if not isinstance(v, list):
+        raise Fail("sources must be a list of records like {\"id\":\"S1\",\"kind\":\"email\",\"who\":\"...\",\"when\":\"2026-11-05\",\"where\":\"...\",\"what\":\"...\",\"cls\":\"reported\"}.")
+    out = []
+    for r in v[:30]:
+        if not isinstance(r, dict):
+            continue
+        rec = {k: text(r.get(k), m) for k, m in (("id", 8), ("kind", 20), ("who", 80), ("when", 20), ("where", 160), ("what", 400), ("quote", 300), ("cls", 20)) if r.get(k)}
+        if rec.get("id") and not re.match(r"^\[?S\d{1,3}\]?$", rec["id"], re.I):
+            raise Fail("A source id must look like S1, S2. Got %r." % rec["id"])
+        if rec.get("id"):
+            rec["id"] = "S" + re.sub(r"\D", "", rec["id"])
+        if rec.get("kind") and rec["kind"].lower() not in SRC_KINDS:
+            raise Fail("A source kind must be one of " + ", ".join(SRC_KINDS) + ".")
+        if rec.get("cls") and rec["cls"].lower() not in SRC_CLS:
+            raise Fail("A source cls must be one of " + ", ".join(SRC_CLS) + ".")
+        if rec.get("when") and not re.match(r"^\d{4}-\d{2}-\d{2}$", rec["when"]):
+            raise Fail("A source date must look like 2026-11-05.")
+        out.append(rec)
+    return out
+
+
 def t_board_status(b, a):
     d = b.load()
     cards = [c for c in d["cards"] if isinstance(c, dict)]
@@ -331,6 +523,11 @@ def t_get_card(b, a):
     for k in ("order", "xp", "sample", "queue", "by"):
         c.pop(k, None)
     c["agent_notes"] = c.pop("agent", None) or []
+    briefs = [x for x in c["agent_notes"] if isinstance(x, dict) and x.get("shape") == "brief"]
+    if briefs:
+        c["brief"] = briefs[-1].get("text", "")
+    c["sources"] = c.get("sources") or []
+    c.pop("noteWas", None)
     c["open_to_helpers"] = open_to_helpers(c)
     # The board's own word on this card. Its ready files are for helpers that write files, so they stay out.
     fh = c.pop("forHelpers", None)
@@ -355,7 +552,14 @@ def t_how_to_work(b, a):
     out = {"you_are": b.name, "read_this": "Follow 'steps' in order. Obey 'rules'. Do not improvise.",
            "steps": ["%d. %s" % (i + 1, x) for i, x in enumerate(TOOL_STEPS)], "rules": TOOL_RULES,
            "lanes": {"inbox": "not ready, leave it", "next": "ready to start", "doing": "someone is on it",
-                     "waiting": "waiting on the name in who, leave it", "later": "parked, leave it", "done": "finished, leave it"}}
+                     "waiting": "waiting on the name in who, leave it", "later": "parked, leave it", "done": "finished, leave it"},
+           "how_to_write": {"first": CODE_TOP,
+                            "shapes": {k: {"labels": ls, "must_have": need} for k, (ls, need) in SHAPES.items()},
+                            "rules": {p + str(i + 1): r for p, lst in CODE.items() for i, r in enumerate(lst)},
+                            "source_record": {"id": "S1", "kind": "one of " + ", ".join(SRC_KINDS), "who": "name and role", "when": "YYYY-MM-DD",
+                                              "where": "channel, document or path", "what": "25 words at most", "cls": "one of " + ", ".join(SRC_CLS)},
+                            "example": {"add_note": "Result: Quoted lead time is 9 weeks from PO date [S1].\nEvidence: Supplier quote email [S1].\nNext: Plan the seal order on 9 weeks. Check again on 2026-12-15.",
+                                        "sources": [{"id": "S1", "kind": "email", "who": "Supplier sales contact", "when": "2026-11-05", "where": "Email to purchasing", "what": "Quote for the seal kit, 9 weeks from PO", "cls": "reported"}]}}}
     try:
         d = b.load()
     except Fail as e:
@@ -431,10 +635,23 @@ def t_update_card(b, a):
             u[k] = text(v, lim) if lim else v
     if "value" in a and isinstance(a.get("value"), (int, float)):
         u["value"] = max(0, a["value"])
-    note = text(a.get("add_note"), 2000)
+    note, shape = note_text(a.get("add_note"))
+    if a.get("shape") in SHAPES:
+        shape = a.get("shape")
+    srcs = clean_sources(a.get("sources")) if a.get("sources") is not None else []
+    checks = []
     if note:
         u["addNote"] = note
         u["noteBy"] = b.name
+        if shape:
+            u["noteShape"] = shape
+        known = {s.get("id"): s for s in (c.get("sources") or []) if isinstance(s, dict)}
+        known.update({s["id"]: s for s in srcs if s.get("id")})
+        checks = note_checks(note, known)
+    if srcs:
+        if not note:
+            raise Fail("Pass sources together with the add_note that cites them.")
+        u["sources"] = srcs
     if "folder" in a and a["folder"] is not None:
         u["folder"] = text(a["folder"], 500)
     if "files" in a and a["files"] is not None:
@@ -452,6 +669,9 @@ def t_update_card(b, a):
     if len(u) == 2:
         raise Fail("Nothing to change. Pass at least one field, like add_note, tick_steps or status.")
     out = sent(b.write({"cards": [u]}), {"card": c["id"]})
+    if checks:
+        out["checks"] = checks
+        out["fix"] = "The note was sent. The board fixes emoji, bold, dashes and spacing itself. Fix the rules listed in checks in your next note."
     holder = u.get("who", c.get("who") or "")
     if note and holder.lower() != b.name.lower():
         out["note"] = ("%s holds this card, so your agent note waits for the person to accept it." % holder) if holder else \
@@ -563,11 +783,13 @@ TOOLS = [
     ("take_card", "Claim a card: puts your name on it and moves it to In progress. Only for cards open to helpers that nobody else holds.",
      schema({"id": S, "step": {"type": "string", "description": "What you start with, for the live view."},
              "force": {"type": "boolean", "description": "Only when the person told you to take this card."}}, ["id"]), t_take_card, True),
-    ("update_card", "Change a card you hold. add_note adds to the card's agent notes, tick_steps marks checklist steps done, folder and files say where you saved your work. Moving it to done finishes it.",
+    ("update_card", "Change a card you hold. add_note adds a note in one shape (brief, update, blocked, question, finish) to the card's agent notes, with sources for its markers, tick_steps marks checklist steps done, folder and files say where you saved your work. Moving it to done finishes it.",
      schema({"id": S, "status": {"type": "string", "enum": STATUSES}, "title": S, "who": S, "due": S, "area": S,
              "type": {"type": "string", "enum": ["action", "decision", "issue", "follow", "admin", "idea"]},
              "owner": {"type": "string", "enum": ["you", "ai", "both"]}, "value": {"type": "number"}, "url": S,
-             "add_note": {"type": "string", "description": "Your report on the card. People read it and cannot edit it."},
+             "add_note": {"anyOf": [S, {"type": "object"}], "description": "Your report on the card, in one shape with labeled lines, for example 'Result: ...\nEvidence: ...\nNext: ...'. Or an object such as {\"shape\":\"update\",\"result\":\"...\",\"evidence\":\"...\",\"next\":\"...\"}. People read it and cannot edit it."},
+             "shape": {"type": "string", "enum": list(SHAPES), "description": "The note's shape. The board works it out from the labels if you leave it out."},
+             "sources": {"type": "array", "items": {"type": "object"}, "description": "One record per marker in add_note: {\"id\":\"S1\",\"kind\":\"email\",\"who\":\"...\",\"when\":\"2026-11-05\",\"where\":\"...\",\"what\":\"25 words at most\",\"cls\":\"reported\"}."},
              "folder": {"type": "string", "description": "The full path of the folder where you saved files for this card."},
              "files": {"type": "array", "items": S, "description": "The names of the files in that folder. Replaces the list."},
              "add_steps": {"type": "array", "items": S},

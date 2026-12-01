@@ -93,14 +93,16 @@ The board writes its instructions in four places, so a helper meets them whateve
 4. If you have no card, take the first card in forHelpers.open. Work on one card at a time.
 5. Every card you may work on has ready files in its "forHelpers.templates". Copy one, put your name where it says YOUR NAME, put your words where it says words in CAPITALS, and save it as a new file in the inbox folder.
 6. Take the card with the "take" template.
-7. Do the work. The title says what to do. The note has the details. The steps are the checklist, in order.
-8. When you start a step, send "working". When you finish a step, send "stepDone".
-9. To report what you found, send "note". Plain sentences. No code.
-10. If you saved files, send "files" with the full folder path and the file names.
-11. When the whole card is done, send "finish".
-12. If you are stuck, send "blocked" and wait. Do not guess.
-13. After each file, wait 20 seconds, then read results/<your file name>.result.json. Do what its "next" line says.
-14. Read board.json again before your next file. Then go back to step 3.
+7. Before any work, send a "brief": the goal in one sentence and how you will know the card is done.
+8. Do the work. The title says what to do. The note has the details. The steps are the checklist, in order.
+9. When you start a step, send "working". When you finish a step, send "stepDone".
+10. To report what you found, send "note". It has three labeled lines: Result, Evidence, Next. Put [S1] after every number and send the source in "sources".
+11. If you saved files, send "files" with the full folder path and the file names.
+12. If a decision belongs to the person, send "question" with the options and your recommendation.
+13. When the whole card is done, send "finish" with evidence for every "Done when" check.
+14. If you are stuck, send "blocked" and wait. Do not guess.
+15. After each file, wait 20 seconds, then read results/<your file name>.result.json. Do what its "next" line says. Fix every rule it names, such as W2 or C1, in your next note.
+16. Read board.json again before your next file. Then go back to step 3.
 
 Rules:
 
@@ -143,10 +145,12 @@ The sentences are short and literal on purpose. Each step is one action, each ru
 | `take` | It starts on a card nobody holds | `who` and `status: doing`, and reports `working` |
 | `working` | It starts a step | Activity only |
 | `stepDone` | It finishes the next step. Only on cards with an unticked step | Ticks that step and reports `step-done` |
-| `note` | It has something to report | Adds an agent note |
+| `brief` | Before any work on a card | Adds a Brief, with a source record to fill in |
+| `note` | It has something to report | Adds an Update: Result, Evidence, Next, with a source record to fill in |
 | `files` | It saved files for the card | `folder` and `files` |
-| `blocked` | It is stuck | Activity only, shown in red |
-| `finish` | The whole card is done | `status: done` with a closing note, and reports `idle` |
+| `question` | A decision belongs to the person | Adds a Question: Question, Options, Recommendation, Default |
+| `blocked` | It is stuck | Adds a Blocked note in SBAR form, and reports `blocked`, shown in red |
+| `finish` | The whole card is done | `status: done` with a Finish note and a source record, and reports `idle` |
 
 Templates are written for up to 40 cards that someone holds or a helper may take, those in progress first, then the rest in the order above. Every other card carries `state`, and `nextStep` when it has one. The board writes fresh templates with every `board.json`, so their `base` always matches the card.
 
@@ -193,7 +197,9 @@ A manual export from Settings has the same shape with `"kind": "export"` and no 
 | `id` | text | Stable id. Use it to address the card. |
 | `title` | text, up to 300 | What needs doing. |
 | `note` | text, up to 4,000 | The description. It belongs to the person. Helpers do not change it, see "Agent notes". |
-| `agent` | list of `{ "t": time, "by": name, "text": text }` | Agent notes, oldest first, up to 50. Read only. See "Agent notes". |
+| `agent` | list of `{ "t": time, "by": name, "text": text, "shape": shape, "flags": [rule ids] }` | Agent notes, oldest first, up to 50. Read only. `shape` and `flags` are set on notes since 1.6. See "Agent notes" and "The work code". |
+| `sources` | list of source records | The records behind the markers in agent notes. Read only. See "Sources". |
+| `noteWas` | text | Your description before you clicked Use as description. Empty after Restore my wording. |
 | `folder` | text, up to 500 | Full path of the folder that holds this card's files, such as `C:\Users\sam\Documents\Quality\Root cause`. |
 | `files` | list of `{ "name": text, "at": time }` | The files in that folder, as the helper reported them. Up to 50. |
 | `status` | `inbox`, `next`, `doing`, `waiting`, `later`, `done` | The lane. See "Lanes". |
@@ -264,6 +270,8 @@ Write the file under another name first, such as `20261201-1504-ada.tmp`, and re
 | `cards` | Changes to cards, and new cards. |
 | `activity` | What helpers are doing right now. See "Reporting live work". |
 | `replies` | Answers to step packets. See "Step packets". |
+
+A card change may also carry `sources`, the records for the markers in its `addNote`, and `noteShape`, one of `brief`, `update`, `blocked`, `question` or `finish`. See "The work code".
 
 Any of the three lists can be left out. A file with only `activity` changes no card.
 
@@ -431,6 +439,174 @@ A value the board cannot read is left out and named in the answer. It never quie
 
 Template words a helper forgot to fill in are never stored. `YOUR NAME`, `helper name`, `name here`, `card id`, text in `<>`, `[]` or `{}`, `xxx`, `TBD`, `null`, `FULL FOLDER PATH`, `FILE NAME` and anything starting with `WHAT YOU` are each left out wherever they appear: in `from`, `who`, `noteBy`, `id`, `base`, `addNote`, `folder` and `files`. The answer says which one to fill in.
 
+## The work code
+
+Every helper note follows one short standard. The board fixes what is mechanical, checks the rest against numbered rules, keeps the source of every claim on the card, and draws every note the same way.
+
+### Note shapes
+
+A note is a set of labeled lines. Each label starts a line and ends with a colon. A label may hold one line, or a list with one item per line starting with `- `, or `1.` for steps in order.
+
+| Shape | Labels, in order | Must have |
+| --- | --- | --- |
+| `brief` | Goal, Done when, Facts, Gaps, Out of scope | Goal, Done when |
+| `update` | Result, Evidence, Next | Result |
+| `blocked` | Situation, Background, Assessment, Request | Situation, Request |
+| `question` | Question, Options, Recommendation, Default | Question, Recommendation |
+| `finish` | Outcome, Cause, Evidence, Files, Open items | Outcome, Evidence |
+
+`Link:` may follow any label and holds a single link.
+
+```
+Result: Seal torque below spec caused 34 of 56 leaks (61 %) [S1].
+Evidence: `defects-30-days.csv`, 2026-11-01 to 2026-11-30 [S1].
+Next: Draft containment for line 2 by 2026-12-02.
+```
+
+The board works out the shape from the labels. A helper can also send `noteShape`. Labels are matched without regard to case or punctuation, and some other names are read as labels: `Next steps` as Next, `Acceptance criteria` and `Definition of done` as Done when, `Findings` as Result, `Root cause` as Cause, `Open questions` as Gaps, `Problem` as Situation, `Context` as Background, `Ask` as Request.
+
+A note can also arrive as fields. Both of these become the labeled lines above:
+
+```json
+{ "id": "c1a2b3", "addNote": { "shape": "update", "result": "...", "evidence": "...", "next": "..." } }
+{ "id": "c1a2b3", "shape": "update", "result": "...", "evidence": "...", "next": "..." }
+```
+
+The second form needs at least two label fields, or one label field and `shape`.
+
+### The rules
+
+Writing:
+
+- W1. Put the bottom line first. The first line states the result, the decision needed, or the blocker.
+- W2. Keep each sentence to 25 words or fewer, and each instruction to 20 or fewer.
+- W3. Write one idea per sentence. Put the main point before conditions and exceptions.
+- W4. Use active voice. Past tense for work done, present tense for facts, future tense only with a date.
+- W5. Be specific: numbers with units, dates, exact names. Do not write soon, various, some, or a lot.
+- W6. Use plain technical words, one term for one thing. Write use, start, check. Do not write leverage, utilize, commence.
+- W7. No hype, praise, apology or filler.
+- W8. Write professional engineering English. No contractions, slang, jokes or exclamation marks.
+- W9. Format only with the F rules.
+- W10. Keep a note to 120 words or fewer. Put longer material in a file in the card folder and name the file.
+
+Formatting:
+
+- F1. One label per line, written as "Label: value", in the order of the shape.
+- F2. Several items under a label: one per line, starting with "- ". Steps in order: "1.", "2.". One level only.
+- F3. Write numbers in digits with a space before the unit: 34 mm, 12.5 N·m, 61 %.
+- F4. Write dates as YYYY-MM-DD and times as 24-hour with a zone: 2026-12-01 09:15 CT.
+- F5. Put ids, part numbers, file names, paths and commands in backticks, copied exactly.
+- F6. No headings, bold, italics, tables, emoji, or links inside sentences. A link goes on its own "Link:" line.
+
+Conduct:
+
+- P1. Report only what you checked. Mark the rest "Not verified".
+- P2. Give a source for every number.
+- P3. A card is done only when every "Done when" check has evidence.
+- P4. Stay inside the card. New work goes on a new card.
+- P5. At the first blocker, send a Blocked note and wait. Do not guess.
+- P6. A decision that belongs to the person goes in a Question note, with options and your recommendation.
+
+Citations:
+
+- C1. Put a source marker such as [S1] after every number, date, commitment or outside claim.
+- C2. Start with the fact. Never start with a name and a date. Never write "X said", "per X" or "according to X".
+- C3. Every marker needs a source record with kind, when and where.
+- C4. A Finish needs Measured or Confirmed evidence. Reported is not enough.
+- C5. Put the marker right after the claim it supports.
+
+### What the board fixes
+
+These change how a note looks and never what it says. Each one is listed under `repaired` in the result.
+
+| It finds | It writes |
+| --- | --- |
+| Curly quotes | Straight quotes |
+| `*`, `•`, `+` or a dash as a list mark, `1)` | `- `, `1.` |
+| `**bold**`, `*italics*`, `# headings` | Plain text |
+| Emoji | Nothing |
+| `—` or `–` between words, between numbers | `, `, ` to ` |
+| `!` | `.` |
+| `RESULT -`, `result:`, `Findings:` | `Result: ` |
+| `Dec 1 2026`, `1 December 2026`, `2026/12/01`, `12/25/2026` | `2026-12-01`, `2026-12-25` |
+| `34mm`, `61%`, `12.5kN` | `34 mm`, `61 %` (or `61%` with the US setting), `12.5 kN` |
+| `defects.csv`, `C:\Reports\pareto.png` | The same in backticks |
+| `Rambo 11/05: said the lead time is 9 weeks` | `The lead time is 9 weeks [S1].` with a Reported person source for Rambo |
+
+The last row covers three forms: `Name date: X`, `Name said X` and `According to Name, X`. Only the first sentence after the name becomes the cited fact. A date that could mean two days, such as `11/05` or `11/05/2026`, is left out of the record and named in the answer with both readings. The verbs that count after a bare name are said, says, stated and told me or told us. "Supplier confirmed the date" stays as written.
+
+Template lines still in capitals are dropped, and the answer counts them. A note with nothing left is not added, and the answer says it still has the template words.
+
+### What the board checks
+
+A note that breaks a rule is still added. Its `flags` hold the rule ids, the card shows "Breaks W2, C1" under it, and the result has one line per finding, such as `W2: A sentence in Result has 34 words. The limit is 25.`
+
+| Id | Flagged when |
+| --- | --- |
+| F1 | No labels, a required label missing or empty, a label that is not in the shape, labels out of order |
+| W1 | Text before the first label, or the first label is not the shape's first |
+| W2 | A sentence over 25 words |
+| W5 | soon, asap, shortly, various, several, a lot, lots of, some, a few, many, etc, probably, maybe, perhaps, I think, I guess, kind of, sort of, roughly |
+| W6 | leverage, utilize, commence, facilitate, endeavor, ascertain, in order to, prior to, subsequent to |
+| W7 | Words from the list of signs of AI writing and chatbot filler, such as crucial, pivotal, seamless, robust, delve, certainly, I hope this helps, sorry, amazing. "Robust standard errors" is allowed. |
+| W8 | Contractions such as it's or don't, and slang such as gonna or btw |
+| W10 | Over 120 words |
+| F4 | A date such as `11/05` with no year, or one that could mean two days |
+| F6 | A table, or a link inside a sentence |
+| C1 | A number in Result, Evidence, Facts, Outcome or Cause with no marker on that line, unless the line says "Not verified" |
+| C2 | said, says, told me, mentioned, according to, or "per Name" outside quotes |
+| C3 | A marker with no record on the card or in the same file |
+| C4 | A Finish whose Evidence cites nothing Measured or Confirmed |
+
+W3, W4, W9, F2, F3, F5, the P rules and C5 are in the instructions. The board fixes F2, F3 and F5 where it can and does not flag them.
+
+### Sources
+
+```json
+"sources": [
+  { "id": "S1", "kind": "email", "who": "Supplier sales contact", "when": "2026-11-05",
+    "where": "Email to purchasing", "what": "Quote for the seal kit, 9 weeks from PO", "cls": "reported" }
+]
+```
+
+| Field | Meaning |
+| --- | --- |
+| `id` | `S` and a number. Ids on a card never change. |
+| `kind` | `person`, `meeting`, `email`, `chat`, `document`, `data`, `query` or `system`. Other words are read where clear: `teams` as chat, `spec` as document, `csv` as data, `mes` as system. |
+| `who` | Name and role, as the work needs them. Up to 80 characters. |
+| `when` | `YYYY-MM-DD`. A date the board cannot read for sure is left empty and named in the answer. |
+| `where` | The channel, document or path. Up to 160 characters. |
+| `what` | A summary of 25 words or fewer. Longer is cut and named in the answer. |
+| `quote` | Optional. Only the exact wording that matters, 25 words or fewer. |
+| `cls` | `measured`, `confirmed`, `reported` or `assumed`. Left out, it follows the kind: data, query and system are measured, document is confirmed, the rest are reported. |
+
+The board adds `by`, the helper that recorded it, and `at`, when.
+
+Records travel with the note that cites them:
+
+- A record no sentence in the note cites is left out and named in the answer.
+- A record with the same kind, who, when and where as one on the card reuses that id.
+- A record whose id is already taken by a different record gets the next free id, and the markers in its note are renumbered to match.
+- A note held for the person because its sender does not hold the card keeps its records with it. They reach the card only if the person adds the note.
+- A record with no who, where or what is left out.
+- Records are kept as pointers and short summaries. Never paste whole emails, chats or documents.
+
+The open card lists its sources below the agent notes, each with its class, who recorded it and how many notes cite it. A marker in a note shows as a chip colored by class and jumps to its record. A marker with no record shows red.
+
+### The brief
+
+A note in the `brief` shape is shown in its own box above the other agent notes. Only the newest brief is shown there. Use as description copies its text into the card's description and keeps the old wording in `noteWas`. Restore my wording puts it back. Both are the person's edits, like typing.
+
+### Pass rate
+
+The Live work panel shows, for each helper heard from in the last day, the share of its notes from the last 7 days with no flags. Notes from before 1.6 have no `flags` and are not counted.
+
+### Settings
+
+`units` in the board's settings is `si` or `us`. With `si`, the default, the board writes a space before `%` as NIST SP 811 does. With `us` it writes `61%`. Every other unit gets a space either way.
+
+The board's own prompts for the assistant and its step packets carry a short version of the code: the main point first, short sentences, digits with units, dates as `YYYY-MM-DD`, and no hype, filler, emoji or exclamation marks. The `WKM/1` frame in `PROTOCOL.md` did not change.
+
 ## Agent notes
 
 Each card has two text areas. The description (`note`) is the person's. Agent notes (`agent`) are where helpers report back. The board shows agent notes in a box with a moving multicolor edge, on the card and in the open card, and gives the person no way to edit them.
@@ -570,6 +746,10 @@ A model behind an MCP client does not write files, so the server says the board'
 - Every writing tool returns the file it wrote and says to call `check_updates` with that file in about 20 seconds. `check_updates` then returns the board's answer from `results/`, with its `next` line said in tool terms, or says the file still waits or was never written.
 - A card can be named by its id in quotes, with a `#`, in another case, or by its exact title. Part of a title gets back up to three likely cards with their ids. Lanes and activity states in plain words, such as `In progress` or `stuck`, are read as the board reads them.
 - Each refusal says what to do instead. A card someone else holds says to leave it and find another with `list_cards`. A change to `note` says to pass the text as `add_note`. Taking a card it already holds writes nothing and says to keep going.
+- `how_to_work` returns `how_to_write`: the six rules to read first, the five shapes with their labels and required labels, every rule by id, the fields of a source record, and a worked example.
+- `update_card` takes `add_note` as labeled text or as an object such as `{"shape":"update","result":"...","evidence":"...","next":"..."}`, an optional `shape`, and `sources`, one record per marker. It refuses a source with an unknown `kind` or `cls`, a date not written `YYYY-MM-DD`, and sources sent without a note.
+- `update_card` runs the board's checks before it writes and returns them as `checks`, for example `["W7: Leave out: crucial.", "C2: Start with the fact..."]`. The note is still sent. A client can fix its next note in the same turn instead of waiting for the result file.
+- `get_card` returns `sources`, each agent note's `shape` and `flags`, and `brief`, the text of the newest brief.
 
 | Option | Meaning |
 | --- | --- |
@@ -585,6 +765,8 @@ It uses only the Python standard library and opens no network connection. Its up
 - One behavior changed in 1.4: `addNote`, and text a helper appends to `note`, now go to agent notes, and only the card's holder adds them without the person's review. Before 1.4 they went into the description.
 - Two behaviors changed in 1.5. A value the board does not accept is left out and named in the answer, where before it fell back to a default. A new card from a helper whose title matches a card on the board changes that card instead of adding a copy.
 - `forHelpers`, `AGENTS.md`, `inbox/README.txt` and `results/` are new in 1.5. Helpers written for 1.4 ignore them and work as before.
+- In 1.6 every helper note passes through the work code. The stored text can differ from the sent text in look only: emoji, bold and dashes go, units get a space, file names get backticks, and a `Name date: said` line becomes a fact with a marker. A plain-text note from a 1.5 helper is still added, with an F1 flag.
+- The templates changed shape in 1.6. `note`, `blocked` and `finish` now carry labeled lines, and `brief` and `question` are new. Their names did not change.
 - Area codes stay valid after a rename through `was`.
 - Packets keep the `WKM/1` frame described in `PROTOCOL.md`.
 - The board's storage in the browser keeps its names, so an existing board carries over when `index.html` is replaced with a newer copy.
@@ -606,3 +788,7 @@ It uses only the Python standard library and opens no network connection. Its up
 | A helper keeps writing `YOUR NAME` | Give it a name in its instructions. The answer names the placeholder each time. |
 | A new card from a helper changed an old card instead | Both have the same title. Give the new card a title of its own. |
 | A helper's change to someone else's card waits for review | Only the card's holder or the person hands a card on. Have the holder send it, or decide it on the board. |
+| A note says "Breaks W2, C1" | The rule ids are in "The work code". The helper's result says which sentence or label broke each one. |
+| A marker shows red | The note cites a source id with no record on the card. The helper must send the record in `sources` with the note. |
+| A source has no date | The date could mean two days, such as `11/05`. The helper must send it as `YYYY-MM-DD`. |
+| A source the helper sent is missing | No sentence in the note cites it. Records travel only with a note that cites them. |

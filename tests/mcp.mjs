@@ -79,7 +79,8 @@ ok((await s.call('get_card', { id: 'nope' })).bad, 'an unknown card is an error,
 
 console.log('2b. instructions for a weak model');
 r = await s.call('how_to_work');
-ok(!r.bad && r.data.you_are === 'Ada' && r.data.steps.length === 11 && r.data.steps[0].startsWith('1. Call board_status') && r.data.rules.length === 8, 'how_to_work gives numbered steps and rules in tool terms');
+ok(!r.bad && r.data.you_are === 'Ada' && r.data.steps.length === 13 && r.data.steps[0].startsWith('1. Call board_status') && r.data.rules.length === 8, 'how_to_work gives numbered steps and rules in tool terms');
+ok(r.data.how_to_write.first.length === 6 && r.data.how_to_write.shapes.update.labels.join() === 'Result,Evidence,Next' && r.data.how_to_write.rules.W1.startsWith('Put the bottom line first') && r.data.how_to_write.rules.C2 && r.data.how_to_write.example.sources[0].id === 'S1', 'and the work code: shapes, every rule by id, a source record and an example');
 ok(r.data.yours.length === 0 && r.data.open.length === 1 && r.data.open[0].id === meet && r.data.now === "Call take_card with id '" + meet + "' to start.", 'and says which card to take first');
 ok(!('file_guide' in r.data), 'the file guide is left out unless asked for');
 r = await s.call('how_to_work', { file_guide: true });
@@ -153,6 +154,28 @@ r = await s.call('check_updates', { file: heldFile });
 ok(r.data.outcome === 'held for the person' && r.data.held.length === 1 && /^Do not send the held part again\. The person decides\. Call board_status/.test(r.data.next), 'check_updates tells it the note was held and not to send it again');
 r = await s.call('get_card', { id: meet });
 ok(r.data.agent_notes.length === 1 && r.data.agent_notes[0].by === 'Ada' && r.data.folder === 'C:\\Users\\ada\\Reports\\Meeting', 'get_card shows agent notes and the folder');
+
+console.log('3b. the work code');
+r = await s.call('update_card', { id: meet, add_note: { shape: 'update', result: 'Torque below spec caused 34 of 56 leaks [S1].', evidence: 'Defect log export, 30 days [S1].', next: 'Draft containment for line 2 by 2026-12-02.' }, sources: [{ id: 'S1', kind: 'data', when: '2026-11-30', where: 'defects-30-days.csv', what: 'Defect log export, 56 leaks', cls: 'measured' }] });
+let wf = JSON.parse(fs.readFileSync(path.join(dir, 'inbox', r.data.written), 'utf8')).cards[0];
+ok(!r.bad && !r.data.checks && wf.addNote.startsWith('Result: Torque below spec caused 34 of 56 leaks [S1].\nEvidence: ') && wf.noteShape === 'update' && wf.sources[0].cls === 'measured', 'a note given as fields is sent as labeled lines with its shape and sources, and passes the checks');
+r = await s.call('update_card', { id: meet, add_note: 'Rambo 11/05: said the supplier is basically fine, it\'s crucial we leverage that. Result was 9 weeks!!' });
+const ck = (r.data.checks || []).join(' | ');
+ok(!r.bad && /^F1: /.test(ck) && /W7: Leave out: .*crucial/.test(ck) && /W6: Plain words/.test(ck) && /W8: /.test(ck) && /C2: /.test(ck) && /fix the rules listed/i.test(r.data.fix), 'a sloppy note is still sent, with the rule checks it broke and what to do', ck);
+fs.unlinkSync(path.join(dir, 'inbox', r.data.written));
+r = await s.call('update_card', { id: meet, add_note: 'Result: Leak rate is 12 % [S4].' });
+ok(/C3: S4 has no source record/.test((r.data.checks || []).join(' ')), 'a marker with no record is caught before the board sees it');
+fs.unlinkSync(path.join(dir, 'inbox', r.data.written));
+r = await s.call('update_card', { id: meet, add_note: 'Result: Leak rate is 12 % [S1].', sources: [{ id: 'S1', kind: 'rumor', when: '2026-11-30' }] });
+ok(r.bad && /kind must be one of person/.test(r.text), 'a source with an unknown kind is refused with the list');
+r = await s.call('update_card', { id: meet, sources: [{ id: 'S1', kind: 'data' }] });
+ok(r.bad && /together with the add_note/.test(r.text), 'sources without a note are refused');
+res = await feedInbox();
+const mm = (await page.evaluate(() => window.WorkKanban.board())).cards.find(c => c.id === meet);
+const ln = mm.agent.find(x => x.text.startsWith('Result: Torque below spec'));
+ok(ln && ln.shape === 'update' && ln.flags.length === 0 && mm.sources.some(x => x.where === 'defects-30-days.csv' && x.cls === 'measured'), 'the board stores the note as an update with its source', JSON.stringify(ln));
+r = await s.call('get_card', { id: meet });
+ok(r.data.sources.some(x => x.cls === 'measured') && r.data.agent_notes.some(x => x.shape === 'update') && !('noteWas' in r.data), 'get_card returns the sources and each note\'s shape');
 
 console.log('4. pathway steps');
 r = await s.call('next_steps');

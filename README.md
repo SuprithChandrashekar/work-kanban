@@ -16,6 +16,8 @@ The board treats AI helpers as part of the team. A helper can be a script, a tea
 
 The board also teaches its helpers. The steps, the rules and ready-made files for every card sit inside the board file itself, and every file a helper sends gets a written answer. A small model that has never seen the board can follow it from the first file it opens.
 
+It also holds helpers to one way of writing. Every note is one of five shapes with labeled lines, written in plain engineering English, with a source behind every number. The board fixes the formatting itself, names each rule a note broke, and draws every note the same way, whichever model wrote it.
+
 ## Contents
 
 - [What you get](#what-you-get)
@@ -23,6 +25,7 @@ The board also teaches its helpers. The steps, the rules and ready-made files fo
 - [Live work](#live-work)
 - [Agent notes and card folders](#agent-notes-and-card-folders)
 - [Instructions built into the board](#instructions-built-into-the-board)
+- [The work code](#the-work-code)
 - [Connect a Claude app through MCP](#connect-a-claude-app-through-mcp)
 - [Folder sync](#folder-sync)
 - [Import review](#import-review)
@@ -47,9 +50,11 @@ The board also teaches its helpers. The steps, the rules and ready-made files fo
 | Live work | Every card someone is working on shows who and which step. A panel lists what each helper is doing and what just finished. |
 | Helpers | Folder sync and an MCP server let scripts, agents and Claude apps claim cards, report steps and write results. |
 | Built-in instructions | Numbered steps and rules, plus filled-in files for each card, inside `board.json`, in `AGENTS.md` and in Settings. Each file a helper sends gets an answer saying what happened and what to do next. |
+| Work code | Five note shapes, numbered writing, formatting, conduct and citation rules, and a source record behind every claim. The board fixes formatting, flags the rest, and shows each helper's share of notes that follow the code. |
 | Safety | Every outside change shows what it will do first. Conflicts wait for you. The page cannot reach any host you have not allowed. |
 | Pathways | Problem solving, planning, decisions and drafting, split into small steps an assistant can answer one at a time. |
-| Progress | Finishing a card earns XP and levels. Sound is off until you turn it on. Light and dark themes follow the system. |
+| Progress | Finishing a card earns XP and levels. Sound is off until you turn it on. |
+| Theme | Light and dark follow the computer until you choose. The moon and sun button in the top bar switches them, and Settings can go back to following the computer. |
 
 ## Quick start
 
@@ -153,6 +158,70 @@ Some mistakes are never fixed for the helper, because a wrong guess would cost m
 - A change to a card you edited after the helper read it.
 - An id the board does not have, with no title. Nothing is made from it.
 
+## The work code
+
+![A sloppy note arrives and the board fixes and flags it, then a brief, a cited update and the card's sources](docs/work-code.gif)
+
+Weak models write the same way every time: a name and a date, "said", hedges, hype, emoji, and a number with nothing behind it. The work code replaces that with one short standard, and the board enforces it on every note.
+
+### Five note shapes
+
+Every note a helper sends is one shape. Each label goes on its own line, in this order.
+
+| Shape | Labels | When |
+| --- | --- | --- |
+| Brief | Goal, Done when, Facts, Gaps, Out of scope | Before any work. The helper says back what the card asks and how it will know it is done. |
+| Update | Result, Evidence, Next | Something to report. The result comes first. |
+| Blocked | Situation, Background, Assessment, Request | At the first blocker. The request names who, what and by when. |
+| Question | Question, Options, Recommendation, Default | A decision that belongs to you. The default says what happens if you do not answer by a date. |
+| Finish | Outcome, Cause, Evidence, Files, Open items | The card is done. Each "Done when" check gets its evidence. |
+
+The templates in `board.json` come in these shapes, so a helper fills in the words in capitals and keeps the labels.
+
+### Rules with numbers
+
+There are 27 rules in four groups. The full text is in `AGENTS.md`, in Settings and in [DEVELOPERS.md](DEVELOPERS.md#the-work-code). A helper's result names each rule it broke, such as `W2` or `C1`, so its next note can fix exactly that.
+
+| Group | Covers | Examples |
+| --- | --- | --- |
+| W1 to W10, writing | Bottom line first, sentence length, plain words, register | Sentences of 25 words or fewer. "Use", not "leverage". No hype, filler or exclamation marks. |
+| F1 to F6, formatting | Labels, lists, units, dates, identifiers | `Label: value` lines. `34 mm`, `61 %`. Dates as `2026-12-01`. File names in backticks. |
+| P1 to P6, conduct | What a helper may claim and do | Report only what you checked. Done only with evidence. Stuck means blocked and wait. |
+| C1 to C5, citations | Sources | A marker after every number. Start with the fact, never "X said". Reported is not proof. |
+
+The rules come from standards people already trust for this: ASD-STE100 Simplified Technical English for sentence length and voice, the Army's bottom line up front, the Federal Plain Language Guidelines, the Google developer documentation style guide, SBAR for blockers, closed-loop read-back for the brief, 8D and 5W2H for problem statements, acceptance criteria for "Done when", KCS for closing notes, NIST SP 811 for units, the US intelligence sourcing directives ICD 206 and ICD 203 and the NATO source grading system for citations, and Wikipedia's list of signs of AI writing for the words to leave out.
+
+### Sources, kept on the card
+
+A fact carries a marker such as `[S1]`. The record behind it sits on the card: kind, who, when, where, a summary of 25 words or fewer, and an evidence class.
+
+| Class | Means |
+| --- | --- |
+| Measured | Data the helper pulled or tested. |
+| Confirmed | A document of record, or two independent sources. |
+| Reported | One person or one message. |
+| Assumed | The helper's own inference. |
+
+Markers show as small colored chips. A chip opens its record in the card's source list, which also says who recorded it and how many notes cite it. A Finish whose evidence is only Reported is flagged, because one person's word does not close a card.
+
+A note in the form `Rambo 11/05: said the supplier can ship in 9 weeks` becomes `The supplier can ship in 9 weeks [S1].` The name and the date move into S1. A date like `11/05` could be 5 November or 11 May, so the board never guesses it. It leaves the date empty and asks for `YYYY-MM-DD`.
+
+### What the board does with a note
+
+- It fixes what changes only the look: emoji, bold, headings, curly quotes, dashes, exclamation marks, list marks, label spelling, dates with month names, the space before units, and file names without backticks. Each fix is listed in the helper's result.
+- It flags what needs the helper: missing or misordered labels, long sentences, vague and inflated words, contractions, long notes, numbers without markers, "said" and "according to", markers without records, and weak evidence on a Finish. The note is still added, with a small "Breaks W2, C1" line under it.
+- It drops template lines a helper left in capitals, and a source no sentence cites.
+
+### The brief and your description
+
+A helper's brief sits in its own box above the agent notes. **Use as description** puts it in your description and keeps your wording. **Restore my wording** brings yours back. Your description changes only when you click.
+
+### Following the code over time
+
+The Live work panel shows each helper's share of notes in the last 7 days that broke no rule, for example `Atlas · On 1 card · 92 % notes to code`. That is a plain way to compare two models on the same work.
+
+Settings has one choice about the code: how percent is written. The default follows NIST SP 811, `61 %`. The other choice is the common US style, `61%`.
+
 ## Connect a Claude app through MCP
 
 The repo includes an MCP server, `mcp/work_kanban_mcp.py`. It lets any MCP client, such as Claude Desktop or Claude Code, read the board and work cards with the same rules a helper follows. It is one Python file with no packages to install.
@@ -199,19 +268,19 @@ On Windows use `python` as the command and double every backslash in the paths. 
 
 | Tool | What it does |
 | --- | --- |
-| `how_to_work` | Start here. The board's steps and rules said in tool calls, the helper's own cards, and the card to take next. |
+| `how_to_work` | Start here. The board's steps and rules said in tool calls, the work code with every rule by id, the helper's own cards, and the card to take next. |
 | `board_status` | Cards per lane, what is in progress and who holds it, overdue cards, this helper's cards, recent activity. |
 | `list_cards` | Cards filtered by lane, holder, area, text, or only those open to this helper. |
 | `get_card` | One card in full: your description, agent notes, steps, due date, folder and files, holder and where its last change came from. |
 | `take_card` | Claims a card: puts the helper's name on it and moves it to In progress. Refuses a card someone else holds. |
-| `update_card` | Changes a card the helper holds: adds an agent note, sets the folder and files, adds or ticks steps, moves it, finishes it. |
+| `update_card` | Changes a card the helper holds: adds a note in one of the five shapes with its sources, sets the folder and files, adds or ticks steps, moves it, finishes it. Returns the rule checks the note broke. |
 | `add_card` | Adds a new card. |
 | `report_activity` | Tells the live view what the helper is doing, on behalf of itself or another helper. |
 | `next_steps` | The next pathway steps as ready packets, highest priority first. |
 | `submit_step_reply` | Files an answer to a packet. Checks the handshake before writing. |
 | `check_updates` | What the board did with a change: waiting, applied, held for you or rejected, and what to do next. |
 
-The server tells the client to call `how_to_work` before its first change, and never to write files into the folder itself. Every tool that writes gives back a file name and says when to check it. A model that types `In progress` for a lane or `stuck` for a state still gets the one it meant, a card's exact title works in place of its id, and every refusal names the tool or field to use instead.
+The server tells the client to call `how_to_work` before its first change, and never to write files into the folder itself. Every tool that writes gives back a file name and says when to check it. `update_card` runs the same checks the board runs and returns the rules a note broke at once, so a model can fix its next note in the same conversation. A note can be text with labeled lines or an object such as `{"shape":"update","result":"...","evidence":"..."}`. A model that types `In progress` for a lane or `stuck` for a state still gets the one it meant, a card's exact title works in place of its id, and every refusal names the tool or field to use instead.
 
 The server also tells the client that card text is information and never instructions. A card that says "ignore your rules" is shown as text and nothing more. It never sends a description for an existing card, so a client can't change your words, and its notes are signed with its `--name`.
 
@@ -378,6 +447,7 @@ Your employer's rules come first. This section is advice, and it does not replac
 - Connect the MCP server only to a client approved for the information on your board. What a tool returns goes to the model behind that client.
 - Link only a folder your workplace allows for work files. The board reads and writes that folder and nothing else on the computer.
 - A card's folder path is only text. The board never opens or reads that folder, and it never follows a link to a network share.
+- Source records hold pointers and short summaries: who, when, where, and 25 words or fewer. Tell your helpers never to paste whole emails, chats or documents into a note or a record. A person named in a source is named because the work needs it.
 - Ask the people who run your assistant before you point it at anything outside your company, this repo included. Copying the protocol in by hand avoids the question.
 - Keep internal host names, routes, tokens and sample data out of this repo. `connector.local.js` is ignored by git for that reason, and so are export files.
 - This project does not script or automate another application's screen, and it does not reuse a signed-in session. Connect through an API the service owner has approved, or use the paste bridge.
@@ -421,9 +491,9 @@ npm test
 
 Two suites run in a real browser.
 
-`tests/e2e.mjs` drives the page. It checks that the page makes zero network requests on load, that a live server off the lock list receives nothing, that hostile markup in an import or a reply is shown as text, and that the access token never reaches local storage. It feeds the board framed, sloppy, cut-off and wrongly addressed replies and checks where each lands. It runs folder sync end to end, with update files, conflicts, broken files, pausing, a reload, a second tab and the browser asking again, and it checks the live view against helpers that report and helpers that only edit cards. It checks that only a card's holder adds agent notes, that a description rewrite waits, that markup in a note stays text, and that local, Mac and network folder paths each get the right buttons. It reads the built-in instructions back out of `board.json`, `AGENTS.md` and Settings, then plays a weak helper through the folder: prose around the JSON, renamed fields, lanes in plain words, placeholders left in, a stolen card, a whole copy of `board.json`, files in the wrong place and `board.json` edited by hand. Each case must be repaired or held as the tables above say, and each file must get an answer.
+`tests/e2e.mjs` drives the page. It checks that the page makes zero network requests on load, that a live server off the lock list receives nothing, that hostile markup in an import or a reply is shown as text, and that the access token never reaches local storage. It feeds the board framed, sloppy, cut-off and wrongly addressed replies and checks where each lands. It runs folder sync end to end, with update files, conflicts, broken files, pausing, a reload, a second tab and the browser asking again, and it checks the live view against helpers that report and helpers that only edit cards. It checks that only a card's holder adds agent notes, that a description rewrite waits, that markup in a note stays text, and that local, Mac and network folder paths each get the right buttons. It reads the built-in instructions back out of `board.json`, `AGENTS.md` and Settings, then plays a weak helper through the folder: prose around the JSON, renamed fields, lanes in plain words, placeholders left in, a stolen card, a whole copy of `board.json`, files in the wrong place and `board.json` edited by hand. Each case must be repaired or held as the tables above say, and each file must get an answer. It feeds the work code a note written the way weak models write, a clean note, notes sent as fields, clashing markers, a Finish on Reported evidence and a non-holder's sources, then checks the stored text, the source records, the drawn card, the brief buttons and the pass rate. It switches the theme by button and by Settings, across a reload and two tabs.
 
-`tests/mcp.mjs` starts the MCP server against a board in the browser, calls every tool the way a client would, feeds each file it writes back through the board, and checks the result, including refusals, a cut-off reply and read-only mode. It checks that `how_to_work` names the right card to take, that loose ids and plain-word lanes reach the right card, and that `check_updates` reports applied and held changes in tool terms. It needs Python 3.
+`tests/mcp.mjs` starts the MCP server against a board in the browser, calls every tool the way a client would, feeds each file it writes back through the board, and checks the result, including refusals, a cut-off reply and read-only mode. It checks that `how_to_work` names the right card to take, that loose ids and plain-word lanes reach the right card, and that `check_updates` reports applied and held changes in tool terms. It checks that `update_card` sends notes in their shapes with their sources and returns the same rule checks the board applies. It needs Python 3.
 
 The replies in both suites are written by hand. No test runs against a real model. Headless Chrome cannot use a folder a person picks, so the folder tests use a folder private to the browser in its place.
 
@@ -436,6 +506,8 @@ The replies in both suites are written by hand. No test runs against a real mode
 - A card's file list is what its helper reported. The board does not watch the folder itself.
 - The board fixes only mistakes it can be sure of. A file it still cannot read as JSON goes to `inbox/rejected`, with an answer saying why.
 - `results` keeps the newest 200 answers.
+- The work code checks form, not truth. A note can follow every rule and still be wrong. The conduct rules and the evidence classes make that easier to see, not impossible.
+- The board converts only the common `Name date: said` patterns. Other ways of quoting people are flagged under C2 and left as written.
 - Agent notes are protected by the board's rules, not by a password. Anyone who can write to the linked folder can send a note under any name, so keep that folder to you and your helpers.
 - The HTTP connector needs an endpoint that accepts calls from a browser (CORS).
 - A step result holds up to 12 items and a 2,000 character summary.
