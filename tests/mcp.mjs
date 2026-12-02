@@ -59,7 +59,7 @@ const old = await s.send('initialize', { protocolVersion: '1999-01-01' });
 ok(old.result.protocolVersion === '2025-06-18', 'an unknown version gets the newest one this server speaks');
 ok((await s.send('ping')).result && JSON.stringify((await s.send('ping')).result) === '{}', 'ping answers');
 const list = (await s.send('tools/list')).result.tools;
-ok(list.length === 14 && list.every(t => t.inputSchema && t.inputSchema.type === 'object' && t.description), 'fourteen tools, each with a description and an input schema');
+ok(list.length === 15 && list.every(t => t.inputSchema && t.inputSchema.type === 'object' && t.description), 'fifteen tools, each with a description and an input schema');
 ok(['answer_step', 'answer_prompt', 'answer_test'].every(n => list.some(t => t.name === n)) && !('owner' in list.find(t => t.name === 'update_card').inputSchema.properties), 'the 2.0 answer tools are there, and update_card has no owner field');
 ok(/A card whose owner is 'you' belongs to the person/.test(init.result.instructions), 'the instructions say who may work on what');
 ok(list[0].name === 'how_to_work' && /^Start here/.test(list[0].description), 'how_to_work comes first and says to start there');
@@ -105,7 +105,7 @@ ok(!r.bad && r.data.id === meet, 'so does the exact title, in any case');
 r = await s.call('get_card', { id: 'card to the assistant' });
 ok(r.bad && /Did you mean one of these\? Hand a card to the assistant \(id /.test(r.text), 'part of a title gets the likely cards back with their ids');
 r = await s.call('get_card', { id: meet });
-ok(r.data.for_you === 'open' && r.data.do === 'take' && r.data.what_to_do.startsWith('Nobody holds the card. Call take_card.') && !('forHelpers' in r.data), 'get_card says what to do with the card and leaves out the file templates');
+ok(r.data.for_you === 'open' && r.data.do === 'take' && r.data.what_to_do.startsWith('Nobody holds the card, or the person gave it to you and it is still in Up next. Call take_card.') && !('forHelpers' in r.data), 'get_card says what to do with the card and leaves out the file templates');
 r = await s.call('get_card', { id: weekId });
 ok(r.data.do === 'none' && r.data.what_to_do.startsWith('The person owns this card. Leave it.') && /own work/.test(r.data.for_you), "and says to leave the person's own card");
 
@@ -250,6 +250,43 @@ ok(/Ada[^]*7 of 7/.test(await page.locator('#ai-pings').textContent()), 'and the
 await page.keyboard.press('Escape'); await page.waitForTimeout(300);
 r = await s.call('get_card', { id: rootId });
 ok(r.data.do === 'take' && r.data.packet === undefined && r.data.mesh.finished_steps.length === 2, 'get_card shows the progress and the next move');
+
+console.log('4c. the helper contract');
+await writeBoard();
+fs.writeFileSync(path.join(dir, 'contract.json'), JSON.stringify(await page.evaluate(() => window.WorkKanban.contract())));
+const REV = await page.evaluate(() => window.WorkKanban.contract().rev);
+ok(fa.contract === REV, 'every file the tools write carries the version of the instructions');
+r = await s.call('board_status');
+ok(r.data.instructions.tools === REV && r.data.instructions.board === REV && !r.data.instructions.warning, 'the tools and the board follow the same version');
+ok(Array.isArray(r.data.check.questions) && r.data.check.questions.length === 12 && /answer_check/.test(r.data.check.how), 'board_status shows the one-time check to a helper that has not answered it');
+r = await s.call('answer_check', { answers: ['b', 'b'] });
+ok(r.bad && /one letter, a, b or c, for each of the 12 questions/.test(r.text), 'a short list of answers is refused with the fix');
+r = await s.call('answer_check', { answers: ['b', 'b', 'a', 'b', 'c', 'b', 'c', 'a', 'b', 'b', 'a', 'x'] });
+ok(r.bad && /Answer 12 is not a letter/.test(r.text), 'so is an answer that is not a letter');
+r = await s.call('answer_check', { answers: ['b', 'B', 'a', 'b', 'c', 'b', 'c', 'a', 'b', 'b', 'a', 'c'] });
+ok(!r.bad && r.data.answered === 12, 'answer_check sends the letters');
+const ckFile = r.data.written;
+res = await feedInbox();
+r = await s.call('check_updates', { file: ckFile });
+ok(/11 of 12 right/.test(JSON.stringify(r.data.applied)) && r.data.notes.some(n => /^Check question 12: you answered c\. The answer is b\./.test(n)), 'the board scores it and answers the miss with the rule');
+r = await s.call('board_status');
+ok(!r.data.check, 'the check is gone once this helper answered');
+r = await s.call('answer_check', { answers: [] });
+ok(r.bad && /no check to answer now|already answered/.test(r.text), 'and cannot be answered twice');
+r = await s.call('how_to_work');
+ok(r.data.with_the_person.length === 9 && /^H1\. The person decides/.test(r.data.with_the_person[0]) && r.data.when_the_card_changes.length === 7, 'how_to_work passes on the board\'s own rules for working with the person');
+ok(/answer_check/.test(r.data.steps[0]) && /parked/.test(r.data.moves.wait), 'the steps name the check, and wait covers a parked card');
+// a board newer than the tools
+const bjN = JSON.parse(fs.readFileSync(path.join(dir, 'board.json'), 'utf8')), cjN = JSON.parse(fs.readFileSync(path.join(dir, 'contract.json'), 'utf8'));
+bjN.forHelpers.contract.rev = REV + 1; cjN.changes.unshift({ rev: REV + 1, board: '9.9', changed: ['A rule these tools do not know yet.'] });
+fs.writeFileSync(path.join(dir, 'board.json'), JSON.stringify(bjN)); fs.writeFileSync(path.join(dir, 'contract.json'), JSON.stringify(cjN));
+r = await s.call('board_status');
+ok(/replace work_kanban_mcp\.py/.test(r.data.instructions.warning) && r.data.instructions.changed[0] === 'Version ' + (REV + 1) + ': A rule these tools do not know yet.', 'tools older than the board say so and pass on what changed');
+// a board older than the tools
+delete bjN.forHelpers.contract; fs.writeFileSync(path.join(dir, 'board.json'), JSON.stringify(bjN));
+r = await s.call('board_status');
+ok(/replace index\.html/.test(r.data.instructions.warning), 'a board from before the contract is named as older');
+await writeBoard();
 
 console.log('5. safety');
 const bj = JSON.parse(fs.readFileSync(path.join(dir, 'board.json'), 'utf8'));

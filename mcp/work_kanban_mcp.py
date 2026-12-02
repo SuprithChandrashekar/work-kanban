@@ -19,6 +19,9 @@ import re
 import sys
 
 VERSION = "2.0.0"
+# The version of the board's instructions these tools were written for. The board carries the same number as
+# forHelpers.contract.rev in board.json. Raise both together.
+CONTRACT_REV = 3
 PROTOCOLS = ["2025-06-18", "2025-03-26", "2024-11-05"]
 STATUSES = ["inbox", "next", "doing", "waiting", "later", "done"]
 LANES = {"inbox": "Inbox", "next": "Up next", "doing": "In progress", "waiting": "Waiting on", "later": "Later", "done": "Done"}
@@ -46,14 +49,14 @@ INSTRUCTIONS = (
 # The same work as the board's own instructions in board.json and AGENTS.md, said in tool calls.
 # A weak model follows a numbered list better than prose, so each line is one action.
 TOOL_STEPS = [
-    "Call board_status. If it shows 'test', answer it first with answer_test. If it shows 'prompts', answer each one with answer_prompt.",
+    "Call board_status. If it shows 'test', answer it first with answer_test. If it shows 'check', answer it once with answer_check. If it shows 'prompts', answer each one with answer_prompt.",
     "Look at 'yours'. Those are the cards you hold. If you hold none, call take_card with the id of the first card in 'open'. Work on one card at a time.",
-    "Call get_card with that id. Read 'context': the person's own notes and links for you. Then read 'do': the one thing to do now.",
+    "Call get_card with that id. Read 'context': the person's own notes and links for you. Then read 'do': the one thing to do now. If do is 'take', call take_card with that id.",
     "If do is 'brief', call update_card with add_note as a brief: Goal, Done when, Facts, Gaps, Out of scope, each label on its own line.",
     "If do is 'packet', read 'packet' and call answer_step with its token, a summary, items and unknown.",
     "If do is 'work', call report_activity with state 'working' and the step. When it is done, call update_card with tick_steps set to that step's text and add_note as an update: Result, Evidence, Next. Put [S1] after every number and pass the record in sources.",
     "If do is 'finish', call update_card with status 'done' and add_note as a finish: Outcome, Cause, Evidence, Files, Open items. Then call report_activity with state 'idle'.",
-    "If do is 'wait', you are blocked. Stop and call get_card again later.",
+    "If do is 'wait', you are blocked or the person parked the card. Change nothing on it. Call get_card again in 5 minutes.",
     "Any time: if you are stuck, call report_activity with state 'blocked' and update_card with add_note as blocked: Situation, Background, Assessment, Request. If a decision belongs to the person, add_note as a question: Question, Options, Recommendation, Default. If you saved files, pass folder and files. If you called other agents, pass team.",
     "Every tool that changes the board gives you a file name and any rule checks. Wait about 20 seconds, then call check_updates with that file. Do what its 'next' says and fix every rule it names in your next note.",
     "Call get_card again before your next change. Then go back to step 3.",
@@ -68,11 +71,11 @@ TOOL_RULES = [
     "If check_updates says a change was held or refused, do not send it again. The person decides.",
     "Pass force only when the person told you to, in this conversation. It never gets past the owner.",
 ]
-MOVES = {"take": "Nobody holds the card. Call take_card.", "answer": "The person asked about this card. Call answer_prompt first.",
+MOVES = {"take": "Nobody holds the card, or the person gave it to you and it is still in Up next. Call take_card.", "answer": "The person asked about this card. Call answer_prompt first.",
          "brief": "Call update_card with add_note as a brief.", "packet": "Read 'packet', then call answer_step.",
          "work": "Do the next step on the checklist, then tick it with update_card and report with add_note.",
          "finish": "Every step is done. Call update_card with status 'done' and add_note as a finish.",
-         "wait": "You are blocked. Wait for the person, then call get_card again.", "none": "Leave this card."}
+         "wait": "You are blocked, or the person parked the card. Change nothing on it. Call get_card again later.", "none": "Leave this card."}
 MAX_GUIDE = 200 * 1024
 
 
@@ -171,7 +174,7 @@ class Board:
         stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
         slug = re.sub(r"[^a-z0-9]+", "-", self.name.lower()).strip("-")[:24] or "helper"
         name = "%s-%s-%d.json" % (stamp, slug, self.seq)
-        body = {"app": "work-kanban", "kind": "update", "from": self.name}
+        body = {"app": "work-kanban", "kind": "update", "from": self.name, "contract": CONTRACT_REV}
         body.update(update)
         tmp = os.path.join(inbox, "." + name + ".tmp")
         with open(tmp, "w", encoding="utf-8") as f:
@@ -204,6 +207,13 @@ class Board:
                     nx = "It worked, but read 'notes' and fix those things in your next change. Call board_status before it."
                 r["next"] = nx.replace("Read board.json again", "Call board_status again").replace("Read board.json", "Call board_status") \
                     .replace("read board.json", "call board_status")
+                # The board tells a helper on older instructions what changed. For tools, the fix is a newer server file.
+                ct = r.get("contract")
+                if isinstance(ct, dict) and ct.get("changed"):
+                    r["notes"] = [n for n in (r.get("notes") or []) if not str(n).startswith("The instructions for this board are at version")]
+                    r["notes"].append("The board's instructions are newer than these tools. Follow 'contract.changed', and tell the person to "
+                                      "replace work_kanban_mcp.py with the one that came with the board.")
+                    r["next"] = r["next"].replace('First read "contract.changed" in this result. Then: ', "First read 'contract.changed'. Then: ")
                 return r
         inbox = os.path.join(self.folder, "inbox")
         if os.path.isfile(os.path.join(inbox, name)):
@@ -275,6 +285,53 @@ def refuse_person(c):
 def move_of(c):
     fh = c.get("forHelpers") if isinstance(c.get("forHelpers"), dict) else {}
     return fh.get("do") or ("none" if persons(c) or c.get("status") == "done" else "")
+
+
+def contract_file(b):
+    """contract.json, which the board writes next to board.json: its instructions as data."""
+    path = os.path.join(b.folder, "contract.json")
+    try:
+        if os.path.isfile(path) and os.path.getsize(path) <= MAX_GUIDE:
+            with open(path, "r", encoding="utf-8", errors="replace") as f:
+                c = json.load(f)
+            return c if isinstance(c, dict) else {}
+    except (OSError, ValueError):
+        pass
+    return {}
+
+
+def contract_note(b, d):
+    """The instructions these tools were written for, next to the board's own. They must be the same number."""
+    fh = d.get("forHelpers") if isinstance(d.get("forHelpers"), dict) else {}
+    c = fh.get("contract") if isinstance(fh.get("contract"), dict) else {}
+    rev = c.get("rev") if isinstance(c.get("rev"), int) else None
+    out = {"tools": CONTRACT_REV, "board": rev}
+    if rev is None:
+        out["warning"] = ("This board does not say which version of the instructions it follows, so it is older than these tools. "
+                          "Tell the person to replace index.html with the one that came with these tools.")
+    elif rev > CONTRACT_REV:
+        changed = []
+        for x in contract_file(b).get("changes") or []:
+            if isinstance(x, dict) and isinstance(x.get("rev"), int) and x["rev"] > CONTRACT_REV:
+                changed += ["Version %d: %s" % (x["rev"], t) for t in (x.get("changed") or []) if isinstance(t, str)]
+        out["warning"] = ("The board's instructions are at version %d. These tools were written for version %d. Tell the person to replace "
+                          "work_kanban_mcp.py with the one that came with the board. Until then, also follow 'changed'." % (rev, CONTRACT_REV))
+        out["changed"] = (changed or [t for t in (c.get("changed") or []) if isinstance(t, str)])[:24]
+    elif rev < CONTRACT_REV:
+        out["warning"] = ("These tools are newer than the board: tools %d, board %d. Tell the person to replace index.html with the one "
+                          "that came with these tools." % (CONTRACT_REV, rev))
+    return out
+
+
+def open_check(b, d):
+    """The one-time check for this version of the instructions, if this helper has not answered it."""
+    fh = d.get("forHelpers") if isinstance(d.get("forHelpers"), dict) else {}
+    chk = fh.get("check")
+    if not isinstance(chk, dict) or not isinstance(chk.get("questions"), list):
+        return None
+    if b.name.lower() in [str(x).lower() for x in (chk.get("answeredBy") or [])]:
+        return None
+    return chk
 
 
 def board_order(d):
@@ -496,7 +553,7 @@ def t_board_status(b, a):
     mine = [brief(c) for c in cards if str(c.get("who") or "").lower() == b.name.lower() and c.get("status") != "done" and not persons(c)]
     opn = [brief(c) for c in sorted((c for c in cards if open_to_helpers(c) and not c.get("who")), key=board_order(d))][:5]
     fh = d.get("forHelpers") if isinstance(d.get("forHelpers"), dict) else {}
-    out = {"start_here": "Call how_to_work once if you have not yet. Answer 'test' and 'prompts' first if they are here. Keep working on the cards in 'yours'. If it is empty, take the first card in 'open'.",
+    out = {"start_here": "Call how_to_work once if you have not yet. Answer 'test', 'check' and 'prompts' first if they are here. Keep working on the cards in 'yours'. If it is empty, take the first card in 'open'.",
            "board": (d.get("board") or {}).get("name"), "you_are": b.name, "lanes": counts,
            "in_progress": doing, "overdue": overdue[:20], "yours": mine, "open": opn,
            "open_to_helpers": sum(1 for c in cards if open_to_helpers(c) and c.get("who", "") in ("", b.name)),
@@ -506,6 +563,12 @@ def t_board_status(b, a):
         t = fh["test"]
         out["test"] = {"token": t.get("token"), "answer_by": t.get("answerBy"), "packet": t.get("packet"),
                        "how": "Do the five parts in the packet, then call answer_test with the token and your answers a to e. Answer once."}
+    chk = open_check(b, d)
+    if chk:
+        out["check"] = {"questions": chk["questions"],
+                        "how": "Once for this version of the instructions: call answer_check with one letter, a, b or c, for each question, in order. "
+                               "check_updates then gives the rule for each one you missed. The check never stops your work."}
+    out["instructions"] = contract_note(b, d)
     if isinstance(fh.get("prompts"), list) and fh["prompts"]:
         out["prompts"] = [{"prompt": x.get("prompt"), "card": x.get("card"), "title": x.get("title"), "asked": x.get("asked"), "about": x.get("about")}
                           for x in fh["prompts"] if isinstance(x, dict)]
@@ -623,6 +686,13 @@ def t_how_to_work(b, a):
         out["board"] = str(e)
         return out
     cards = [c for c in d["cards"] if isinstance(c, dict)]
+    # One source: the parts of the board's own contract that read the same for tools and for files.
+    cf = contract_file(b)
+    if isinstance(cf.get("withThePerson"), list):
+        out["with_the_person"] = cf["withThePerson"]
+    if isinstance(cf.get("whenTheCardChanges"), list):
+        out["when_the_card_changes"] = cf["whenTheCardChanges"]
+    out["instructions"] = contract_note(b, d)
     out["yours"] = [brief(c) for c in cards if str(c.get("who") or "").lower() == b.name.lower() and c.get("status") != "done" and not persons(c)]
     out["open"] = [brief(c) for c in sorted((c for c in cards if open_to_helpers(c) and not c.get("who")), key=board_order(d))][:5]
     out["now"] = ("You hold %d card(s). Keep working on the first one in 'yours'." % len(out["yours"])) if out["yours"] else \
@@ -886,6 +956,26 @@ def t_answer_test(b, a):
     return sent(b.write({"testAnswers": [ans]}), {"token": tok})
 
 
+def t_answer_check(b, a):
+    d = b.load()
+    fh = d.get("forHelpers") if isinstance(d.get("forHelpers"), dict) else {}
+    if not isinstance(fh.get("check"), dict):
+        raise Fail("There is no check to answer now. Carry on with your work.")
+    chk = open_check(b, d)
+    if not chk:
+        raise Fail("You already answered this check. Carry on with your work.")
+    n, ans = len(chk["questions"]), a.get("answers")
+    if not isinstance(ans, list) or len(ans) != n:
+        raise Fail("Pass 'answers' as a list with one letter, a, b or c, for each of the %d questions, in order." % n)
+    letters = []
+    for i, v in enumerate(ans):
+        m = re.match(r"\s*([abcABC])(?![a-zA-Z])", v) if isinstance(v, str) else None
+        if not m:
+            raise Fail("Answer %d is not a letter. Pass a, b or c for each question." % (i + 1))
+        letters.append(m.group(1).lower())
+    return sent(b.write({"checkAnswers": [{"rev": chk.get("rev"), "answers": letters}]}), {"answered": n})
+
+
 def t_check_updates(b, a):
     if not b.folder or not os.path.isdir(b.folder):
         raise Fail("No board folder is set.")
@@ -958,6 +1048,8 @@ TOOLS = [
              "steps": {"type": "array", "items": S, "description": "The steps you suggest, most important first."}}, ["prompt"]), t_answer_prompt, True),
     ("answer_test", "Answer the speed test the person started, listed under 'test' in board_status. Do the five parts of its packet and pass a to e.",
      schema({"token": S, "a": S, "b": {"type": "array", "items": S}, "c": S, "d": {"type": "array", "items": S}, "e": S}, ["token"]), t_answer_test, True),
+    ("answer_check", "Answer the one-time check listed under 'check' in board_status: what you would do in each case. Pass one letter, a, b or c, for each question, in order.",
+     schema({"answers": {"type": "array", "items": S, "description": "One letter for each question, in order."}}, ["answers"]), t_answer_check, True),
     ("check_updates", "See what the board did with your changes. Pass file, the name a tool gave you, to read the board's answer to it: applied, held for the person, or rejected, and what to do next.",
      schema({"file": {"type": "string", "description": "The file name a writing tool returned."}}), t_check_updates, False),
 ]

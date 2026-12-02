@@ -1,0 +1,6 @@
+{
+ "about": "One entry for each version of the instructions helpers read. tests/e2e.mjs fails when the board's text no longer matches the entry for its version. See DEVELOPERS.md, 'Changing what helpers read'.",
+ "revs": {
+  "3": { "board": "2.0.0", "contract": "aaa21467", "guide": "a161c67db2cfa20e" }
+ }
+}
