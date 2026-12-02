@@ -2392,7 +2392,10 @@ async function readInbox(){
     if(!CFG.sync.auto){if(!root)waiting.push(name);continue;}
     const plan=planUpdate(r.o,{src:'folder',label:name,fixed:r.fixed});
     if(root)plan.warn.unshift({card:'',text:'This file was next to board.json. Put your files in the inbox folder.'});
+    const open0=new Set([...S.cards.values()].filter(c=>c.status!=='done').map(c=>c.id));
     const res=applyPlan(plan,{auto:true});
+    /* A card a helper finished is named in the toast, with the done chime, so the person hears work land. */
+    const fin=[...open0].map(id=>S.cards.get(id)).filter(c=>c&&c.status==='done');
     if(root){try{const d=await inbox.getDirectoryHandle('done',{create:true});await writeText(d,stampName('moved',name.replace(/\.json$/i,'')),text);await SY.dir.removeEntry(name);}catch(e){}}
     else await moveFile(inbox,'done',name,text);
     await writeResult(name,resultOf(name,plan,res));
@@ -2403,7 +2406,8 @@ async function readInbox(){
     if(res.tested)said.push('a test answer');
     if(res.refused&&!said.length)said.push('nothing: '+(res.refused===1?'a change to a card you own was':res.refused+' changes to cards you own were')+' refused');
     if(!said.length&&plan.acts.length)render();
-    if(said.length){sfx.add();toast('From '+(plan.from||'the inbox')+': '+said.join(', '));}
+    if(fin.length){sfx.done(0);toast('From '+(plan.from||'the inbox')+': finished "'+clip(fin[0].title,60)+'"'+(fin.length>1?' and '+(fin.length-1)+' more':'')+'.');}
+    else if(said.length){sfx.add();toast('From '+(plan.from||'the inbox')+': '+said.join(', '));}
   }
   const before=SY.pending.join('|');SY.pending=waiting;
   if(before!==waiting.join('|'))setSync(SY.state,SY.why);
