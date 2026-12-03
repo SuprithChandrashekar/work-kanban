@@ -22,10 +22,21 @@ On every card a helper may work on, the board names the one thing to do next: re
 
 It also holds helpers to one way of writing. Every note is one of five shapes with labeled lines, written in plain engineering English, with a source behind every number. The board fixes the formatting itself, names each rule a note broke, and draws every note the same way, whichever model wrote it.
 
+## Documentation
+
+| Page | Read it when |
+| --- | --- |
+| This README | You use the board, or you want to know what it does. |
+| [UPGRADING.md](UPGRADING.md) | You run 1.x and want 2.0. Ten minutes, with a backup and a way back. |
+| [CHANGELOG.md](CHANGELOG.md) | You want to know what changed in each release. |
+| [DEVELOPERS.md](DEVELOPERS.md) | You build or check a helper. Every file, field and rule. |
+| [PROTOCOL.md](PROTOCOL.md) | You give a chat assistant standing instructions for step packets. |
+
 ## Contents
 
 - [What you get](#what-you-get)
 - [Quick start](#quick-start)
+- [Upgrading from 1.x](#upgrading-from-1x)
 - [Who works on a card](#who-works-on-a-card)
 - [The assistant panel](#the-assistant-panel)
 - [Live work](#live-work)
@@ -77,6 +88,12 @@ It also holds helpers to one way of writing. Every note is one of five shapes wi
 The first run adds a few sample cards that explain the board. Settings has a button that removes only those. Your own cards stay.
 
 To let helpers work the board, link a folder under Settings, then Folder sync. To let a Claude app work it, add the MCP server below. Then hand a card over: open it and press Hand to Assistant.
+
+## Upgrading from 1.x
+
+Every card carries over. Export a backup, close every tab of the old board, put the new `index.html` where the old one was, and open it in the same browser. Then hand each helper its cards, since 2.0 helpers work only on cards you hand them. A notice lists the cards that need it.
+
+[UPGRADING.md](UPGRADING.md) has the steps, a checklist, fixes for anything that looks wrong, and how to go back. Each release from 1.1.0 on was upgraded to 2.0 to test it.
 
 ## Who works on a card
 
@@ -166,6 +183,8 @@ The panel updates as changes arrive, without a reload. Activity comes from three
 
 The gem button in the top bar opens the looks, and Settings has the same four choices. A look changes shapes, colours, type, motion and effects. It changes nothing about your cards, your helpers or the files in the linked folder.
 
+![The same board in Classic, Glass, Pane in dark, and Arcade](docs/looks.jpg)
+
 | Look | What it is |
 | --- | --- |
 | Classic | Graphite panels and one blue accent. The board as it has always been, and the default. |
@@ -192,6 +211,8 @@ The sheet that opens lists each helper, the cards it holds and the cards still w
 The queue is a list kept in this browser. It is not written on the card, so `board.json` reads the same with or without it, and a helper learns of a card only when you press the button.
 
 In these two looks a card on its way to a helper says where it stands: "Sent, awaiting pickup" until a helper takes it, then "With" and the helper's name.
+
+![Overdrive after a press, listing each helper and the cards waiting for pickup, next to the skins locker](docs/overdrive-locker.jpg)
 
 ### Sound and skins
 
@@ -254,8 +275,8 @@ A helper should not need a long prompt or a strong model to work the board the r
 
 | Where | What a helper finds there |
 | --- | --- |
-| The top of `board.json` | A `forHelpers` block, ahead of the cards: 11 numbered steps, 10 rules, what each next move means, your open prompts, a running speed test, the open cards in the order to take them, the cards each helper holds, and what each lane and area means. A model that reads only the start of the file still gets the rules. |
-| Each card in `board.json` | What a helper may do with it, such as `open`, `held by Atlas` or `the person's own work, leave it`, and its next step. Cards a helper may work on also carry `do`, the one thing to do now, the pathway packet when that is the move, and ready files with the card's id, version and token filled in: `take`, `brief`, `stepAnswer`, `working`, `stepDone`, `note`, `files`, `question`, `blocked`, `team`, `answer` and `finish`. |
+| The top of `board.json` | A `forHelpers` block, ahead of the cards: 11 numbered steps, 11 rules, what each next move means, your open prompts, a running speed test, the open cards in the order to take them, the cards each helper holds, the cards handed back to you, and what each lane and area means. A model that reads only the start of the file still gets the rules. |
+| Each card in `board.json` | What a helper may do with it, such as `open`, `held by Atlas` or `the person's own work, leave it`, and its next step. Cards a helper may work on also carry `do`, the one thing to do now, the pathway packet when that is the move, and ready files with the card's id, version and token filled in: `take`, `brief`, `stepAnswer`, `working`, `stepDone`, `note`, `files`, `question`, `blocked`, `team`, `answer`, `finish`, `handBackNeed` and `handBackDone`. |
 | `AGENTS.md` in the folder | The same steps and rules in plain words, with worked examples and a table of the templates. Some agent tools read a file with this name on their own. |
 | `contract.json` in the folder | The whole of it as data, with a version: the steps, rules and next moves, what each result means, what to do when a card changes mid-work, how to work with you, timing, who writes each field, and the limits. |
 | `inbox/README.txt` | Two lines for a helper that opens the inbox first: read `AGENTS.md`, and look for answers in `results/`. |
@@ -267,7 +288,7 @@ A helper should not need a long prompt or a strong model to work the board the r
 The instructions have a version, and every ready file carries it. So after you replace `index.html` with a newer board, nothing needs re-explaining:
 
 - A helper that still works from the old instructions keeps working. Its next result lists what changed, one sentence each, and `board.json` carries the same list until every helper has caught up.
-- Once for each version, the board asks each helper what it would do in 12 cases, such as a card you own that names it, a change held for you, or a card you parked. Each wrong answer comes back with the rule. The check never stops work.
+- Once for each version, the board asks each helper what it would do in 13 cases, such as a card you own that names it, a change held for you, a card you parked, or a decision only you can make. Each wrong answer comes back with the rule. The check never stops work.
 - You see none of this on the board. Test the assistant lists, for each helper, the version it works from, its check score with the rules it missed, and how many of its files went through clean.
 - A test locks the wording: the instructions cannot change in a release without a new version and a note for helpers that says what is different.
 
@@ -283,7 +304,7 @@ Weak models make the same mistakes again and again. The board fixes a mistake wh
 | --- | --- |
 | Wraps the JSON in a sentence or a code block, or uses curly quotes, comments or a trailing comma | Reads the JSON out of it. |
 | Sends a bare list, one card on its own, or the cards under `tasks`, `items` or `changes` | Reads them as `cards`. |
-| Names fields its own way: `card_id`, `lane`, `assignee`, `comment`, `checklist`, `deadline`, `path` | Reads each as the board's field. It knows 127 other names. |
+| Names fields its own way: `card_id`, `lane`, `assignee`, `comment`, `checklist`, `deadline`, `path` | Reads each as the board's field. It knows 170 other names. |
 | Writes a lane, type or owner in its own words, such as `In progress`, `blocked`, `bug` or `agent` | Uses the matching value. A word it does not know is left out and named in the answer. The card stays where it was. |
 | Writes a date as `12/31/2026`, `Dec 31 2026` or `tomorrow` | Stores it as `YYYY-MM-DD`. |
 | Names a card by its title, or sends the wrong id next to the right title | Uses the card with that title, when one open card has it. |
@@ -579,6 +600,8 @@ An export is a plain JSON file of cards and areas. It never holds the endpoint a
 
 Local storage belongs to one browser profile on one machine. Clearing site data wipes the board, so export a backup now and then. The app bar shows the date of the last one.
 
+Chrome and Edge keep one store for every page opened as a file from the disk. Two copies of `index.html` opened that way in the same browser profile show the same board, wherever they sit. For two separate boards on one computer, use two browser profiles.
+
 If you host the page, give it its own origin. Pages that share an origin can read each other's local storage.
 
 ## Using it at work
@@ -633,13 +656,17 @@ npx playwright install chromium
 npm test
 ```
 
-Two suites run in a real browser.
+Four suites run in a real browser. `npm test` runs them all. Each also runs alone: `npm run test:board`, `test:mcp`, `test:docs` and `test:upgrade`.
 
-`tests/e2e.mjs` drives the page. It checks that the page makes zero network requests on load, that a live server off the lock list receives nothing, that hostile markup in an import or a reply is shown as text, and that the access token never reaches local storage. It feeds the board framed, sloppy, cut-off and wrongly addressed replies and checks where each lands. It runs folder sync end to end, with update files, conflicts, broken files, pausing, a reload, a second tab and the browser asking again, and it checks the live view against helpers that report and helpers that only edit cards. It checks that only a card's holder adds agent notes, that a description rewrite waits, that markup in a note stays text, and that local, Mac and network folder paths each get the right buttons. It reads the built-in instructions back out of `board.json`, `AGENTS.md` and Settings, then plays a weak helper through the folder: prose around the JSON, renamed fields, lanes in plain words, placeholders left in, a stolen card, a whole copy of `board.json`, files in the wrong place and `board.json` edited by hand. Each case must be repaired or held as the tables above say, and each file must get an answer. It feeds the work code a note written the way weak models write, a clean note, notes sent as fields, clashing markers, a Finish on Reported evidence and a non-holder's sources, then checks the stored text, the source records, the drawn card, the brief buttons and the pass rate. It switches the theme by button and by Settings, across a reload and two tabs. For 2.0 it checks that a helper cannot change, finish or claim a card you own, the hold setting, hand over and take back, the helper-name offer, the Both review, links added with Enter and by paste with duplicates and bad links caught, notes for the assistant with Undo, the next move from brief through each pathway step to the card's steps, JSON and `.txt` step answers, blockers raised and cleared, team, questions, prompts with answers, Add as step and Undo, the progress rail, the speed test with helper answers through the page and the folder, and an upgrade from a 1.x board. For the helper contract it checks the lock on the instructions, that the board, the MCP server and `package.json` agree on versions, what a helper on older instructions is told and that it is told once, the one-time check with its corrections, parked cards, cards named for a helper, and that a link being typed is left alone until you act.
+`tests/e2e.mjs` drives the page. It checks that the page makes zero network requests on load, that a live server off the lock list receives nothing, that hostile markup in an import or a reply is shown as text, and that the access token never reaches local storage. It feeds the board framed, sloppy, cut-off and wrongly addressed replies and checks where each lands. It runs folder sync end to end, with update files, conflicts, broken files, pausing, a reload, a second tab and the browser asking again, and it checks the live view against helpers that report and helpers that only edit cards. It checks that only a card's holder adds agent notes, that a description rewrite waits, that markup in a note stays text, and that local, Mac and network folder paths each get the right buttons. It reads the built-in instructions back out of `board.json`, `AGENTS.md` and Settings, then plays a weak helper through the folder: prose around the JSON, renamed fields, lanes in plain words, placeholders left in, a stolen card, a whole copy of `board.json`, files in the wrong place and `board.json` edited by hand. Each case must be repaired or held as the tables above say, and each file must get an answer. It feeds the work code a note written the way weak models write, a clean note, notes sent as fields, clashing markers, a Finish on Reported evidence and a non-holder's sources, then checks the stored text, the source records, the drawn card, the brief buttons and the pass rate. It switches the theme by button and by Settings, across a reload and two tabs. For 2.0 it checks that a helper cannot change, finish or claim a card you own, the hold setting, hand over and take back, the helper-name offer, the Both review, links added with Enter and by paste with duplicates and bad links caught, notes for the assistant with Undo, the next move from brief through each pathway step to the card's steps, JSON and `.txt` step answers, blockers raised and cleared, team, questions, prompts with answers, Add as step and Undo, the progress rail, the speed test with helper answers through the page and the folder, and an upgrade from a 1.x board. For the helper contract it checks the lock on the instructions, that the board, the MCP server and `package.json` agree on versions, what a helper on older instructions is told and that it is told once, the one-time check with its corrections, parked cards, cards named for a helper, and that a link being typed is left alone until you act. It checks the hand back: each way a helper hands a card back, the chip, the filter and the notice, Answer and hand back with an option button, Keep it, Close card, Undo, and that only the holder can do it. It checks that Classic stays as it was in every look, that the stored fonts load with no request, the Arcade HUD, Overdrive with Recall and Undo, and the skins locker.
 
 `tests/mcp.mjs` starts the MCP server against a board in the browser, calls every tool the way a client would, feeds each file it writes back through the board, and checks the result, including refusals, a cut-off reply and read-only mode. For 2.0 it checks that cards you own are refused even with force, that the owner cannot be set, the next move on each card, and `answer_step`, `answer_prompt` and `answer_test` end to end. It also checks `answer_check`, the version in every file the server writes, and the warnings when the server and the board are on different versions. It checks that `how_to_work` names the right card to take, that loose ids and plain-word lanes reach the right card, and that `check_updates` reports applied and held changes in tool terms. It checks that `update_card` sends notes in their shapes with their sources and returns the same rule checks the board applies. It needs Python 3.
 
-The replies in both suites are written by hand. No test runs against a real model. Headless Chrome cannot use a folder a person picks, so the folder tests use a folder private to the browser in its place. Headless Chrome can also be slow to pass browser storage between pages opened from a file, so the checks that need two tabs at once load the board from a small local server, and a reload starts from the storage the board wrote before it.
+`tests/docs.mjs` holds the documentation to the board. It reads the steps, rules, check questions, templates, field names and MCP tools from the running board and server, and fails when a number or a quoted rule in this README or in DEVELOPERS.md no longer matches. It also fails on a link to a file or a heading that does not exist.
+
+`tests/upgrade.mjs` takes every tagged release from the repo's history, fills it with cards the way a helper would, replaces it with the current `index.html` at the same path, and compares every field of every card. It also imports each old export into a new browser profile. It needs the repo cloned with its tags.
+
+The replies in the suites are written by hand. No test runs against a real model. Headless Chrome cannot use a folder a person picks, so the folder tests use a folder private to the browser in its place. Headless Chrome can also be slow to pass browser storage between pages opened from a file, so the checks that need two tabs at once load the board from a small local server, and a reload starts from the storage the board wrote before it.
 
 ## Limits
 
@@ -664,6 +691,7 @@ The replies in both suites are written by hand. No test runs against a real mode
 - Glass and Pane blur what lies behind dialogs. On a slow computer Classic is the lightest look.
 - The stored fonts add about 220 KB to `index.html`.
 - The Overdrive queue lives in one browser. A second browser on the same linked folder sees the cards and not the queue.
+- A 1.x board opened after 2.0 keeps only the fields it knows when it saves. Go back from an export, as [UPGRADING.md](UPGRADING.md#going-back-to-1x) says.
 
 ## License
 

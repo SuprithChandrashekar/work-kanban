@@ -6,9 +6,11 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "test": "node tests/e2e.mjs && node tests/mcp.mjs",
+    "test": "node tests/e2e.mjs && node tests/mcp.mjs && node tests/docs.mjs && node tests/upgrade.mjs",
     "test:board": "node tests/e2e.mjs",
-    "test:mcp": "node tests/mcp.mjs"
+    "test:mcp": "node tests/mcp.mjs",
+    "test:docs": "node tests/docs.mjs",
+    "test:upgrade": "node tests/upgrade.mjs"
   },
   "devDependencies": {
     "playwright": "^1.50.0"
