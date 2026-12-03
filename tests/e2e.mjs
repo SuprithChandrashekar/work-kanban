@@ -1896,6 +1896,90 @@ try {
   await ctx.close();
 } catch (e) { fail++; console.log('  CRASH ' + String((e && e.message) || e).split('\n')[0]); }
 
+// ---------------------------------------------------------------- v2.0: Glass and Arcade in full
+console.log('\n2.0: Glass and Arcade carry their own fonts, the Overdrive dock and the skins locker');
+try {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: 'light' });
+  await ctx.addInitScript(() => {
+    if (localStorage.getItem('wk-cards-v1')) return; const t = new Date().toISOString();
+    const C = (id, o) => ({ id, order: 16, createdAt: t, updatedAt: t, by: 'you', owner: 'you', who: '', area: 'projects', type: 'action', status: 'next', ...o });
+    localStorage.setItem('wk-config-v1', JSON.stringify({ v: 2, ownNote: 1 }));
+    localStorage.setItem('wk-cards-v1', JSON.stringify([C('m1card', { title: 'Mine one' }), C('m2card', { title: 'Mine two' }),
+      C('h1card', { title: 'Held by a helper', owner: 'ai', who: 'Atlas', status: 'doing' }), C('h2card', { title: 'Handed and waiting', owner: 'ai' })]));
+  });
+  const page = await ctx.newPage(); const errs = []; page.on('pageerror', e => errs.push(e.message));
+  await page.goto(URL0); await page.waitForSelector('.card'); await page.waitForTimeout(300);
+  const css = (sel, prop) => page.evaluate(([s, p]) => getComputedStyle(document.querySelector(s))[p], [sel, prop]);
+  const look = async l => { await page.evaluate(v => WorkKanban.look(v), l); await page.evaluate(() => document.fonts.ready); await page.waitForTimeout(350); };
+  const card = id => page.evaluate(i => { const c = window.WorkKanban.board().cards.find(x => x.id === i); return c ? { owner: c.owner, queue: c.queue, who: c.who } : null; }, id);
+  const loaded = fam => page.evaluate(f => [...document.fonts].some(x => x.family.replace(/["']/g, '') === f && x.status === 'loaded'), fam);
+  // nothing comes from the network
+  const lock = await page.evaluate(() => document.querySelector('meta[http-equiv="Content-Security-Policy"]').content);
+  ok(/font-src data:(;|$)/.test(lock), 'the network lock lets a font come from inside the file and from nowhere else', (lock.match(/font-src[^;]*/) || [''])[0]);
+  const sheetText = await page.evaluate(() => document.querySelector('#looks').textContent.replace(/base64,[A-Za-z0-9+/=]+/g, ''));
+  ok(!/url\(\s*["']?(https?:)?\/\//i.test(sheetText) && !/@import/.test(sheetText), 'no look asks the network for a font, an image or a sheet');
+  // Classic is untouched by the two looks
+  ok(await page.locator('#od').isHidden() && await page.locator('.aura').isHidden() && await count(page, '.chip.queue') === 0, 'Classic has no Overdrive dock, no backdrop layer and no flow chips');
+  ok(await page.locator('.chip.who', { hasText: '@Atlas' }).count() === 1, 'Classic names the helper that holds a card the way it always did');
+  await page.locator('.card', { hasText: 'Mine one' }).click(); await page.waitForSelector('#sheet.open');
+  ok(await count(page, '#f-queue') === 0 && await count(page, '#hand') === 1 && await count(page, '#take-back') === 0, 'in Classic a card of your own offers the one hand-over button and nothing else');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(350);
+  await page.click('#sound'); await page.waitForTimeout(200);
+  ok(!(await page.locator('#lksheet').getAttribute('class')).includes('open'), 'in Classic the speaker button still only turns sound on and off');
+  await page.click('#sound'); await page.waitForTimeout(150);
+  // Glass
+  await look('glass');
+  const faces = await page.evaluate(() => [...document.fonts].map(f => f.family.replace(/["']/g, '')));
+  ok(faces.includes('Inter') && (await css('.card h3', 'fontFamily')).includes('Inter'), 'Glass uses the computer\'s own interface font and falls back to the Inter stored in the file', await css('.card h3', 'fontFamily'));
+  ok(await css('#sheet', 'borderLeftWidth') === '0px' && parseFloat(await css('.card-type', 'letterSpacing')) < 0, 'a Classic rule the original also wrote is switched off in Glass, so nothing of it shows through', await css('#sheet', 'borderLeftWidth') + ' / ' + await css('.card-type', 'letterSpacing'));
+  ok(await page.locator('#od').isVisible() && (await page.locator('#od').textContent()).startsWith('Overdrive'), 'Glass has the Overdrive dock');
+  const chips = (await page.locator('.chip.queue').allTextContents()).join(' | ');
+  ok(chips.includes('With Atlas') && chips.includes('Sent, awaiting pickup') && await count(page, '.chip.who') === 0, 'a card on its way to a helper says where it stands', chips);
+  await page.locator('.card', { hasText: 'Mine one' }).click(); await page.waitForSelector('#f-queue');
+  await page.click('#f-queue'); await page.waitForTimeout(250);
+  ok((await page.textContent('#f-queue')).startsWith('Queued') && await page.locator('.card', { hasText: 'Mine one' }).locator('.chip.queue', { hasText: 'Queued for Overdrive' }).count() === 1, 'a card of your own can be queued for Overdrive from its dialog');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+  ok((await page.locator('#od').getAttribute('class')).includes('hot') && await page.locator('#od b').textContent() === '1', 'the dock lights up and counts the queued cards');
+  const before = await card('m1card'), raw = JSON.stringify(await page.evaluate(() => window.WorkKanban.board()));
+  ok(before.owner === 'you' && before.queue === false && !/armed|overdrive/i.test(raw) && (await page.evaluate(() => localStorage.getItem('wk-armed'))).includes('m1card'), 'the queue is kept in this browser: the card is still yours and a helper reads nothing new');
+  await storeBarrier(page); await page.reload(); await page.waitForSelector('.card'); await page.waitForTimeout(350);
+  ok(await page.locator('#od b').textContent() === '1', 'the queue survives a reload');
+  await page.click('#od'); await page.waitForSelector('#odsheet.open'); await page.waitForTimeout(250);
+  ok((await card('m1card')).owner === 'ai' && (await page.textContent('.odstat')).startsWith('Handed over 1 card') && await page.evaluate(() => localStorage.getItem('wk-armed')) === null, 'one press of Overdrive hands every queued card over', await page.textContent('.odstat'));
+  ok((await page.textContent('#od-recall')).includes('2 waiting'), 'the sheet counts the cards no helper holds yet', await page.textContent('#od-recall'));
+  await page.click('#od-recall'); await page.waitForTimeout(350);
+  ok((await card('m1card')).owner === 'you' && (await card('h2card')).owner === 'you' && (await card('h1card')).owner === 'ai', 'Recall takes back the cards no helper holds and leaves a held card with its helper');
+  ok((await toastText(page)).includes('Recalled 2') && await count(page, '.toast .tb') === 1, 'Recall can be undone from its message');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+  // the skins locker
+  await page.click('#sound'); await page.waitForSelector('#lksheet.open'); await page.waitForTimeout(200);
+  ok(await count(page, '.lk-card') === 5 && await count(page, '#lk-lv button') === 3 && await count(page, '.lk-pad') === 12 && await count(page, '#lk-viz') === 1, 'in Glass the speaker button opens the skins locker: five skins, three levels, a pad for every sound');
+  await page.click('.lk-card[data-k="arclight"]'); await page.waitForTimeout(200); await page.click('#lk-equip'); await page.waitForTimeout(300);
+  ok(await page.evaluate(() => localStorage.getItem('wk-sfx')) === 'arclight' && (await page.textContent('#lk-equip')).includes('Equipped'), 'a skin is equipped from the locker and remembered');
+  await page.locator('#lk-lv button').first().click(); await page.waitForTimeout(150);
+  await page.locator('#lk-range').fill('30'); await page.waitForTimeout(150);
+  ok(await page.evaluate(() => localStorage.getItem('wk-sfx-lv')) === '1' && await page.evaluate(() => localStorage.getItem('wk-vol')) === '30', 'the skin level and the volume are remembered');
+  for (const t of ['Coin', 'Done', 'Streak x5', 'Level up', 'Overdrive']) { await page.locator('.lk-pad', { hasText: t }).first().click(); await page.waitForTimeout(60); }
+  ok((await page.locator('#streak').getAttribute('class')).includes('show'), 'every pad plays with sound off and without an error');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+  await page.click('#look-btn'); await page.waitForSelector('#pick-looks');
+  ok(await count(page, '#pick-looks .look-opt') === 4 && await page.locator('#pick-looks .look-opt[aria-pressed="true"] b').textContent() === 'Glass', 'the looks button in the top bar offers the same four looks');
+  await page.locator('#pick-looks .look-opt', { hasText: 'Arcade' }).click(); await page.evaluate(() => document.fonts.ready); await page.waitForTimeout(400);
+  // Arcade
+  ok(await page.evaluate(() => document.documentElement.getAttribute('data-look')) === 'arcade' && await loaded('Barlow Condensed') && await loaded('Barlow'), 'Arcade reads in the Barlow fonts stored in the file');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+  ok(await page.locator('.aura').isVisible() && await count(page, '.bar.hud #medal.medal') === 1 && await count(page, '#hud-stats .stat') === 6 && await page.locator('#od').isVisible(), 'Arcade builds its HUD: the medal, the XP bar, six tags, the backdrop and the dock');
+  ok((await css('.col-name', 'fontFamily')).includes('Barlow Condensed') && await css('.col-name', 'fontWeight') === '800' && await css('.col-name', 'textTransform') === 'uppercase', 'Arcade headings are the heavy narrow capitals of the original', await css('.col-name', 'fontFamily'));
+  await page.locator('.card', { hasText: 'Mine two' }).click(); await page.waitForSelector('#sheet.open'); await page.waitForTimeout(200);
+  ok(await css('.mv[aria-pressed="true"]', 'fontWeight') === '800' && await css('.sheet-head', 'display') !== 'none' && await count(page, '#f-queue') === 1, 'the card dialog takes the original shapes, with nothing of Classic over them', await css('.mv[aria-pressed="true"]', 'fontWeight'));
+  await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+  await look('classic');
+  const left = (await page.locator('.chip').allTextContents()).join(' | ');
+  ok(await page.locator('#od').isHidden() && !/Queued for Overdrive|awaiting pickup|With Atlas/.test(left) && left.includes('@Atlas') && await css('.card', 'borderTopLeftRadius') === '8px', 'back on Classic the dock and the flow chips are gone, and a queued card is simply yours', left);
+  ok(errs.length === 0, 'no script errors', errs.join(' ; '));
+  await ctx.close();
+} catch (e) { fail++; console.log('  CRASH ' + String((e && e.message) || e).split('\n')[0]); }
+
 await browser.close(); server.close(); stat.close();
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -897,7 +897,7 @@ A file named `connector.local.js` next to `index.html` runs inside the board pag
 
 The network lock in `index.html` applies to this file too.
 
-The look, the sound set and the header figures "Hours back" and "Handled for you" belong to the person's browser. `board.json`, `contract.json` and `AGENTS.md` say nothing about them, and no update file can set them. A helper does not report hours saved. The board counts closed steps, saved files and agent notes from the cards.
+The look, the sound set, the Overdrive queue and the header figures "Hours back" and "Handled for you" belong to the person's browser. `board.json`, `contract.json` and `AGENTS.md` say nothing about them, and no update file can set them. Overdrive is a way for the person to hand several cards over with one press. A queued card is not marked on the card itself, so a helper sees it only once it is handed over, as an ordinary card with `owner` set for helpers. The card field `queue` is not this list and stays as documented above. A helper does not report hours saved. The board counts closed steps, saved files and agent notes from the cards.
 
 Page code can also hand a file to the board's Import button. A file that arrives there without a person having clicked Import in the last few minutes is applied with the update file rules above, without opening the review. Changes that need a decision are held and listed, as with folder sync, and the same held change is listed once however often it is fed. A file a person picks still opens the review.
 
