@@ -53,10 +53,10 @@ It also holds helpers to one way of writing. Every note is one of five shapes wi
 | --- | --- |
 | Board | Six lanes: Inbox, Up next, In progress, Waiting on, Later, Done. Drag cards between them, or press and hold on a touch screen. |
 | Cards | Area, type, checklist steps, due date, value at stake, any number of links, notes for the assistant, who holds the next step, and the folder that holds the card's files. |
-| Owners | You, the assistant, or both. Helpers work only on cards you hand them. The board refuses their changes to your own cards and leaves the move to Done on shared cards to you. |
+| Owners | You, the assistant, or both. Helpers work only on cards you hand them. The board refuses their changes to your own cards and leaves the move to Done on shared cards to you. A helper hands a card back to you when it needs you or when its work is done. |
 | Assistant panel | Six jobs: what the helper finished and plans next, your notes for it, its status with blockers and who did what, what it needs from you, one-click suggestions with a prompt box and Undo, and a speed test of the whole agent team. |
 | Agent notes | A read-only box on each card where the helper holding it reports back, kept apart from your own description. |
-| Views | Group by status, area or owner. Filter by overdue, due this week, the assistant's queue, or one area. |
+| Views | Group by status, area or owner. Filter by overdue, due this week, the assistant's queue, the cards handed back to you, or one area. |
 | Live work | Every card someone is working on shows who and which step. A panel lists what each helper is doing and what just finished. |
 | Helpers | Folder sync and an MCP server let scripts, agents and Claude apps claim cards, report steps and write results. |
 | Built-in instructions | Numbered steps and rules, plus filled-in files for each card, inside `board.json`, in `AGENTS.md` and in Settings. Each file a helper sends gets an answer saying what happened and what to do next. |
@@ -93,6 +93,26 @@ Every card has an owner, and only you set it.
 - A helper's change to a card you own is refused, and its answer says why. Settings has "Hold for my review" for the change to wait for you instead.
 - Helpers never change the owner, a title, your description or your notes for the assistant.
 - After an upgrade from 1.x, the board lists your cards that name a helper but are still yours, each with a Hand over button.
+
+### When a helper hands a card back
+
+A helper gives a card back to you when it needs something from you, and when its work on the card is done. The owner becomes you, "Next step with" empties, and the card says why.
+
+| The helper | What it sends | What you see |
+| --- | --- | --- |
+| Needs an answer, a decision, data, access or a check | A question or a blocked note, or a hand back with what it needs | A "Needs you" chip with the helper's name, its question or request, and the options it offered |
+| Finished the card | Its finish note | A "Done" chip and its outcome |
+| Finished its part, but not the card | A hand back with what you should check | The same "Done" chip. The card stays open. |
+
+- A question, blocked or finish note counts as a hand back even when the helper forgets to say so. The helper's answer from the board tells it.
+- A notice above the board counts the cards that came back and why. "Show" and the "Back to you" filter list only those. A card that comes back through the folder also gets a message and a sound.
+- Open the card and the box at the top says what the helper needs. A question's options are buttons that write your answer for you.
+- "Answer and hand back" saves your answer as a note for the helper and gives the card to the same helper, with the owner it had before. The message has Undo.
+- "Keep it" makes the card yours for good and clears that helper's blocker. On finished work, "Close card" moves it to Done and "Got it" marks it seen.
+- The helper's next move starts with your answer. Until you hand the card back, the board refuses every change a helper sends for it.
+- Only the helper holding a card can hand it back.
+
+![A card a helper handed back, with its question, the options as buttons and Answer and hand back](docs/hand-back.png)
 
 ## The assistant panel
 
@@ -399,7 +419,8 @@ On Windows use `python` as the command and double every backslash in the paths. 
 | `list_cards` | Cards filtered by lane, holder, area, text, or only those open to this helper. |
 | `get_card` | One card in full: your description, notes for the assistant, links, agent notes, steps, blockers, team, folder and files, holder, and the one thing to do next. |
 | `take_card` | Claims a card: puts the helper's name on it and moves it to In progress. Refuses a card you own or someone else holds. |
-| `update_card` | Changes a card the helper holds: adds a note in one of the five shapes with its sources, sets the folder and files, adds or ticks steps, adds links, names the agents it called, moves it, finishes it. Returns the rule checks the note broke. Refuses a card you own. |
+| `hand_back` | Gives a card back to you: `need` when the helper needs you, `done` when its work is done, with one sentence of what it needs or what you should check. |
+| `update_card` | Changes a card the helper holds: adds a note in one of the five shapes with its sources, sets the folder and files, adds or ticks steps, adds links, names the agents it called, moves it, finishes it. Returns the rule checks the note broke. Refuses a card you own. `hand_back` on it gives the card back to you in the same call. |
 | `add_card` | Adds a new card. |
 | `report_activity` | Tells the live view what the helper is doing, on behalf of itself or another helper. |
 | `next_steps` | The next pathway steps as ready packets, highest priority first. |

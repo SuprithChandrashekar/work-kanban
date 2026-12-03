@@ -67,7 +67,7 @@ The board writes its instructions in four places, so a helper meets them whateve
 "forHelpers": {
   "readFirst": "You are a helper on this board. Follow \"steps\" in order and obey \"rules\". AGENTS.md in this folder says the same in more words.",
   "steps": ["1. Read board.json. Read \"forHelpers\" first. It is at the top.", "2. Use one name for yourself, every time. ..."],
-  "contract": { "rev": 3, "board": "2.0.0", "hash": "aaa21467", "stamp": "Put \"contract\": 3 in every file you send. The templates already have it.", "full": "AGENTS.md and contract.json in this folder say all of it. ..." },
+  "contract": { "rev": 4, "board": "2.0.0", "hash": "ffa231cf", "stamp": "Put \"contract\": 4 in every file you send. The templates already have it.", "full": "AGENTS.md and contract.json in this folder say all of it. ..." },
   "rules": ["Change only your own cards and the one card you take. A card whose \"owner\" is \"you\" belongs to the person. ...", "..."],
   "whereToWrite": "Write each file into the \"inbox\" folder next to board.json. Read the answer in the \"results\" folder.",
   "test": { "token": "WK-7Q2MXA", "answerBy": "2026-12-01T15:09:05.000Z", "packet": "WK PACKET WK-7Q2MXA ...", "template": { "from": "YOUR NAME", "testAnswers": [ { "token": "WK-7Q2MXA", "a": "THE WORD" } ] } },
@@ -75,6 +75,7 @@ The board writes its instructions in four places, so a helper meets them whateve
   "moves": { "take": "Nobody holds the card. Take it. Template: take.", "brief": "...", "packet": "...", "work": "...", "finish": "...", "answer": "...", "wait": "..." },
   "open": [ { "id": "c1a2b3", "title": "Weekly status report", "status": "next", "due": "", "do": "take", "next": "Collect the numbers" } ],
   "held": { "Atlas": [ { "id": "c7f8a9", "title": "Root cause on the repeat defect", "status": "doing", "due": "2026-12-04", "do": "packet", "next": "Pareto by failure mode" } ] },
+  "handedBack": { "why": "These cards are back with the person. Send nothing for them. ...", "cards": [ { "id": "c4d5e6", "title": "Pick the test lot", "by": "Atlas", "why": "need", "ask": "Test lot A or lot B first?", "at": "2026-12-03T14:04:10.000Z" } ] },
   "lanes": { "inbox": "not ready, leave it", "next": "ready to start", "doing": "someone is on it", "waiting": "waiting on the name in who, leave it", "later": "parked, leave it", "done": "finished, leave it" },
   "areas": [ { "key": "quality", "name": "Quality" } ],
   "exampleFileName": "20261201-1504-atlas-take.json"
@@ -92,6 +93,7 @@ The board writes its instructions in four places, so a helper meets them whateve
 | `moves` | What each value of a card's `do` means, and the template it uses. |
 | `open` | Up to 20 cards a helper may take now, in the order to take them: overdue first, then by due date, then In progress before Up next. Only cards the person handed over appear here. `do` is the card's next move. `next` is the card's first unticked step. |
 | `held` | Each name in `who` with the cards it holds, Done and cards the person owns left out. A helper finds its own cards here. |
+| `handedBack` | Only while there are any: up to 20 cards a helper handed back that the person has not acted on yet, with who handed each back, why and what it asked. Helpers send nothing for them. See "Handing a card back". |
 | `lanes`, `areas` | What each lane means for a helper, and the area keys with their names. |
 | `exampleFileName` | A file name in the pattern the rules ask for, made at the time of writing. |
 
@@ -244,7 +246,8 @@ A manual export from Settings has the same shape with `"kind": "export"` and no 
 | `context` | list of `{ "id": "N1", "t": time, "text": text }` | Notes for the assistant: the person's own rough notes and links on the card, up to 50. Read them before you start. Helpers never write them. |
 | `blockers` | list of `{ "id": "B1", "t", "by", "text", "need", "done", "how" }` | Raised by a helper's blocked note: `text` is its Situation, `need` its Request. `done` is set when it clears. Read only. |
 | `team` | list of `{ "name", "did", "by", "t" }` | Agents a helper called for this card and what each did, as the helper reported. |
-| `track` | `{ "h", "k", "b", "f", "by" }` | When the card was handed over, taken, briefed and finished, and by whom. The speed test reads it. Read only. |
+| `track` | `{ "h", "k", "b", "f", "r", "by" }` | When the card was handed over, taken, briefed, finished and handed back (`r`), and by whom. The speed test reads it. Read only. |
+| `back` | `{ "why", "ask", "by", "at", "was", "from", "end", "res", "reply", "n" }` | Only on a card a helper handed back. `why` is `need` or `done`, `ask` what the helper needs or what the person should check, `by` the helper, `at` when, `was` the owner before, `from` what did it (`handBack`, `question`, `blocked`, `finish` or `done`). When the person acts, `end` is the time and `res` is `answered`, `returned`, `kept` or `closed`. `reply` and `n` are the person's answer and its note in `context`. Read only. |
 | `mesh` | object | Pathway and step results. Read it, do not write it. |
 | `updatedAt` | time | When the card last changed. Send it back as `base`. |
 | `ext` | object or null | Where the last outside change came from. Read only. |
@@ -285,6 +288,24 @@ The person hands a card over with "Hand to Assistant" on the card, the Owner con
 
 A Settings choice, "Helper changes to cards you own", can hold those changes for the person's review instead of refusing them.
 
+### Handing a card back
+
+The other way round: a helper gives a card back to the person. It is the only way a helper changes `owner`, and it only ever sets it to `you`.
+
+| `why` | When | What sends it |
+| --- | --- | --- |
+| `need` | The helper needs something from the person: an answer, a decision, data, access or a check. | `"handBack": "need"` on the card. The question and blocked templates carry it. So does `handBackNeed`, with `ask`. |
+| `done` | The helper's work on the card is done, or its part of it. | `"handBack": "done"`. The finish template carries it. `handBackDone` sends it without closing the card, with `ask`, what to check. |
+
+- The value can be `"need"`, `"done"`, or `{ "why": "need", "ask": "One sentence." }`. A sentence in place of `why` is read as `need` with that sentence as `ask`. Other words such as `blocked`, `question`, `finished` or `review` are read too.
+- Without `ask`, the board takes it from the note in the same change: a question's Question, a blocked note's Request, a finish note's Outcome.
+- A question, blocked or finish note from the holder, or a move to `done`, hands the card back even without `handBack`. The result lists that under `repaired`.
+- Only the helper in `who` can hand a card back. On a card nobody holds, any helper can. On a card the person owns, `handBack` is left out with a note.
+- The board sets `owner` to `you`, empties `who`, writes `back` and `track.r`, and logs it for the live view. Blockers stay open: they are what the person is asked about. On a shared card, a finish still waits for the person's review.
+- The person answers in the card and hands it back. That restores the owner from `back.was`, puts the helper back in `who`, adds the answer to `context` as a new note, and fills `back.end`, `res`, `reply` and `n`. The hand-over clock in `track` carries on, so the speed test does not count it as a new hand-over.
+- Until the helper sends anything else for the card, its `forHelpers.say` starts with the answer. The MCP server's `get_card` also returns it as `answer`.
+- "Keep it" sets `res` to `kept` and clears that helper's open blockers. Moving the card to Done sets `res` to `closed`.
+
 A new card a helper adds is the person's unless the helper sets `owner`, or names a holder in `who`, which makes it the assistant's.
 
 ## Update files
@@ -320,7 +341,7 @@ Write the file under another name first, such as `20261201-1504-ada.tmp`, and re
 | `replies` | Answers to step packets, as framed text. See "Step packets". |
 | `stepAnswers` | Answers to step packets, as JSON: `{ "token": "WK-K4D7TR", "summary": "...", "items": [ { "text": "...", "why": "..." } ], "unknown": [ "..." ] }`. See "Step packets". |
 | `answers` | Answers to the person's prompts: `{ "prompt": "P3", "reply": "...", "steps": [ "..." ] }`. See "Prompts from the person". |
-| `checkAnswers` | Answers to the one-time check: `{ "rev": 3, "answers": ["b", "b", "a", "..."] }`, one letter for each question. See "The helper contract". |
+| `checkAnswers` | Answers to the one-time check: `{ "rev": 4, "answers": ["b", "b", "a", "..."] }`, one letter for each question. See "The helper contract". |
 | `contract` | Not a list. The version of the instructions the file was written from, a number, next to `from`. Every template carries it. |
 | `testAnswers` | Answers to a running speed test: `{ "token": "WK-7Q2MXA", "a": "...", "b": [ ], "c": "...", "d": [ ], "e": "..." }`. See "The speed test". |
 
@@ -341,7 +362,8 @@ A `.txt` file that holds a packet's reply frame, from the `ACK` line to the `END
 - `addLinks` is a list of https links to add. Links already on the card are not added twice, a link with a template word in capitals is left out, and only the person removes a link.
 - `team` is a list of `{ "name": "Scout", "did": "Pulled the area numbers" }`, one for each agent the helper called for the card. The person sees who worked on what.
 - `unblock` is a blocker id such as `"B1"`, a list of them, or `"all"`. Reporting work on the card again, by activity, a ticked step or an update note, clears the helper's own blockers too.
-- To finish a card, send `"status": "done"`. The board records the finish.
+- To finish a card, send `"status": "done"`. The board records the finish and hands the card back to the person.
+- `handBack` gives the card back to the person: `"need"`, `"done"`, or `{ "why": "need", "ask": "One sentence." }`. See "Handing a card back".
 - There is no delete. Move a card to `later` or `done`, or leave a note for the person.
 
 ### Adding a card
@@ -430,9 +452,9 @@ The board writes one answer for each file it reads, to `results/<file name witho
 | `refused` | Every change in the file was for a card the person owns. `refused` lists those cards. Do not send them again. |
 | `rejected` | The file could not be read. It is in `inbox/rejected/`. |
 
-`contract` says which version of the instructions the file was written from and which one the board is at, as `{ "yours": 2, "current": 3 }`. When the file is behind, it also holds `changed`, the list of what is different, and `next` starts with an order to read it. A helper is told once for each version, and again after a week if it is still behind.
+`contract` says which version of the instructions the file was written from and which one the board is at, as `{ "yours": 3, "current": 4 }`. When the file is behind, it also holds `changed`, the list of what is different, and `next` starts with an order to read it. A helper is told once for each version, and again after a week if it is still behind.
 
-`notes` lists what was wrong in the file and how to write it next time. `repaired` lists what the board fixed on its own. `refused` lists cards the person owns that the file tried to change. `next` is always one instruction, and a helper that does what it says stays on track. When the file was about a card the helper may work on, `next` ends with that card's next move, and `nextMove` gives it as fields.
+`notes` lists what was wrong in the file and how to write it next time. `repaired` lists what the board fixed on its own. `refused` lists cards the person owns that the file tried to change. For a card a helper handed back, its `why` says so. A hand back shows in `applied` as "handed the card back to the person", and `next` then says to leave the card until it comes back. `next` is always one instruction, and a helper that does what it says stays on track. When the file was about a card the helper may work on, `next` ends with that card's next move, and `nextMove` gives it as fields.
 
 A file still in `inbox/` with no answer after a minute means no board tab is open. It is read when the board opens.
 
@@ -828,8 +850,9 @@ Everything a helper must know to drive the board is one table in the board's cod
 | `changes` | For each version, what is different for a helper and what to do about it. Newest first. |
 | `steps`, `rules`, `moves` | The loop, the bans and the next moves, as in `board.json`. |
 | `outcomes` | Each result outcome, what it means and the one thing to do after it. |
-| `whenTheCardChanges` | What to do when a card is deleted, taken back, given to someone else, parked, edited or finished while a helper works on it. |
-| `withThePerson` | Nine rules, H1 to H9, for working with the person: the person decides, ask once, report what changed, bad news first, no claims without work, no rewriting their words, no new permissions, no secrets. |
+| `whenTheCardChanges` | What to do when a card is deleted, taken back, handed back, returned with an answer, given to someone else, parked, edited or finished while a helper works on it. |
+| `withThePerson` | Ten rules, H1 to H10, for working with the person: the person decides, ask once, report what changed, bad news first, no claims without work, no rewriting their words, no new permissions, no secrets, and hand the card back the moment you need the person or are done. |
+| `handBack` | When to hand a card back, how to send it, what the board does, and what a helper finds when the card comes back. |
 | `withOtherAgents` | Rules for a helper that runs other agents, or one program that writes files for several. |
 | `beforeYouSave` | Six checks on a file before it is saved. |
 | `timing` | How long to wait for a result, when to read again, when to report on a long step, in seconds and in sentences. |
@@ -841,20 +864,20 @@ Everything a helper must know to drive the board is one table in the board's cod
 
 ### Versions
 
-Every template carries `"contract": 3` after `from`, so each file says which instructions it was written from. Nothing depends on it: a file with no number, or an old one, is applied the same way.
+Every template carries `"contract": 4` after `from`, so each file says which instructions it was written from. Nothing depends on it: a file with no number, or an old one, is applied the same way.
 
 - The board keeps, for each helper, the last version it sent, when it was last seen, and how its files fared.
-- A file from an older version gets `contract.changed` in its result: what is different since that version, one sentence each. A file with no number gets the lists of the last two versions, since it may come from a helper built for any older board. The helper is told once for each version.
+- A file from an older version gets `contract.changed` in its result: what is different since that version, one sentence each. A file with no number gets every list since version 1, since it may come from a helper built for any older board. The helper is told once for each version.
 - While a helper seen in the last 7 days is behind, `forHelpers.contract` in `board.json` lists the same changes, so a helper that reads only `board.json` meets them too. When every helper sends the current number, the list goes.
 
 A helper built for an older board therefore keeps working after the board is replaced, and learns what changed from the two files it already reads.
 
 ### The one-time check
 
-Once for each version, the board asks every helper what it would do in 12 cases, such as a card the person owns that names the helper, a held change, a parked card, a missing fact, or a card whose owner changed mid-work. `forHelpers.check` holds the questions, the names that answered, and a template:
+Once for each version, the board asks every helper what it would do in 13 cases, such as a card the person owns that names the helper, a held change, a parked card, a missing fact, a card whose owner changed mid-work, or a decision only the person can make. `forHelpers.check` holds the questions, the names that answered, and a template:
 
 ```json
-{ "from": "Atlas", "contract": 3, "checkAnswers": [ { "rev": 3, "answers": ["b", "b", "a", "b", "c", "b", "c", "a", "b", "b", "a", "b"] } ] }
+{ "from": "Atlas", "contract": 4, "checkAnswers": [ { "rev": 4, "answers": ["b", "b", "a", "b", "c", "b", "c", "a", "b", "b", "a", "b", "b"] } ] }
 ```
 
 - The result gives the score, and for each miss the right letter and the rule behind it.
@@ -907,7 +930,7 @@ Page code can also hand a file to the board's Import button. A file that arrives
 
 A model behind an MCP client does not write files, so the server says the board's instructions again in tool calls:
 
-- `how_to_work` returns eleven numbered steps and eight rules that name a tool for every action, who may work on a card by its owner, what each next move means, the cards this helper holds, up to five open cards in the board's order, and one line saying what to do now. With `file_guide` it also returns `AGENTS.md`, marked as the guide for helpers that write files.
+- `how_to_work` returns eleven numbered steps and nine rules that name a tool for every action, who may work on a card by its owner, what each next move means, the cards this helper holds, up to five open cards in the board's order, and one line saying what to do now. With `file_guide` it also returns `AGENTS.md`, marked as the guide for helpers that write files.
 - The server's MCP instructions tell the client to call `how_to_work` first and never to write into the folder itself. `board_status` starts with the same pointer.
 - `get_card` adds `for_you`, the card's `state` from `board.json`, its `next_step`, `do` and `say`, the card's next move in tool terms, `packet` when the move is a pathway step, and `what_to_do`, one sentence such as "Nobody holds the card. Call take_card." It returns `context`, `links`, open `blockers`, `team` and the person's open `prompts` about the card, and leaves out the file templates.
 - `board_status` lists `open` cards with their next move, the person's `prompts`, and a running `test`, with a line on how to answer each.
@@ -916,6 +939,7 @@ A model behind an MCP client does not write files, so the server says the board'
 - Every file the server writes carries `contract`, the version of the board's instructions the server was written for. `board_status` and `how_to_work` return `instructions` with the server's version and the board's. When the board is newer, they add a warning to replace `work_kanban_mcp.py` and `changed`, what is different, read from `contract.json`. When the board is older or states no version, the warning names `index.html` instead.
 - `board_status` shows `check`, the one-time check, to a helper that has not answered it. `answer_check` takes one letter for each question. `how_to_work` passes on `with_the_person` and `when_the_card_changes` from `contract.json`, so those rules have one source.
 - `update_card` takes `add_links`, https only, `team`, the agents the helper called, and `unblock`.
+- `hand_back` gives a card back to the person, with `why`, `need` or `done`, and `ask`, one sentence. `update_card` takes `hand_back` and `ask` too, and says in its answer when a question, blocked or finish note will hand the card back. `board_status` lists the helper's cards that are with the person as `with_the_person`, and the writing tools refuse changes to them. When a card comes back, `get_card` returns the person's answer as `answer` and puts it first in `what_to_do`.
 - Every writing tool returns the file it wrote and says to call `check_updates` with that file in about 20 seconds. `check_updates` then returns the board's answer from `results/`, with its `next` line said in tool terms, or says the file still waits or was never written.
 - A card can be named by its id in quotes, with a `#`, in another case, or by its exact title. Part of a title gets back up to three likely cards with their ids. Lanes and activity states in plain words, such as `In progress` or `stuck`, are read as the board reads them.
 - Each refusal says what to do instead. A card someone else holds says to leave it and find another with `list_cards`. A change to `note` says to pass the text as `add_note`. Taking a card it already holds writes nothing and says to keep going.
@@ -945,6 +969,7 @@ It uses only the Python standard library and opens no network connection. Its up
 - The board's storage in the browser keeps its names, so an existing board carries over when `index.html` is replaced with a newer copy. 2.0 adds `wk-prompts-v1`, `wk-tests-v1`, `wk-testrun-v1` and `wk-helpers-v1`.
 - In 2.0 the owner is enforced. A helper's change to a card whose owner is `you` is refused, where before it applied. Naming a helper in `who` no longer hands such a card over. A helper never sets `owner`, `title` or `context`. A move to `done` on a card owned by `both` waits for the person. Helpers written for 1.6 keep working on cards the person hands them, with the same templates.
 - In 2.0 a card has `links`. A card from before 2.0 keeps its one `url` as its first link, and `url` and `src` stay on every card, copied from the first link.
+- In 2.0 a helper hands a card back to the person when it needs them or when its work is done, and a question, blocked or finish note does it too. A helper built for 1.6 that sends those notes gets the card taken off it at that point, where before it kept the card. Its result says so, once, with the list of what changed. The instructions are at version 4.
 - In 2.0 the default connection in Settings is the agent team. A board set to the paste bridge, the 1.x default, moves to the agent team once. The paste bridge is still there as "Chat app, copy and paste".
 
 ## Troubleshooting
@@ -952,6 +977,8 @@ It uses only the Python standard library and opens no network connection. Its up
 | What you see | What to check |
 | --- | --- |
 | `board.json` stops changing | A board tab is open, sync is not paused, and the app bar does not say sync stopped. |
+| A card left a helper with no move from the person | The helper handed it back. `back` on the card says why. The person answers in the card, or presses Hand to Assistant, and it goes back to the same helper. |
+| A helper keeps asking about a card it handed back | It reads `forHelpers.handedBack` and the refusal in its result. Both say to send nothing until the card comes back. Point it at the hand-back rules in `AGENTS.md`. |
 | An update file stays in `inbox/` | The name ends in `.json`, the file is complete, and the board is not set to "Ask me first". |
 | An update file lands in `inbox/rejected/` | It is valid JSON and has a `cards`, `activity`, `replies`, `stepAnswers`, `answers` or `testAnswers` list, or it is a `.txt` holding a packet's ACK to END frame. |
 | A helper's changes come back `refused` | The card's owner is `you`. Hand the card over on the board, or set Owner to the assistant or Both. |

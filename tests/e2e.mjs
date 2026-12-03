@@ -72,6 +72,9 @@ const chipOf = (page, title) => page.locator('.card', { hasText: title }).locato
 // Set the owner of sample cards the way a person would in another tab: the board merges the change in.
 const own = (page, titles, owner = 'ai') => page.evaluate(([t, o]) => { const k = 'wk-cards-v1', a = JSON.parse(localStorage.getItem(k)); for (const c of a) if (!t || t.includes(c.title)) c.owner = o; localStorage.setItem(k, JSON.stringify(a)); window.dispatchEvent(new StorageEvent('storage', { key: k })); }, [titles, owner]).then(() => page.waitForTimeout(150));
 const MEET = 'Hand a card to the assistant';
+// 2.0: a helper's question, blocked or finish note hands the card back to the person. A test that goes on writing to the
+// same card gives it back first, the way the person would with Answer and hand back.
+const giveBack = async (page, title, who, owner = 'ai') => { await storeBarrier(page); await page.evaluate(([t, w, o]) => { const k = 'wk-cards-v1', a = JSON.parse(localStorage.getItem(k)); for (const c of a) if (c.title === t) { c.owner = o; c.who = w; delete c.back; c.updatedAt = new Date().toISOString(); } localStorage.setItem(k, JSON.stringify(a)); window.dispatchEvent(new StorageEvent('storage', { key: k })); }, [title, who, owner]); await page.waitForTimeout(150); };
 // Headless Chrome sometimes hands a reloaded file:// page, or a new tab, an older copy of local storage than the page
 // it came from had written. The board is not at fault, and it does not happen over http. So before a reload or a new
 // tab, the test writes the board's pending saves (as the board does when a tab is hidden), copies local storage as the
@@ -587,8 +590,8 @@ try {
   await nm.fill('Line 3 quality'); await nm.dispatchEvent('change'); await page.waitForTimeout(300);
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
   await storeBarrier(page); await page.reload(); await page.waitForSelector('.card'); await page.waitForTimeout(400);
-  const chipsNow = await page.locator('#chips .chip-f').allTextContents();
-  ok(chipsNow[4].startsWith('Line 3 quality'), 'the new order and name survive a reload', chipsNow[4]);
+  const chipsNow = await page.locator('#chips .chip-f').allTextContents(), firstArea = chipsNow.findIndex(t => !/^(All|Overdue|Next 7 days|.*'s queue|Back to you)\d/.test(t));
+  ok(chipsNow[firstArea].startsWith('Line 3 quality') && firstArea === 5, 'the new order and name survive a reload', chipsNow.join(' | '));
   await page.click('#seg button[data-g="area"]'); await page.waitForTimeout(400);
   ok(await page.locator('.col').first().getAttribute('data-col') === 'line-3-quality', 'the first lane follows the new order and code');
   ok(await page.locator('.col[data-col="line-3-quality"] .card', { hasText: ROOT }).count() === 1, 'cards moved to the new code');
@@ -1101,8 +1104,8 @@ try {
   ok(ct.changes[0].rev === ct.rev && ct.changes.every((c, i, a) => c.changed.length >= 1 && (!i || c.rev === a[i - 1].rev - 1)), 'every version has a change note written for helpers');
   ok(ct.board === JSON.parse(fs.readFileSync(path.join(here, '..', 'package.json'), 'utf8')).version, 'the contract names the board version in package.json');
   ok(new RegExp('^CONTRACT_REV = ' + ct.rev + '$', 'm').test(fs.readFileSync(path.join(here, '..', 'mcp', 'work_kanban_mcp.py'), 'utf8')), 'the MCP server carries the same version');
-  ok(ct.steps.length === 11 && ct.rules.length === 10 && ct.moves.length === 7 && ct.outcomes.length === 6 && ct.outcomes.some(o => o.outcome === 'refused'), 'the contract holds the steps, the rules, the moves and every result outcome');
-  ok(ct.withThePerson.length === 9 && ct.whenTheCardChanges.length === 7 && ct.withOtherAgents.length === 7 && ct.beforeYouSave.length === 6 && ct.timing.seconds.resultWait === 20 && ct.timing.seconds.quietAfter === 1800, 'and working with the person, a card that changes, other agents, the check before saving and timing');
+  ok(ct.steps.length === 11 && ct.rules.length === 11 && ct.moves.length === 7 && ct.outcomes.length === 6 && ct.outcomes.some(o => o.outcome === 'refused'), 'the contract holds the steps, the rules, the moves and every result outcome');
+  ok(ct.withThePerson.length === 10 && ct.whenTheCardChanges.length === 9 && !!ct.handBack && ct.cardFields.some(f => f.field === 'back') && ct.never.includes('back') && ct.withOtherAgents.length === 7 && ct.beforeYouSave.length === 6 && ct.timing.seconds.resultWait === 20 && ct.timing.seconds.quietAfter === 1800, 'and working with the person, a card that changes, other agents, the check before saving and timing');
   ok(ct.cardFields.find(f => f.field === 'owner').writtenBy === 'the person' && ct.never.includes('title') && ct.limits.linksPerCard === 20 && Object.keys(ct.lists).length === 7 && ct.templates.take.contract === ct.rev, 'it says who writes each field, the limits, the lists and the shape of every ready file');
   ok(/^[\x20-\x7e]*$/.test(JSON.stringify(ct)), 'in plain ASCII, so a weak model can copy it exactly');
   await own(page, [WEEK, ROOT], 'ai');
@@ -1113,29 +1116,29 @@ try {
     'AGENTS.md has the new sections, with the steps first and the change list last');
   // a helper that learned older instructions
   let r = await apply({ from: 'Atlas', cards: [{ id: root.id, base: root.updatedAt, who: 'Atlas', status: 'doing' }] });
-  ok(r.report.outcome === 'applied' && r.report.contract.yours === null && r.report.contract.current === ct.rev && r.report.contract.changed.some(t => t.startsWith('Version 2: ')) && r.report.contract.changed.some(t => t.startsWith('Version 3: ')) && r.report.notes.some(n => n.includes('Put "contract": ' + ct.rev)) && r.report.next.startsWith('First read "contract.changed"'),
-    'a file with no version still applies, and its result says what changed in the last two versions');
+  ok(r.report.outcome === 'applied' && r.report.contract.yours === null && r.report.contract.current === ct.rev && r.report.contract.changed.some(t => t.startsWith('Version 2: ')) && r.report.contract.changed.some(t => t.startsWith('Version 3: ')) && r.report.contract.changed.some(t => t.startsWith('Version 4: ')) && r.report.notes.some(n => n.includes('Put "contract": ' + ct.rev)) && r.report.next.startsWith('First read "contract.changed"'),
+    'a file with no version still applies, and its result says what changed since the first version');
   r = await apply({ from: 'Atlas', activity: [{ state: 'working', card: root.id, step: 'Reading the card' }] });
   ok(!r.report.contract.changed && r.report.notes.length === 0 && !r.report.next.startsWith('First read'), 'it is told once, not with every file');
   r = await apply({ from: 'Vega', contract: 2, activity: [{ state: 'idle' }] });
-  ok(r.report.contract.yours === 2 && r.report.contract.changed.length >= 5 && r.report.contract.changed.every(t => t.startsWith('Version 3: ')), 'a helper on version 2 gets only what changed since');
+  ok(r.report.contract.yours === 2 && r.report.contract.changed.length >= 5 && r.report.contract.changed.every(t => /^Version [34]: /.test(t)) && r.report.contract.changed.some(t => t.startsWith('Version 4: ')), 'a helper on version 2 gets only what changed since');
   r = await apply({ from: 'Orion', contract: 1, activity: [{ state: 'idle' }] });
-  ok(r.report.contract.changed.some(t => t.startsWith('Version 2: ')) && r.report.contract.changed.some(t => t.startsWith('Version 3: ')), 'a helper on version 1 gets both lists');
+  ok(['2', '3', '4'].every(v => r.report.contract.changed.some(t => t.startsWith('Version ' + v + ': '))), 'a helper on version 1 gets every list since');
   bd = await board();
-  ok(['Atlas', 'Vega', 'Orion'].every(n => bd.forHelpers.contract.behind.includes(n)) && bd.forHelpers.contract.changed.length >= 5 && bd.forHelpers.check.questions.length === 12 && bd.forHelpers.check.answeredBy.length === 0,
+  ok(['Atlas', 'Vega', 'Orion'].every(n => bd.forHelpers.contract.behind.includes(n)) && bd.forHelpers.contract.changed.length >= 5 && bd.forHelpers.check.questions.length === 13 && bd.forHelpers.check.answeredBy.length === 0,
     'while helpers are behind, board.json carries the change list and the check');
   r = await apply({ from: 'Atlas', contract: ct.rev, activity: [{ state: 'working', card: root.id, step: 'Reading the card' }] });
   bd = await board();
   ok(!bd.forHelpers.contract.behind.includes('Atlas') && bd.forHelpers.contract.behind.includes('Vega'), 'a file with the current version takes that helper off the list');
   // the check
-  const tpl = bd.forHelpers.check.template, good = ['b', 'b', 'a', 'b', 'c', 'b', 'c', 'a', 'b', 'b', 'a', 'b'];
+  const tpl = bd.forHelpers.check.template, good = ['b', 'b', 'a', 'b', 'c', 'b', 'c', 'a', 'b', 'b', 'a', 'b', 'b'];
   r = await apply(tpl);
   ok(r.checked === 0 && r.report.notes.some(n => n.includes('Your check answers have no name')), 'the check template sent back as it is counts for nobody');
   r = await apply({ ...tpl, from: 'Vega', checkAnswers: [{ rev: ct.rev, answers: good.map((x, i) => i === 3 ? 'a' : i === 9 ? 'LETTER FOR QUESTION 10' : i === 8 ? 'B) my name and my words' : x) }] });
-  ok(r.checked === 1 && /10 of 12 right/.test(r.report.applied[0].change) && r.report.notes.length === 2 && r.report.notes[0].startsWith('Check question 4: you answered a. The answer is b. Answer one pathway step at a time')
+  ok(r.checked === 1 && /11 of 13 right/.test(r.report.applied[0].change) && r.report.notes.length === 2 && r.report.notes[0].startsWith('Check question 4: you answered a. The answer is b. Answer one pathway step at a time')
     && r.report.notes[1].startsWith('Check question 10: you gave no letter. The answer is b.'), 'the check is scored, and each miss is answered with its rule');
-  r = await apply({ from: 'Atlas', contract: ct.rev, check: { answers: 'b b a b c b c a b b a b' } });
-  ok(/12 of 12 right/.test(r.report.applied[0].change) && r.report.notes.length === 0 && r.report.repaired.some(x => x.includes('"check" as "checkAnswers"')), 'letters in one line under the name "check" are read too');
+  r = await apply({ from: 'Atlas', contract: ct.rev, check: { answers: 'b b a b c b c a b b a b b' } });
+  ok(/13 of 13 right/.test(r.report.applied[0].change) && r.report.notes.length === 0 && r.report.repaired.some(x => x.includes('"check" as "checkAnswers"')), 'letters in one line under the name "check" are read too');
   r = await apply({ from: 'Orion', contract: ct.rev, checkAnswers: [{ rev: 1, answers: good }] });
   ok(r.checked === 0 && r.report.notes.some(n => n.includes('That check was for version 1')), 'answers to an older check are not counted');
   bd = await board();
@@ -1163,7 +1166,7 @@ try {
   // the one place it shows on screen
   await page.click('#ai-btn'); await page.waitForSelector('#panel.open'); await page.click('#ai-jobs .mv[data-job="hello"]'); await page.waitForTimeout(200);
   const rows = await page.locator('#ai-contract').textContent();
-  ok(rows.includes('Vega') && rows.includes('On version ' + ct.rev) && rows.includes('check 10 of 12') && rows.includes('Missed: Answer one pathway step at a time') && rows.includes('Atlas') && rows.includes('check 12 of 12'),
+  ok(rows.includes('Vega') && rows.includes('On version ' + ct.rev) && rows.includes('check 11 of 13') && rows.includes('Missed: Answer one pathway step at a time') && rows.includes('Atlas') && rows.includes('check 13 of 13'),
     'Test the assistant shows each helper\'s version, its check and the rules it missed');
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
   // a link typed without Enter is left alone until the person acts
@@ -1474,6 +1477,7 @@ try {
   ok(/F1: The note has no labels/.test(r.report.notes.join(' ')) && /W2: A sentence has (2[6-9]|3\d) words/.test(r.report.notes.join(' ')), 'a note without labels and an overlong sentence are flagged', r.report.notes.join(' | '));
   r = await apply({ from: 'Vega', cards: [{ id: meet.id, noteBy: 'Vega', addNote: 'Outcome: Seal kit ordered.\nEvidence:\n- Supplier confirmed by phone [S2]', }] });
   ok(/C4: The evidence for this Finish is not Measured or Confirmed/.test(r.report.notes.join(' ')), 'a Finish resting on Reported evidence is flagged');
+  await giveBack(page, MEET, 'Vega', 'both');
   r = await apply({ from: 'Vega', cards: [{ id: meet.id, noteBy: 'Vega', addNote: 'Result: Leak rate is 61% at 34mm depth [S10].', sources: [{ id: 'S10', kind: 'data', when: '2026-11-30', where: 'leak-test.csv', what: 'Leak test, 56 parts' }, { id: 'S11', kind: 'person', who: 'Line lead', what: 'Unused' }] }] });
   mc = (await board()).cards.find(c => c.id === meet.id); last = mc.agent[mc.agent.length - 1];
   ok(last.text === 'Result: Leak rate is 61 % at 34 mm depth [S10].' && mc.sources.some(s => s.id === 'S10' && s.cls === 'measured'), 'units get a space before them, and a data source defaults to Measured', last.text);
@@ -1482,9 +1486,11 @@ try {
   r = await apply({ from: 'Vega', cards: [{ id: meet.id, noteBy: 'Vega', addNote: { shape: 'question', question: 'Order 200 or 400 seal kits?', options: ['200 now, 200 in January', '400 now'], recommendation: '400 now. The price break is at 400 [S10].', default: 'Order 200 on 2026-12-05.' } }] });
   mc = (await board()).cards.find(c => c.id === meet.id); last = mc.agent[mc.agent.length - 1];
   ok(last.shape === 'question' && last.text.startsWith('Question: Order 200 or 400 seal kits?\nOptions:\n- 200 now') && last.flags.length === 0, 'a note sent as fields is written as labeled lines', last.text);
+  await giveBack(page, MEET, 'Vega', 'both');
   r = await apply({ from: 'Vega', cards: [{ id: meet.id, noteBy: 'Vega', situation: 'The MES export stops at 2026-11-17.', request: 'Line lead to send the missing 3 days by 2026-12-02.' }] });
   mc = (await board()).cards.find(c => c.id === meet.id); last = mc.agent[mc.agent.length - 1];
   ok(last.shape === 'blocked' && /read the note fields as labeled lines/.test(r.report.repaired.join(' ')), 'labels sent as card fields become a note too');
+  await giveBack(page, MEET, 'Vega', 'both');
   // a helper that does not hold the card
   r = await apply({ from: 'Rex', cards: [{ id: meet.id, noteBy: 'Rex', addNote: 'Result: Torque is 11.2 N·m [S1].', sources: [{ id: 'S1', kind: 'data', when: '2026-11-30', where: 'MES export', what: 'Torque log' }] }] });
   mc = (await board()).cards.find(c => c.id === meet.id);
@@ -1534,7 +1540,8 @@ try {
   const openCard = async t => { await page.locator('.col .card:not(.ghost)', { hasText: t }).first().click(); await page.waitForSelector('#sheet.open'); };
   const esc = async () => { await page.keyboard.press('Escape'); await page.waitForTimeout(350); };
   // a card's own panel opens from the card: Open in Assistant
-  const panelJob = async (j, title) => { await openCard(title); await page.click('#hand'); await page.waitForSelector('#panel.open'); await page.click('#ai-jobs .mv[data-job="' + j + '"]'); await page.waitForTimeout(150); };
+  // a card handed back is the person's again, so its panel opens from its notes button
+  const panelJob = async (j, title) => { await openCard(title); const via = /^Open in/.test((await page.textContent('#hand').catch(() => '')) || '') ? '#hand' : '#f-ctx'; await page.click(via); await page.waitForSelector('#panel.open'); await page.click('#ai-jobs .mv[data-job="' + j + '"]'); await page.waitForTimeout(150); };
 
   // the bug: a helper finished cards the person owned
   let wk = await cardOf(WEEK);
@@ -1655,31 +1662,33 @@ try {
   // blockers: helpers write them, the person reads them
   r = await apply({ from: 'Vega', cards: [{ id: wk.id, noteBy: 'Vega', addNote: 'Situation: The Data area numbers are missing.\nBackground: Asked Data on 2026-12-01.\nAssessment: The export job failed.\nRequest: Sam to rerun the export by 2026-12-02.' }], activity: [{ card: wk.id, state: 'blocked', step: 'Waiting on the Data export' }] });
   wk = await cardOf(WEEK);
-  ok(wk.blockers.length === 1 && wk.blockers[0].id === 'B1' && wk.blockers[0].text === 'The Data area numbers are missing.' && wk.blockers[0].need === 'Sam to rerun the export by 2026-12-02.' && wk.forHelpers.do === 'wait', 'a blocked note raises B1 and the board tells the helper to wait');
+  ok(wk.blockers.length === 1 && wk.blockers[0].id === 'B1' && wk.blockers[0].text === 'The Data area numbers are missing.' && wk.blockers[0].need === 'Sam to rerun the export by 2026-12-02.' && wk.owner === 'you' && wk.back.why === 'need' && wk.forHelpers.do === 'none', 'a blocked note raises B1 and hands the card back to the person');
   ok((await page.locator('.col .card', { hasText: WEEK }).locator('.chip.blk').textContent()) === 'Blocked', 'the tile shows Blocked');
   await panelJob('status', WEEK);
   ok(await count(page, '#ai-blockers li') === 1 && (await page.locator('#ai-blockers').textContent()).includes('Needs from you: Sam to rerun the export') && await count(page, '#ai-blockers input, #ai-blockers textarea, #ai-blockers button') === 0, 'Status update shows the blocker read-only');
   ok((await page.locator('#ai-now').textContent()).includes('Vega'), 'and what the helper is on now, in its own words');
   const team = await page.locator('#ai-team').textContent();
-  ok(team.includes('Vega · holds the card') && team.includes('brief') && team.includes('1 step ticked') && team.includes('4 pathway steps answered') && team.includes('Scout · called by Vega') && team.includes('Pulled the area numbers'), 'Who worked on what lists every agent, its role and its work');
-  ok(await page.locator('#ai-owner button[aria-pressed="true"]').textContent() === 'Assistant', 'the owner can be set from Status update');
+  ok(team.includes('Vega · handed it back to you') && team.includes('brief') && team.includes('1 step ticked') && team.includes('4 pathway steps answered') && team.includes('Scout · called by Vega') && team.includes('Pulled the area numbers'), 'Who worked on what lists every agent, its role and its work');
+  ok(await page.locator('#ai-owner button[aria-pressed="true"]').textContent() === 'You' && (await page.textContent('#ai-holder')).startsWith('Vega handed it back to you'), 'Status update says the card is back with you');
   await page.click('#ai-jobs .mv[data-job="next"]'); await page.waitForTimeout(120);
-  ok((await page.locator('#ai-plan').textContent()).startsWith('Vega is waiting on you: Sam to rerun the export') && await count(page, '#ai-foryou li.blocker') === 1, 'What next says the helper waits on you, and why');
+  ok((await page.locator('#ai-plan').textContent()).startsWith('Vega handed it back and needs you: Sam to rerun the export') && await count(page, '#ai-foryou li.back') === 1 && await count(page, '#ai-foryou li.blocker') === 0, 'What next says the helper needs you, and why');
   await page.click('#ai-jobs .mv[data-job="cards"]');
   await page.fill('#ai-note-in', 'Export rerun done at 10:30.'); await page.press('#ai-note-in', 'Enter'); await page.waitForTimeout(150);
-  ok((await cardOf(WEEK)).forHelpers.do === 'work', 'a note from you after the blocker lets the helper carry on');
+  ok((await cardOf(WEEK)).owner === 'you' && (await toastText(page)).includes('Vega is waiting for the card'), 'a note on a card handed back offers to give it back');
+  await page.click('#toast-hb'); await page.waitForTimeout(200); wk = await cardOf(WEEK);
+  ok(wk.owner === 'ai' && wk.who === 'Vega' && wk.back.res === 'answered' && wk.back.reply === 'Export rerun done at 10:30.' && wk.forHelpers.do === 'work' && wk.forHelpers.say.startsWith('The person answered you'), 'one click gives it back to Vega with that note as the answer, and the work goes on');
   await apply({ from: 'Vega', activity: [{ card: wk.id, state: 'working', step: 'Write the summary' }] });
   wk = await cardOf(WEEK);
   ok(wk.blockers[0].done && wk.blockers[0].how === 'work resumed' && await count(page, '.col .card:has(.chip.blk)') === 0, 'the blocker clears when the helper reports work again');
   // a question for the person
   await apply({ from: 'Vega', cards: [{ id: wk.id, noteBy: 'Vega', addNote: 'Question: Send the report to the team list or to each lead?\nOptions:\n- Team list\n- Each lead\nRecommendation: Team list, one thread for replies.\nDefault: Team list if there is no answer by 2026-12-03.' }] });
   await page.click('#ai-jobs .mv[data-job="next"]'); await page.waitForTimeout(150);
-  const q = page.locator('#ai-foryou li.question');
-  ok(await q.count() === 1 && (await q.textContent()).includes('Send the report to the team list') && (await q.textContent()).includes('Recommended: Team list'), 'a question shows under For you with the recommendation');
+  const q = page.locator('#ai-foryou li.back');
+  ok(await q.count() === 1 && (await q.textContent()).includes('Send the report to the team list') && (await q.textContent()).includes('Recommended: Team list') && await count(page, '#ai-foryou li.question') === 0, 'a question hands the card back and shows under For you with the recommendation');
   // shared: the helper finishes, the person closes
   await page.click('#ai-jobs .mv[data-job="status"]'); await page.locator('#ai-owner button', { hasText: 'Both' }).click(); await page.waitForTimeout(150);
   wk = await cardOf(WEEK);
-  ok(wk.owner === 'both', 'Both can be picked from Status update');
+  ok(wk.owner === 'both' && wk.who === 'Vega' && wk.back.res === 'returned', 'Both can be picked from Status update, and it gives the card back to Vega');
   r = await apply({ from: 'Vega', cards: [{ id: wk.id, base: wk.updatedAt, tickSteps: ['Write the summary', 'Send it'], status: 'done', noteBy: 'Vega', addNote: 'Outcome: The report went to the team list on 2026-12-01.\nEvidence:\n- Sent item in the outbox\nFiles: none\nOpen items: none' }] });
   wk = await cardOf(WEEK);
   ok(r.held === 1 && wk.status !== 'done' && wk.steps.every(s => s.d) && wk.agent.some(x => x.shape === 'finish'), 'on a shared card the work lands and the move to Done waits for you');
@@ -1714,6 +1723,7 @@ try {
   await apply({ from: 'Vega', cards: [{ id: lv.id, noteBy: 'Vega', addNote: 'Situation: The night shift log is missing.\nBackground: Asked the line lead.\nAssessment: The logger was off.\nRequest: Sam to send the paper log.' }], activity: [{ card: lv.id, state: 'blocked', step: 'Waiting on the log' }] });
   await page.waitForTimeout(700);
   ok((await page.locator('#ai-blockers').textContent()).includes('Sam to send the paper log') && (await page.locator('#ai-jobs .mv[data-job="status"]').textContent()).includes('(1)'), 'a new blocker shows in Status update as it lands');
+  await page.locator('#ai-owner button', { hasText: 'Assistant' }).click(); await page.waitForTimeout(150);
   await apply({ from: 'Vega', cards: [{ id: lv.id, unblock: 'all' }] });
   await page.click('#ai-jobs .mv[data-job="pump"]'); await page.waitForTimeout(150);
   await page.click('#ai-board'); await page.waitForTimeout(120);
@@ -1861,7 +1871,9 @@ try {
   const lum = c => { const m = c.match(/[\d.]+/g).map(Number); const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }; return .2126 * f(m[0]) + .7152 * f(m[1]) + .0722 * f(m[2]); };
   const weak = [];
   for (const look of ['classic', 'glass', 'pane', 'arcade']) for (const mode of ['light', 'dark']) {
-    await page.evaluate(([l, m]) => { localStorage.setItem('wk-theme', m); WorkKanban.look(l); window.dispatchEvent(new StorageEvent('storage', { key: 'wk-theme' })); }, [look, mode]); await page.waitForTimeout(120);
+    await page.evaluate(([l, m]) => { localStorage.setItem('wk-theme', m); WorkKanban.look(l); window.dispatchEvent(new StorageEvent('storage', { key: 'wk-theme' })); }, [look, mode]);
+    /* a look eases its colours in, so read them once the change has settled */
+    await page.waitForFunction(() => !document.getAnimations().some(a => a.playState === 'running' && a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest('.card') && a instanceof CSSTransition), null, { timeout: 2000 }).catch(() => {}); await page.waitForTimeout(150);
     const r = await page.evaluate(() => { const c = document.querySelector('.card'), cv = document.createElement('canvas').getContext('2d');
       const flat = (fg, under) => { cv.clearRect(0, 0, 1, 1); cv.fillStyle = under; cv.fillRect(0, 0, 1, 1); cv.fillStyle = fg; cv.fillRect(0, 0, 1, 1); const d = cv.getImageData(0, 0, 1, 1).data; return `rgb(${d[0]}, ${d[1]}, ${d[2]})`; };
       const mode = document.documentElement.getAttribute('data-mode'), base = mode === 'dark' || document.documentElement.getAttribute('data-look') === 'arcade' ? 'rgb(24, 24, 34)' : 'rgb(238, 240, 246)';
@@ -1976,6 +1988,113 @@ try {
   await look('classic');
   const left = (await page.locator('.chip').allTextContents()).join(' | ');
   ok(await page.locator('#od').isHidden() && !/Queued for Overdrive|awaiting pickup|With Atlas/.test(left) && left.includes('@Atlas') && await css('.card', 'borderTopLeftRadius') === '8px', 'back on Classic the dock and the flow chips are gone, and a queued card is simply yours', left);
+  ok(errs.length === 0, 'no script errors', errs.join(' ; '));
+  await ctx.close();
+} catch (e) { fail++; console.log('  CRASH ' + String((e && e.message) || e).split('\n')[0]); }
+
+// ---------------------------------------------------------------- v2.0: helpers hand cards back
+console.log('\n2.0: a helper hands a card back when it needs the person or when its work is done');
+try {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 820 } });
+  await ctx.addInitScript(() => {
+    if (localStorage.getItem('wk-cards-v1')) return; const t = '2026-12-01T10:00:00.000Z';
+    const C = (id, o) => ({ id, order: 16, createdAt: t, updatedAt: t, by: 'you', owner: 'ai', who: '', area: 'projects', type: 'action', status: 'doing', ...o });
+    localStorage.setItem('wk-config-v1', JSON.stringify({ v: 2, ownNote: 1 }));
+    localStorage.setItem('wk-cards-v1', JSON.stringify([
+      C('hbatlas01', { title: 'Pick the test lot', who: 'Atlas', steps: [{ t: 'Pull the lot list', d: true }, { t: 'Test it' }] }),
+      C('hbvega001', { title: 'Supplier CAPA', who: 'Vega', owner: 'both' }),
+      C('hborion01', { title: 'Gauge study', who: 'Orion', steps: [{ t: 'Run it', d: true }] }),
+      C('hbmine001', { title: 'My own card', owner: 'you' }),
+      C('hblyra001', { title: 'Drawing check', who: 'Lyra' })]));
+  });
+  const page = await ctx.newPage(); const errs = []; page.on('pageerror', e => errs.push(e.message));
+  await page.goto(URL0); await page.waitForSelector('.card'); await page.waitForTimeout(300);
+  const up = o => page.evaluate(o => { const r = WorkKanban.applyUpdate(o); return { back: r.back, refused: r.refused, outcome: r.report.outcome, applied: r.report.applied.map(x => x.change), notes: r.report.notes, repaired: r.report.repaired, next: r.report.next, refusedWhy: (r.report.refused || []).map(x => x.why) }; }, o);
+  const card = id => page.evaluate(i => { const c = WorkKanban.board().cards.find(x => x.id === i); return { owner: c.owner, who: c.who, status: c.status, back: c.back || null, updatedAt: c.updatedAt, fh: c.forHelpers, open: c.blockers.filter(b => !b.done).length, ctx: c.context.map(n => n.id + ':' + n.text) }; }, id);
+  const fill = t => JSON.parse(JSON.stringify(t).replaceAll('YOUR NAME', 'Atlas'));
+  let a = await card('hbatlas01');
+  const T = a.fh.templates;
+  ok(T.question.cards[0].handBack === 'need' && T.blocked.cards[0].handBack === 'need' && T.finish.cards[0].handBack === 'done' && T.handBackNeed.cards[0].handBack.why === 'need' && T.handBackDone.cards[0].handBack.why === 'done' && T.handBackNeed.contract === 4,
+    'the question, blocked and finish templates hand the card back, and two new templates do it alone');
+  // a question with handBack
+  const q = fill(T.question); q.cards[0].addNote = 'Question: Test lot A or lot B first?\nOptions:\n- Lot A\n- Lot B\nRecommendation: Lot A, it failed more.\nDefault: Lot A on 2026-12-05.';
+  let r = await up(q); a = await card('hbatlas01');
+  ok(r.back === 1 && a.owner === 'you' && a.who === '' && a.back.why === 'need' && a.back.ask === 'Test lot A or lot B first?' && a.back.by === 'Atlas' && a.back.was === 'ai' && a.open === 0,
+    'a question hands the card back: owner you, nobody in Next step with, and the question as what the helper needs');
+  ok(r.applied.some(x => x.startsWith('handed the card back to the person')) && /with the person now/.test(r.next), 'the helper\'s result says the card is with the person now');
+  ok(a.fh.state.startsWith('handed back to the person by Atlas') && a.fh.do === 'none', 'in board.json the card tells every helper to leave it');
+  let bd = await page.evaluate(() => WorkKanban.board());
+  ok(bd.forHelpers.handedBack && bd.forHelpers.handedBack.cards.some(x => x.id === 'hbatlas01' && x.why === 'need'), 'forHelpers.handedBack lists it');
+  r = await up({ from: 'Atlas', contract: 4, cards: [{ id: 'hbatlas01', base: a.updatedAt, tickSteps: ['Test it'] }] });
+  ok(r.outcome === 'refused' && /handed this card back to the person/.test(r.refusedWhy[0]), 'a change sent for it afterwards is refused, with the reason');
+  await page.waitForTimeout(250);
+  ok(await page.locator('.card', { hasText: 'Pick the test lot' }).locator('.chip.back.need').textContent() === 'Needs you · Atlas', 'the tile says it needs you and who asked');
+  // finish with no handBack, on a card the helper owns
+  let o = await card('hborion01');
+  r = await up({ from: 'Orion', contract: 4, cards: [{ id: 'hborion01', base: o.updatedAt, status: 'done', addNote: 'Outcome: Gauge R&R is 8 % [S1].\nEvidence:\n- Study run on 2026-12-02 [S1].\nFiles: none\nOpen items: none', noteBy: 'Orion', sources: [{ id: 'S1', kind: 'data', who: 'Orion', when: '2026-12-02', where: 'gauge.csv', what: 'GRR 8 %', cls: 'measured' }] }] });
+  o = await card('hborion01');
+  ok(o.status === 'done' && o.owner === 'you' && o.back.why === 'done' && o.back.from === 'finish' && r.repaired.some(x => x.includes('handed the card back')), 'a finish without handBack still hands the card back, done, and the result says so');
+  // blocked with no handBack, on a shared card
+  let v = await card('hbvega001');
+  r = await up({ from: 'Vega', contract: 4, cards: [{ id: 'hbvega001', addNote: 'Situation: No access to the supplier portal.\nBackground: Login fails.\nAssessment: Account not set up.\nRequest: The person must request access by 2026-12-04.', noteBy: 'Vega' }] });
+  v = await card('hbvega001');
+  ok(v.owner === 'you' && v.back.why === 'need' && v.back.was === 'both' && v.open === 1 && v.back.ask.startsWith('The person must request access'), 'a blocked note hands it back too, and the blocker stays open for the person');
+  // who may hand back
+  let l = await card('hblyra001');
+  r = await up({ from: 'Orion', contract: 4, cards: [{ id: 'hblyra001', base: l.updatedAt, handBack: 'done' }] });
+  l = await card('hblyra001');
+  ok(l.owner === 'ai' && !l.back && r.notes.some(n => n.includes('Only Lyra can hand this card back')), 'only the helper holding the card can hand it back');
+  r = await up({ from: 'Atlas', contract: 4, cards: [{ id: 'hbmine001', handBack: { why: 'need', ask: 'Help' } }] });
+  ok(r.back === 0 && r.notes.some(n => n.includes('already with the person')), 'a card the person already owns cannot be handed back');
+  r = await up({ from: 'Lyra', contract: 4, cards: [{ id: 'hblyra001', base: l.updatedAt, handBack: 'I need the drawing revision for this part' }] });
+  l = await card('hblyra001');
+  ok(l.owner === 'you' && l.back.why === 'need' && l.back.ask === 'I need the drawing revision for this part', 'a sentence in place of "need" is read as what the helper needs');
+  // what the person sees
+  await page.waitForTimeout(300);
+  const chip = page.locator('.chip-f', { hasText: 'Back to you' });
+  ok(await chip.locator('i').textContent() === '4' && (await chip.getAttribute('class')).includes('hot'), 'the Back to you filter counts the cards handed back');
+  ok(/3 cards are back with you because a helper needs you, and 1 with finished work/.test(await page.textContent('#notice')), 'a notice says how many, and why');
+  await page.click('#notice-act'); await page.waitForTimeout(250);
+  ok(await count(page, '.card') === 4 && await chip.getAttribute('aria-pressed') === 'true', 'Show filters the board to them');
+  // answer and hand back
+  await page.locator('.card', { hasText: 'Pick the test lot' }).click(); await page.waitForSelector('#f-back');
+  ok(await page.textContent('#f-back .back-ask') === 'Test lot A or lot B first?' && await count(page, '#f-picks .chip-f') === 2 && /Recommended: Lot A/.test(await page.textContent('#f-back .back-rec')), 'the card opens on what the helper needs, its options and its pick');
+  ok((await page.textContent('#f-give')).includes('Hand back to Atlas'), 'with an empty answer the button hands it back');
+  await page.locator('#f-picks .chip-f').first().click();
+  ok(await page.inputValue('#f-reply') === 'Lot A' && (await page.textContent('#f-give')).includes('Answer and hand back to Atlas'), 'one tap on an option writes the answer');
+  await page.fill('#f-reply', 'Lot A first. Lot B is on hold.'); await page.click('#f-give'); await page.waitForTimeout(350);
+  a = await card('hbatlas01');
+  ok(a.owner === 'ai' && a.who === 'Atlas' && a.back.end && a.back.res === 'answered' && a.back.reply === 'Lot A first. Lot B is on hold.' && a.back.n === 'N1' && a.ctx[0] === 'N1:Lot A first. Lot B is on hold.', 'it goes back to Atlas, and the answer becomes a note for it, N1');
+  ok(a.fh.say.startsWith('The person answered you in context N1: "Lot A first. Lot B is on hold."'), 'Atlas\'s next move starts with the answer');
+  ok(await page.isHidden('#f-back') && (await toastText(page)).includes('Back with Atlas'), 'the box closes and a message says where the card went');
+  await page.click('#toast-undo'); await page.waitForTimeout(300); a = await card('hbatlas01');
+  ok(a.owner === 'you' && !a.back.end && a.ctx.length === 0 && await page.isVisible('#f-back'), 'Undo puts it back with you, answer and all');
+  await page.fill('#f-reply', 'Lot A first.'); await page.click('#f-give'); await page.waitForTimeout(300);
+  await page.keyboard.press('Escape'); await page.waitForTimeout(350);
+  a = await card('hbatlas01');
+  r = await up(fill(a.fh.templates.working));
+  a = await card('hbatlas01');
+  ok(!a.fh.say.startsWith('The person answered you'), 'once Atlas reports again, the answer is no longer repeated');
+  // keep it, got it, close it
+  await page.locator('.card', { hasText: 'Supplier CAPA' }).click(); await page.waitForSelector('#f-back'); await page.click('#f-keep'); await page.waitForTimeout(300);
+  v = await card('hbvega001');
+  ok(v.owner === 'you' && v.back.res === 'kept' && v.open === 0 && await page.isHidden('#f-back'), 'Keep it ends the hand back, keeps the card yours and clears that helper\'s blocker');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(350);
+  await page.locator('.card', { hasText: 'Gauge study' }).click(); await page.waitForSelector('#f-back');
+  ok(JSON.stringify(await page.locator('#f-back .acts button').allTextContents()) === JSON.stringify(['Got it', 'Hand back to Orion']), 'a finished card offers Got it, or Hand back to Orion');
+  await page.click('#f-keep'); await page.waitForTimeout(250); await page.keyboard.press('Escape'); await page.waitForTimeout(350);
+  l = await card('hblyra001');
+  r = await up({ from: 'Atlas', contract: 4, cards: [{ id: 'hbatlas01', base: (await card('hbatlas01')).updatedAt, handBack: { why: 'done', ask: 'Check the lot A results table.' } }] });
+  a = await card('hbatlas01');
+  ok(a.owner === 'you' && a.status === 'doing' && a.back.why === 'done' && a.back.ask === 'Check the lot A results table.', 'a helper whose part is done hands it back without closing the card');
+  await page.locator('.card', { hasText: 'Pick the test lot' }).click(); await page.waitForSelector('#f-close');
+  await page.click('#f-close'); await page.waitForTimeout(500); a = await card('hbatlas01');
+  ok(a.status === 'done' && a.back.res === 'closed', 'Close card moves it to Done and ends the hand back');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+  // the panel lists it with the other things that wait on the person
+  await page.click('#ai-btn'); await page.waitForSelector('#panel.open'); await page.click('#ai-jobs .mv[data-job="next"]'); await page.waitForTimeout(250);
+  ok(await count(page, '#ai-foryou .fy.back') === 1 && (await page.textContent('#ai-foryou .fy.back')).includes('I need the drawing revision'), 'What next lists the card handed back first, with what the helper needs');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
   ok(errs.length === 0, 'no script errors', errs.join(' ; '));
   await ctx.close();
 } catch (e) { fail++; console.log('  CRASH ' + String((e && e.message) || e).split('\n')[0]); }
