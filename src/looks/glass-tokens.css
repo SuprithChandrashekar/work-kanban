@@ -1,0 +1,2 @@
+:root[data-look="glass"]{--surface:var(--card);--tray:var(--fill);--on-fill:#ffffff;--rs:2;--code:ui-monospace,"SF Mono","Cascadia Mono",Menlo,Consolas,monospace}
+:root[data-look="glass"][data-mode="dark"]{--on-fill:#0b0c12}

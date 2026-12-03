@@ -12,3 +12,6 @@ tests/.out/
 .DS_Store
 __pycache__/
 *.pyc
+
+# Build scratch files
+src/.build/

@@ -1,0 +1,32 @@
+/* Arcade: what this board has that the original lacks, and the few Classic declarations it still needs.
+   (A Classic rule the original also wrote is switched off in this look by the build, so nothing of it shows through.) */
+:where(:root[data-look="arcade"]){
+  /* names here are the user's own and can run long: they end in an ellipsis, as in Classic */
+  .col-add{flex:none}
+  .col-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .own button{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .srcline{overflow-wrap:anywhere}
+  .notice{display:flex;align-items:center;gap:10px}
+  .card-type::before{content:none}
+  .sheet-head .meta{margin-top:5px}
+  /* the HUD is built in the app bar: the brand and the top New card button step aside, the floating one stays */
+  .bar.hud{align-items:stretch;background:none;border-bottom:0}
+  .bar.hud .brand,.bar.hud .bar-right,.kpis-wrap{display:none}
+  #theme-btn{display:none}
+  .ib.ai,.ib[aria-expanded="true"]{background:none;border:0;color:var(--pop)}
+  .ib.warn,.ib.warn[aria-pressed="false"]{background:none;border:0;color:#ffb84d}
+  .searchbar{background:none;border-bottom:0;position:relative;z-index:1}
+  /* tiles and sheets are light islands in a night world: the tokens this board's own parts read are set for paper */
+  .card,.sheet,.lvl-card{--tray:#eceefb;--line:#d6d9f0}
+  .area{display:none}
+  .sheet-head .lbl i{display:none}
+  .lbl-ico{display:grid}
+  .sec h4{flex-wrap:wrap}
+  /* this board's own tiles and boxes, drawn like the original's list rows: ink outline, hard shadow */
+  .own-sum span,.brief-box,.lock,.pk,.look-opt{border-radius:4px;background:#fff;border:2px solid var(--inkb);box-shadow:4px 4px 0 #dcd9ee}
+  .look-opt[aria-pressed="true"]{box-shadow:4px 4px 0 var(--pop)}
+  .joinline,.nt-code{font-family:var(--code)}
+  /* five buttons where the original HUD had two: on a phone they take their own row under the XP bar */
+  .hud-main .ibs{display:flex;align-items:center;gap:10px}
+  @media (max-width:640px){.hud-main{flex-wrap:wrap}.hud-main .xp{flex:1 1 60%}.hud-main .ibs{order:3;width:100%;justify-content:flex-end;gap:8px}}
+}

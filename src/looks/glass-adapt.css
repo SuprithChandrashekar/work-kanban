@@ -1,0 +1,22 @@
+/* Glass: what this board has that the original lacks, and the few Classic declarations it still needs.
+   (A Classic rule the original also wrote is switched off in this look by the build, so nothing of it shows through.) */
+:root[data-look="glass"]{--mono:var(--round)}
+:where(:root[data-look="glass"]){
+  /* names here are the user's own and can run long: they end in an ellipsis, as in Classic */
+  .area{min-width:0;overflow:hidden;text-overflow:ellipsis}
+  .area i,.col-add{flex:none}
+  .col-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .crumb-a{overflow:hidden;text-overflow:ellipsis}
+  .own button{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 8px}
+  .srcline{overflow-wrap:anywhere}
+  .notice{display:flex;align-items:center;gap:10px}
+  .mark{display:none}
+  .sec h4{flex-wrap:wrap}
+  /* this board's own tiles and boxes, shaped like the original's list rows */
+  .own-sum span,.brief-box,.lock,.pk{border:0;border-radius:22px;background:var(--field);box-shadow:inset 0 1px 0 var(--rim-2)}
+  .look-opt{border:0;border-radius:22px;background:var(--field);box-shadow:inset 0 1px 0 var(--rim-2)}
+  .look-opt[aria-pressed="true"]{box-shadow:0 0 0 2px var(--accent),inset 0 1px 0 var(--rim-2)}
+  .joinline,.nt-code{font-family:var(--code)}
+  /* this board has six bar buttons where the original had three: on a phone they shrink so the title keeps its room */
+  @media (max-width:520px){.bar{gap:8px}.bar-right{gap:6px}.ibs .ib{width:34px;height:34px}.crumb-b{font-size:28px}}
+}

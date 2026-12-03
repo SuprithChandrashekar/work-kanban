@@ -1,0 +1,25 @@
+/* ============ LOOKS ============
+   The sheet above is the Classic look. Each look here changes the tokens first, then a short list of shapes.
+   Token blocks keep normal weight, so they beat the Classic tokens. Shape rules sit inside :where(), which adds
+   no weight, so every state rule in the Classic sheet (pressed, armed, over, hot) still wins without being
+   repeated here. data-mode is the resolved theme, set by the head script and by THEME.apply().
+   System fonts only. Nothing is fetched. */
+
+/* the look picker in Settings: each swatch is drawn in its own look's colours, whatever look is on */
+.looks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+@media (min-width:460px){.looks{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.look-opt{display:flex;flex-direction:column;gap:7px;align-items:stretch;text-align:left;padding:8px;border:1px solid var(--line);border-radius:calc(8px*var(--rs));background:var(--surface);color:var(--ink);transition:transform .12s,border-color .15s}
+.look-opt:active{transform:scale(.97)}
+.look-opt[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.look-opt b{font:600 13px/1.1 var(--body)}
+.look-opt small{font:400 11.5px/1.3 var(--body);color:var(--ink-3)}
+.lk-sw{position:relative;display:block;height:54px;border-radius:6px;overflow:hidden;background:var(--b)}
+.lk-sw i{position:absolute;top:9px;bottom:9px;width:26%;border-radius:var(--r);background:var(--l);border:var(--s)}
+.lk-sw i:nth-child(1){left:7%}.lk-sw i:nth-child(2){left:37%}.lk-sw i:nth-child(3){left:67%}
+.lk-sw i::before,.lk-sw i::after{content:"";position:absolute;left:12%;right:12%;height:9px;border-radius:calc(var(--r)*.6);background:var(--c);border:var(--cs);box-shadow:var(--sh)}
+.lk-sw i::before{top:6px}.lk-sw i::after{top:20px}
+.lk-sw.classic{--b:#eef1f5;--l:#e3e7ee;--s:1px solid #cfd6e0;--r:3px;--c:#fff;--cs:1px solid #cfd6e0;--sh:none}
+.lk-sw.glass{--b:radial-gradient(70% 70% at 0% 0%,#8fc4ff,transparent 70%),radial-gradient(70% 70% at 100% 0%,#c9a8ff,transparent 70%),radial-gradient(70% 70% at 100% 100%,#ffb0cc,transparent 70%),#e9eef8;--l:rgba(255,255,255,.5);--s:1px solid rgba(255,255,255,.9);--r:8px;--c:rgba(255,255,255,.92);--cs:0;--sh:0 2px 5px rgba(20,30,70,.18)}
+.lk-sw.pane{--b:#f3f3f3;--l:#f9f9f9;--s:1px solid #e5e5e5;--r:4px;--c:#fff;--cs:1px solid #e5e5e5;--sh:inset 3px 0 0 -1px #005fb8}
+.lk-sw.arcade{--b:linear-gradient(135deg,#1e1145,#0b0b14 50%,#2c1030);--l:rgba(18,16,36,.9);--s:1px solid rgba(255,255,255,.3);--r:2px;--c:#fff;--cs:1.5px solid #0b0b14;--sh:2px 2px 0 #ffd400}
+
