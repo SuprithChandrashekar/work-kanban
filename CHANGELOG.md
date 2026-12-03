@@ -4,7 +4,7 @@ Every release of Work Kanban, newest first. Each entry says what changed for the
 
 Since 2.0 the instructions helpers read carry a version of their own, the contract number. Any change to what a helper reads raises it, and a test fails the build if it does not. The board's own number and the contract number are listed together in each entry from 2.0 on.
 
-## 2.0.0, not yet released
+## 2.0.0, 2026-12-03
 
 The owner of a card now decides who works it, and helpers hand cards back when they need you. The board also gets a rebuilt assistant panel, four looks and a versioned set of instructions for helpers.
 
@@ -48,7 +48,7 @@ Helper instructions: version 4.
 - An edit to the network lock line lives in `index.html`. Make it again in the new file.
 - `tests/upgrade.mjs` upgrades every tagged release to this one and compares every card.
 
-Tests: 577 browser checks, 117 MCP checks, plus the docs and upgrade suites.
+Tests: 577 browser checks, 117 MCP checks, 38 docs checks and 37 upgrade checks.
 
 ## 1.6.0, built but not released on its own
 
