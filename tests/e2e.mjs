@@ -1804,6 +1804,98 @@ try {
   await ctx.close();
 } catch (e) { fail++; console.log('  CRASH ' + String((e && e.message) || e).split('\n')[0]); }
 
+// ---------------------------------------------------------------- v2.0: four looks, sound packs, the saved tiles
+console.log('\n2.0: four looks, sound packs and the tiles that say what the board saved');
+try {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: 'light' });
+  await ctx.addInitScript(() => {
+    if (localStorage.getItem('wk-cards-v1')) return; const t = new Date().toISOString();
+    const C = (id, o) => ({ id, order: 16, createdAt: t, updatedAt: t, by: 'you', owner: 'you', who: '', area: 'projects', type: 'action', status: 'inbox', ...o });
+    localStorage.setItem('wk-config-v1', JSON.stringify({ v: 2, ownNote: 1 }));
+    localStorage.setItem('wk-cards-v1', JSON.stringify([
+      C('c1helper', { title: 'Done with a helper', type: 'issue', status: 'done', doneAt: t, xp: 20, owner: 'ai', who: 'Vega', steps: [{ t: 'Pull the data', d: true, by: 'Vega', at: t }, { t: 'Write it up', d: true, by: 'Vega', at: t }, { t: 'Checked by me', d: true }], files: [{ name: 'report.md', at: t }], agent: [{ t, by: 'Vega', text: 'Result: done.', shape: 'finish' }] }),
+      C('c2alone', { title: 'Done alone', type: 'issue', status: 'done', doneAt: t, xp: 20, value: 500 }),
+      C('c3open', { title: 'Open with one helper step', status: 'doing', owner: 'ai', who: 'Atlas', value: 1200, steps: [{ t: 'First', d: true, by: 'Atlas', at: t }, { t: 'Second' }] }),
+      C('c4a', { title: 'Close me first', status: 'next' }), C('c4b', { title: 'Close me second', status: 'next' })]));
+  });
+  const page = await ctx.newPage(); const errs = []; page.on('pageerror', e => errs.push(e.message));
+  await page.goto(URL0); await page.waitForSelector('.card'); await page.waitForTimeout(300);
+  const root = a => page.evaluate(k => document.documentElement.getAttribute(k), a);
+  const css = (sel, prop) => page.evaluate(([s, p]) => getComputedStyle(document.querySelector(s))[p], [sel, prop]);
+  // the tiles
+  const labels = (await page.locator('#stats .k').allTextContents()).join(' | ');
+  ok(labels.includes('Hours back') && labels.includes('Handled for you') && !/At stake|Secured/.test(labels), 'the header says hours back and handled for you, not at stake and secured', labels);
+  ok(await page.locator('#save-btn b').textContent() === '3h', 'hours back counts a done card a helper worked on by its type, and a card done alone as zero', await page.locator('#save-btn b').textContent());
+  ok(await page.locator('#load-btn b').textContent() === '4', 'handled for you is the steps helpers closed plus the files they saved', await page.locator('#load-btn b').textContent());
+  await page.click('#save-btn'); await page.waitForSelector('#sv-back');
+  const sv = id => page.locator('#' + id).textContent();
+  ok(await sv('sv-back') === '3h' && (await sv('sv-steps')).startsWith('3 ') && (await sv('sv-files')).startsWith('1 file saved') && (await sv('sv-cards')).startsWith('1 card finished'), 'the panel shows the same figures with their parts', [await sv('sv-steps'), await sv('sv-files'), await sv('sv-cards')].join(' / '));
+  ok((await sv('sv-open')).startsWith('$1.2K') && (await sv('sv-secured')).startsWith('$500'), 'the old totals are still there, one tap away', await sv('sv-open') + ' / ' + await sv('sv-secured'));
+  await page.fill('#sv-hours input[data-type="issue"]', '6.5'); await page.dispatchEvent('#sv-hours input[data-type="issue"]', 'change'); await page.waitForTimeout(200);
+  ok(await sv('sv-back') === '6.5h' && await page.locator('#save-btn b').textContent() === '6.5h', 'changing the by-hand hours for a card type changes the figure at once');
+  await page.fill('#sv-hours input[data-type="issue"]', '-4'); await page.dispatchEvent('#sv-hours input[data-type="issue"]', 'change'); await page.waitForTimeout(200);
+  ok(await page.inputValue('#sv-hours input[data-type="issue"]') === '3', 'a figure that makes no sense goes back to the starting one');
+  await page.fill('#sv-hours input[data-type="issue"]', '6.5'); await page.dispatchEvent('#sv-hours input[data-type="issue"]', 'change'); await page.waitForTimeout(200);
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  // the looks
+  ok(await root('data-look') === null && await root('data-mode') === 'light', 'a board that never chose a look is Classic, and the page knows its mode');
+  const classic = { card: await css('.card', 'borderTopLeftRadius'), ib: await css('#set-btn', 'borderTopLeftRadius'), bg: await css('body', 'backgroundImage') };
+  ok(classic.card === '8px' && classic.ib === '8px' && classic.bg === 'none', 'Classic keeps its own corners and plain ground', JSON.stringify(classic));
+  await openSettings(page); await page.waitForSelector('#set-looks');
+  ok(await count(page, '#set-looks .look-opt') === 4 && await page.locator('#set-looks .look-opt[aria-pressed="true"] b').textContent() === 'Classic', 'Settings offers four looks and marks the one in use');
+  await page.locator('#set-looks .look-opt', { hasText: 'Glass' }).click(); await page.waitForTimeout(250);
+  ok(await root('data-look') === 'glass' && await page.evaluate(() => localStorage.getItem('wk-look')) === 'glass' && await page.locator('#set-looks .look-opt[aria-pressed="true"] b').textContent() === 'Glass', 'choosing Glass turns it on and remembers it');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  ok(parseFloat(await css('.card', 'borderTopLeftRadius')) >= 16 && (await css('body', 'backgroundImage')).includes('radial-gradient') && await css('.col-head', 'position') === 'absolute', 'Glass has round cards, a colour wallpaper and a floating lane header');
+  const thumb = await page.evaluate(() => { const b = document.querySelector('#seg button[aria-selected="true"]'), t = document.querySelector('#seg-thumb'); return Math.abs(b.offsetWidth - t.offsetWidth); });
+  ok(thumb <= 1, 'the group switch is measured again after the look changes', String(thumb));
+  await storeBarrier(page); await page.reload(); await page.waitForSelector('.card'); await page.waitForTimeout(300);
+  ok(await root('data-look') === 'glass' && await page.locator('#save-btn b').textContent() === '6.5h', 'the look and the by-hand hours survive a reload');
+  ok(await page.evaluate(() => WorkKanban.look('pane')) === 'pane' && await css('#seg-thumb', 'height') === '3px' && await css('.card', 'borderTopLeftRadius') === '8px', 'Pane marks the chosen group with a short line');
+  ok(await page.evaluate(() => WorkKanban.look('nonsense')) === 'pane', 'a look that does not exist changes nothing');
+  await page.evaluate(() => WorkKanban.look('arcade')); await page.waitForTimeout(150);
+  ok(await page.locator('#theme-btn').isHidden() && await css('.card', 'backgroundColor') === 'rgb(255, 255, 255)' && await css('.card h3', 'color') === 'rgb(11, 11, 20)' && await css('.col-name', 'color') === 'rgb(255, 255, 255)', 'Arcade is one night theme with white tiles and dark ink on them');
+  await page.evaluate(() => WorkKanban.look('classic')); await page.waitForTimeout(150);
+  ok(await root('data-look') === null && await page.evaluate(() => localStorage.getItem('wk-look')) === null && await css('.card', 'borderTopLeftRadius') === '8px', 'back on Classic nothing of a look is left behind');
+  // every look in both modes: text stays readable on its card
+  const lum = c => { const m = c.match(/[\d.]+/g).map(Number); const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }; return .2126 * f(m[0]) + .7152 * f(m[1]) + .0722 * f(m[2]); };
+  const weak = [];
+  for (const look of ['classic', 'glass', 'pane', 'arcade']) for (const mode of ['light', 'dark']) {
+    await page.evaluate(([l, m]) => { localStorage.setItem('wk-theme', m); WorkKanban.look(l); window.dispatchEvent(new StorageEvent('storage', { key: 'wk-theme' })); }, [look, mode]); await page.waitForTimeout(120);
+    const r = await page.evaluate(() => { const c = document.querySelector('.card'), cv = document.createElement('canvas').getContext('2d');
+      const flat = (fg, under) => { cv.clearRect(0, 0, 1, 1); cv.fillStyle = under; cv.fillRect(0, 0, 1, 1); cv.fillStyle = fg; cv.fillRect(0, 0, 1, 1); const d = cv.getImageData(0, 0, 1, 1).data; return `rgb(${d[0]}, ${d[1]}, ${d[2]})`; };
+      const mode = document.documentElement.getAttribute('data-mode'), base = mode === 'dark' || document.documentElement.getAttribute('data-look') === 'arcade' ? 'rgb(24, 24, 34)' : 'rgb(238, 240, 246)';
+      const bg = flat(getComputedStyle(c).backgroundColor, base); return { bg, fg: flat(getComputedStyle(c.querySelector('h3')).color, bg), mode }; });
+    const a = lum(r.fg), b = lum(r.bg), ratio = (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
+    if (ratio < 7 || r.mode !== (mode)) weak.push(look + ' ' + mode + ' ' + ratio.toFixed(1));
+  }
+  ok(weak.length === 0, 'in every look, light and dark, a card title stands at 7 to 1 or better against its card', weak.join(', '));
+  await page.evaluate(() => { localStorage.removeItem('wk-theme'); WorkKanban.look('classic'); window.dispatchEvent(new StorageEvent('storage', { key: 'wk-theme' })); }); await page.waitForTimeout(120);
+  // sound packs
+  await openSettings(page); await page.waitForSelector('#set-pack');
+  ok(await count(page, '#set-pack option') === 7 && await page.inputValue('#set-pack') === '', 'Settings lists the Classic sounds, five packs and "follow the look"');
+  await page.selectOption('#set-pack', 'cartridge'); await page.waitForTimeout(150);
+  ok(await page.evaluate(() => localStorage.getItem('wk-sfx')) === 'cartridge' && (await toastText(page)).includes('Sound is off'), 'a pack is remembered, and the board says when sound is off');
+  await page.selectOption('#set-pack', ''); await page.waitForTimeout(150);
+  ok(await page.evaluate(() => localStorage.getItem('wk-sfx')) === null, '"follow the look" stores nothing');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  // the streak banner
+  const closeCard = async title => { await page.locator('.card', { hasText: title }).click(); await page.waitForSelector('#sheet.open'); await page.locator('#sheet .mv', { hasText: 'Done' }).click(); await page.waitForTimeout(350); };
+  await closeCard('Close me first');
+  ok(!(await page.locator('#streak').getAttribute('class')).includes('show'), 'one card closed shows no streak in Classic');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(350);
+  await closeCard('Close me second');
+  ok((await page.locator('#streak').getAttribute('class')).includes('show') && (await page.locator('#streak b').textContent()) === 'Double', 'two cards closed in a row show the streak', await page.locator('#streak').textContent());
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  // the look stays in the browser: no helper file and no export carries it
+  await page.evaluate(() => WorkKanban.look('glass'));
+  const out = JSON.stringify(await page.evaluate(() => window.WorkKanban.board()));
+  ok(!/wk-look|"look"|glass/i.test(out), 'what a helper reads says nothing about the look');
+  await page.evaluate(() => WorkKanban.look('classic'));
+  ok(errs.length === 0, 'no script errors', errs.join(' ; '));
+  await ctx.close();
+} catch (e) { fail++; console.log('  CRASH ' + String((e && e.message) || e).split('\n')[0]); }
+
 await browser.close(); server.close(); stat.close();
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

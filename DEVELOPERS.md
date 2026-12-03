@@ -892,9 +892,12 @@ A file named `connector.local.js` next to `index.html` runs inside the board pag
 | `WorkKanban.sync.now()` | Reads the inbox and writes `board.json` now, when this tab runs folder sync. |
 | `WorkKanban.sync.state` | `off`, `starting`, `on`, `other`, `paused`, `locked`, `lost` or `error`. |
 | `WorkKanban.registerConnector(def)` | Adds an assistant connection. See `connector.example.js`. |
+| `WorkKanban.look()` | Returns the look in use: `classic`, `glass`, `pane` or `arcade`. `WorkKanban.look('glass')` sets it. An unknown name changes nothing. |
 | `WorkKanban.version` | `4` since 2.0. Page code written for `3` keeps working on cards the person hands over. |
 
 The network lock in `index.html` applies to this file too.
+
+The look, the sound set and the header figures "Hours back" and "Handled for you" belong to the person's browser. `board.json`, `contract.json` and `AGENTS.md` say nothing about them, and no update file can set them. A helper does not report hours saved. The board counts closed steps, saved files and agent notes from the cards.
 
 Page code can also hand a file to the board's Import button. A file that arrives there without a person having clicked Import in the last few minutes is applied with the update file rules above, without opening the review. Changes that need a decision are held and listed, as with folder sync, and the same held change is listed once however often it is fed. A file a person picks still opens the review.
 

@@ -29,6 +29,8 @@ It also holds helpers to one way of writing. Every note is one of five shapes wi
 - [Who works on a card](#who-works-on-a-card)
 - [The assistant panel](#the-assistant-panel)
 - [Live work](#live-work)
+- [Four looks](#four-looks)
+- [What the board saved you](#what-the-board-saved-you)
 - [Agent notes and card folders](#agent-notes-and-card-folders)
 - [Instructions built into the board](#instructions-built-into-the-board)
 - [The work code](#the-work-code)
@@ -61,8 +63,10 @@ It also holds helpers to one way of writing. Every note is one of five shapes wi
 | Work code | Five note shapes, numbered writing, formatting, conduct and citation rules, and a source record behind every claim. The board fixes formatting, flags the rest, and shows each helper's share of notes that follow the code. |
 | Safety | Every outside change shows what it will do first. Conflicts wait for you. The page cannot reach any host you have not allowed. |
 | Pathways | Problem solving, planning, decisions and drafting, split into small steps a helper answers one at a time. The board names each helper's next move on every card. |
-| Progress | Finishing a card earns XP and levels. Sound is off until you turn it on. |
-| Theme | Light and dark follow the computer until you choose. The moon and sun button in the top bar switches them, and Settings can go back to following the computer. |
+| Looks | Four looks share one board: Classic, Glass, Pane and Arcade. Cards, helpers and files are the same in each. |
+| Saved | Two header figures say what the board saved you: hours back, as an estimate, and the work handled for you, as a count. One tap shows how each is worked out. |
+| Progress | Finishing a card earns XP and levels, and cards closed in a row show a streak. Sound is off until you turn it on. Six sound sets are in Settings. |
+| Theme | Light and dark follow the computer until you choose. The moon and sun button in the top bar switches them, and Settings can go back to following the computer. Every look has both, except Arcade, which is one night theme. |
 
 ## Quick start
 
@@ -137,6 +141,43 @@ The panel updates as changes arrive, without a reload. Activity comes from three
 - Your own moves count too. Dragging a card into In progress or ticking a step shows under your name.
 
 `board.json` carries the last 50 activity entries, so a coordinating helper can see what the others did.
+
+## Four looks
+
+Settings has a Look section with four choices. The look changes shapes, colours and fonts. It changes nothing about your cards, your helpers or the files in the linked folder.
+
+| Look | What it is |
+| --- | --- |
+| Classic | Graphite panels and one blue accent. The board as it has always been, and the default. |
+| Glass | Frosted panels over a soft colour wallpaper, round cards, and lane headers the cards slide under. |
+| Pane | Flat layers and fine strokes, like a desktop app. A short accent line marks the chosen group and each card's area. |
+| Arcade | A night sky, white tiles with heavy ink edges, and a big XP bar. One night theme, so the light and dark button is hidden. |
+
+- The choice stays in this browser, like the theme. No helper file and no export carries it.
+- A board that never opens the Look section stays on Classic, pixel for pixel.
+- Every look uses the fonts already on the computer. Nothing is downloaded, so the network lock is unchanged. Arcade headings use the narrow heavy font the computer has, and look different from one machine to the next.
+- Glass moves two soft lights behind the panels. With "reduce motion" on in the computer's settings they stay still.
+
+Sound has its own choice in Settings. Classic is the board's own set. Prism, Goldrush, Cartridge, Arclight and Warhorn are five more, all made in the page with no audio files. Left on "Follow the look", Glass plays Prism, Arcade plays Goldrush, and Classic and Pane keep the Classic sounds. Sound stays off until you press the speaker button.
+
+Closing two or more cards within 25 seconds of each other shows a short streak banner: Double, Triple, Quad, Clean sweep.
+
+## What the board saved you
+
+Two figures in the header replace the old "At stake" and "Secured" totals. Tap either one to see the working.
+
+| Figure | How it is worked out |
+| --- | --- |
+| Hours back, an estimate | Every done card that a helper worked on counts as the hours it would take you by hand. A card you finished alone counts as zero. |
+| Handled for you | The steps helpers closed plus the files they saved, counted from the cards on the board. |
+
+- The by-hand hours come from the card type: Issue 3, Action 1.5, Decision 1, Idea 1, Follow-up 0.5, Admin 0.5. These are starting figures. Change them in the panel to match how long the work takes you.
+- If the board counts card value in hours, a card with hours set uses its own hours.
+- "A helper worked on it" means the card holds a step a helper closed, a file a helper saved, or an agent note.
+- The panel also shows the load on you now: blockers waiting on an answer, open helper questions, finished cards to review, and late cards.
+- Stress has no direct measure. The panel sets what waits on you against what was done without you, and says so.
+- The old totals of card value are still in the panel, under "Value on the cards".
+- The board works all of this out in the browser. No helper reports its own savings, and the figures never leave the machine.
 
 ## Agent notes and card folders
 
@@ -480,6 +521,7 @@ Two more guards apply to network connectors. Requests are sent with `credentials
 | Data | Where | Leaves the machine? |
 | --- | --- | --- |
 | Cards, results and settings | The browser's local storage for this page | No |
+| The look, the sound set and your by-hand hours | The same local storage | No. No export and no helper file carries them |
 | Activity log | The same local storage, 7 days | No |
 | Agent notes, folder paths, file names | The same local storage, on each card | No. The board stores a folder's path as text and never reads the folder |
 | Handshake tokens | The same local storage | Only inside the packets you send |
@@ -572,6 +614,9 @@ The replies in both suites are written by hand. No test runs against a real mode
 - Agent notes are protected by the board's rules, not by a password. Anyone who can write to the linked folder can send a note under any name, so keep that folder to you and your helpers.
 - The HTTP connector needs an endpoint that accepts calls from a browser (CORS).
 - A step result holds up to 12 items and a 2,000 character summary.
+- Hours back is an estimate built on figures you set. It is as good as those figures, and it counts a whole card even when a helper did only part of it.
+- The looks need a browser from 2024 or later. An older one shows a look's colours without its shapes.
+- Glass and Pane blur what lies behind dialogs. On a slow computer Classic is the lightest look.
 
 ## License
 
