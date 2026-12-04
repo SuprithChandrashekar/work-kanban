@@ -10,7 +10,7 @@
    The loop this closes: every template carries the rev, so a helper's files say which instructions it worked from.
    A file from an older rev still applies, and its result tells that helper once what changed. A short check, one per
    rev, asks each helper what it would do in thirteen cases and answers every miss with the rule. */
-const APP_VERSION='2.0.0';
+const APP_VERSION='2.1.0';
 const CONTRACT_REV=4;
 const CONTRACT_CHANGES=[
   {rev:4,board:'2.0',changed:[
@@ -293,6 +293,7 @@ function contractReport(plan,r){
   loadHelpers();
   const h=helperRec(plan.from),now=new Date().toISOString(),yours=plan.contract,was=h.rev;
   h.name=plan.from;h.at=now;h.files++;const ok=OUT_KEY[r.outcome];if(ok)h.n[ok]++;
+  spcFile(plan.from,ok);
   if(yours!=null)h.rev=yours;
   r.contract={yours:yours==null?null:yours,current:CONTRACT_REV};
   const behind=yours==null||yours<CONTRACT_REV;

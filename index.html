@@ -505,6 +505,40 @@ table.perf td:nth-child(n+3):not(:last-child){font-variant-numeric:tabular-nums}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
 }
+/* the row under the Done lane, the archive, backups and the storage meter */
+.col-foot{flex:none;display:flex;flex-direction:column;gap:6px;padding:8px 8px 88px;border-top:1px solid var(--line)}
+.col.has-foot .col-list{padding-bottom:10px}
+.col-foot[hidden]{display:none}
+.foot-b{display:flex;align-items:center;gap:8px;width:100%;min-height:36px;padding:7px 10px;border-radius:calc(8px*var(--rs));border:1px solid var(--line);background:var(--surface);color:var(--ink);font:600 12.5px/1.2 var(--body);text-align:left;cursor:pointer}
+.foot-b:hover{border-color:var(--line-2)}
+.foot-b:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.foot-b small{margin-left:auto;font:400 11.5px/1.2 var(--body);color:var(--ink-3)}
+.lw.arch-row,.lw.snap-row{grid-template-columns:1fr auto}
+.snap-row .acts{flex-wrap:nowrap}
+.arch-open{min-width:0;padding:0;border:0;background:none;color:inherit;text-align:left;cursor:pointer}
+.arch-open b{display:block;font:600 14px/1.3 var(--body);overflow-wrap:anywhere}
+.arch-open small{display:block;margin-top:2px;font:400 12.5px/1.35 var(--body);color:var(--ink-2)}
+.arch-open:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+.arch-card{display:grid;gap:10px;padding:10px 12px;border-radius:calc(8px*var(--rs));border:1px dashed var(--line-2);background:var(--tray);font:400 13px/1.45 var(--body);color:var(--ink)}
+.arch-f .lab{margin:0 0 3px;display:block;font:600 10.5px/1 var(--display);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3)}
+.arch-t{white-space:pre-wrap;overflow-wrap:anywhere}
+.meter{height:8px;border-radius:99px;background:var(--line);overflow:hidden}
+.meter i{display:block;height:100%;border-radius:99px;background:var(--accent)}
+.meter.warn i{background:var(--warn)}
+#set-vault .fld{margin-top:14px}
+#set-vault .acts{margin-top:8px}
+/* control charts */
+.spc{margin-top:12px;padding:10px 12px;border:1px solid var(--line);border-radius:calc(8px*var(--rs));background:var(--surface)}
+.spc-h{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.spc-h b{font:600 13px/1.3 var(--body);color:var(--ink)}
+.spc-tag{flex:none;padding:3px 8px;border-radius:99px;font:600 11px/1.2 var(--mono);background:var(--line);color:var(--ink-2)}
+.spc-tag.ok{background:var(--ok-soft,var(--line));color:var(--ok)}
+.spc-tag.signal{background:var(--crit-soft);color:var(--crit)}
+.spc-tag.past{background:var(--warn-soft,var(--line));color:var(--warn)}
+.spc-plot{margin-top:8px}
+.spc-svg{display:block;width:100%;height:auto;overflow:visible}
+.spc .hint{margin-top:6px}
+.spc-now{margin:0 0 10px;padding:8px 10px;border-radius:calc(8px*var(--rs));background:var(--crit-soft);color:var(--crit);font:600 12.5px/1.4 var(--body)}
 </style>
 <style id="looks">
 /* ============ LOOKS ============
@@ -1696,7 +1730,7 @@ function cleanHours(o){
 }
 
 /* ---------- storage: this browser only ---------- */
-const KEY={cards:'wk-cards-v1',cfg:'wk-config-v1',sound:'wk-sound',seeded:'wk-seeded',token:'wk-ai-token',packets:'wk-packets-v1',held:'wk-held-v1',act:'wk-activity-v1',seen:'wk-seen-v1',theme:'wk-theme',prompts:'wk-prompts-v1',tests:'wk-tests-v1',testrun:'wk-testrun-v1',helpers:'wk-helpers-v1',look:'wk-look',pack:'wk-sfx',lv:'wk-sfx-lv'};
+const KEY={cards:'wk-cards-v1',cfg:'wk-config-v1',sound:'wk-sound',seeded:'wk-seeded',token:'wk-ai-token',packets:'wk-packets-v1',held:'wk-held-v1',act:'wk-activity-v1',seen:'wk-seen-v1',theme:'wk-theme',prompts:'wk-prompts-v1',tests:'wk-tests-v1',testrun:'wk-testrun-v1',helpers:'wk-helpers-v1',look:'wk-look',pack:'wk-sfx',lv:'wk-sfx-lv',stamp:'wk-stamp-v1',ledger:'wk-ledger-v1',spc:'wk-spc-v1'};
 /* Theme: 'system' follows the computer, 'light' or 'dark' pins it. The choice lives in this browser only.
    A one-line script in the head applies it before the first paint, so a reload never flashes the wrong colours. */
 const THEME={
@@ -1754,11 +1788,19 @@ function applyLookVars(){
 }
 applyLookVars();
 const mem=Object.create(null);
+/* DATA_V is the version of what the board stores. It goes up only when a card gains a field that an older board
+   would drop on its next save. Every save stamps the stored cards with it. A board that finds a higher number than
+   its own shows the data and does not save, so older code never writes over newer data. */
+const DATA_V=2;
 const store={
-  ok:true,
+  ok:true,ro:false,
   read(k){try{const v=localStorage.getItem(k);if(v!=null)return JSON.parse(v);}catch(e){}return k in mem?mem[k]:null;},
-  write(k,v){mem[k]=v;try{localStorage.setItem(k,JSON.stringify(v));this.ok=true;}catch(e){this.ok=false;}return this.ok;}
+  raw(k){try{return localStorage.getItem(k);}catch(e){return null;}},
+  write(k,v){return this.text(k,JSON.stringify(v),v);},
+  /* text is what goes into storage, v the same thing as a value, kept in memory for a browser that will not store */
+  text(k,text,v){mem[k]=v;if(this.ro)return false;try{localStorage.setItem(k,text);this.ok=true;}catch(e){this.ok=false;}return this.ok;}
 };
+{const st=store.read(KEY.stamp);if(st&&typeof st==='object'&&+st.v>DATA_V)store.ro=true;}
 
 /* ---------- board settings ---------- */
 function slug(s){return String(s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,20)||'area';}
@@ -1786,6 +1828,8 @@ function loadCfg(){
     sync:{linked:s(sy.linked,80,''),paused:!!sy.paused,auto:sy.auto!==false},
     /* v is the settings version. 2.0 moved the default connection from the paste bridge to the agent team. */
     v:o.v===2?2:1,guard:o.guard==='hold'?'hold':'refuse',
+    /* days a Done card stays on the board before it moves to the archive. 0 keeps every card on the board. */
+    keepDays:[0,14,30,60,90].includes(o.keepDays)?o.keepDays:30,
     ai:{mode:s(ai.mode,24,'team'),label:s(ai.label,24,'Assistant'),url:s(ai.url,500,''),model:s(ai.model,80,''),notes:ai.notes!==false,votes:ai.votes===3?3:1,
       profile:pf?{fmt:pf.fmt==='lines'?'lines':'json',guard:!!pf.guard,small:!!pf.small,score:Math.max(0,Math.min(7,Math.floor(+pf.score)||0)),total:7,at:s(pf.at,40,'')}:null}
   };
@@ -1808,7 +1852,7 @@ function nameOwners(){OWNERS[1].name=CFG.ai.label;OWNERS[2].name='You and '+CFG.
 let aiToken='';try{aiToken=sessionStorage.getItem(KEY.token)||'';}catch(e){}
 function setToken(v){aiToken=v;try{if(v)sessionStorage.setItem(KEY.token,v);else sessionStorage.removeItem(KEY.token);}catch(e){}}
 
-const S={cards:new Map(),group:'status',filter:{kind:'all'},query:'',canWrite:true,loaded:false,hudHold:0,seen:new Set(),gone:new Set(),held:[],act:[],seenF:{}};
+const S={cards:new Map(),group:'status',filter:{kind:'all'},query:'',canWrite:true,loaded:false,hudHold:0,seen:new Set(),gone:new Set(),held:[],act:[],seenF:{},doneShow:30};
 const board=$('#board');let medal=null;
 
 /* ---------- data helpers ---------- */
@@ -1989,17 +2033,24 @@ function helperWork(c){
 function byHand(c){return CFG.unit==='h'&&c.value>0?c.value:(CFG.hours[c.type]||0);}
 function fmtH(v){const r=Math.round(v*10)/10;return(r>=1000?(r/1000).toFixed(1).replace(/\.0$/,'')+'K':String(r))+'h';}
 function totals(){
-  let xp=0,open=0,secured=0,over=0,week=0,q=0,done=0,doing=0,back=0,turn=0,hCards=0,hSteps=0,hFiles=0,hNotes=0;const days=new Set(),perArea=Object.create(null);
+  let xp=0,open=0,secured=0,over=0,week=0,q=0,done=0,live=0,doing=0,back=0,turn=0,hCards=0,hSteps=0,hFiles=0,hNotes=0,arch=0;const days=new Set(),perArea=Object.create(null);
   for(const c of S.cards.values()){
     const w=helperWork(c);hSteps+=w.steps;hFiles+=w.files;hNotes+=w.notes;
     if(c.status==='done'&&w.any){back+=byHand(c);hCards++;}
     if(backOpen(c))turn++;
-    if(c.status==='done'){xp+=c.xp;secured+=c.value;done++;if(c.doneAt){const d=new Date(c.doneAt);if(!isNaN(d))days.add(dayKey(d));}}
+    if(c.status==='done'){xp+=c.xp;secured+=c.value;done++;live++;if(c.doneAt){const d=new Date(c.doneAt);if(!isNaN(d))days.add(dayKey(d));}}
     else{open+=c.value;if(c.status==='doing')doing++;perArea[c.area]=(perArea[c.area]||0)+1;if(c.due){const n=dayDiff(c.due);if(n<0)over++;if(n<=7)week++;}if(withAi(c))q++;}
+  }
+  /* Cards in the archive still count: their XP, their value and what helpers did on them. */
+  for(const r of LED.rows.values()){
+    if(S.cards.has(r.id))continue;
+    arch++;done++;xp+=r.xp;secured+=r.value;hSteps+=r.hs;hFiles+=r.hf;hNotes+=r.hn;
+    if(r.hs||r.hf||r.hn){back+=byHand(r);hCards++;}
+    if(r.doneAt){const d=new Date(r.doneAt);if(!isNaN(d))days.add(dayKey(d));}
   }
   let streak=0;const d=today();if(!days.has(dayKey(d)))d.setDate(d.getDate()-1);
   while(days.has(dayKey(d))){streak++;d.setDate(d.getDate()-1);}
-  return{xp,open,secured,over,week,q,done,doing,streak,perArea,back,turn,hCards,hSteps,hFiles,hNotes,handled:hSteps+hFiles,all:S.cards.size-done,lvlL:()=>levelOf(xp).L};
+  return{xp,open,secured,over,week,q,done,doing,streak,perArea,back,turn,hCards,hSteps,hFiles,hNotes,handled:hSteps+hFiles,all:S.cards.size-live,arch,lvlL:()=>levelOf(xp).L};
 }
 function passes(c){
   const f=S.filter;
@@ -2434,7 +2485,7 @@ function toast(msg,act){
   $('#toasts').append(t);
   setTimeout(()=>{t.style.transition='opacity .3s, transform .3s';t.style.opacity='0';t.style.transform='translateY(8px)';setTimeout(()=>t.remove(),320);},act?7000:3200);
 }
-const notes={conn:null,sync:null,held:null,own:null,empty:null};
+const notes={conn:null,guard:null,space:null,sync:null,held:null,own:null,empty:null};
 /* Cards helpers handed back sit in a notice until the person opens them. */
 function paintTurn(){
   let n=0,need=0;for(const c of S.cards.values())if(backOpen(c)){n++;if(c.back.why==='need')need++;}
@@ -2444,7 +2495,7 @@ function paintTurn(){
   if(was!==txt)paintNotice();
 }
 function paintNotice(){
-  const n=$('#notice'),m=notes.conn||notes.sync||notes.held||notes.turn||notes.own||notes.empty;n.hidden=!m;n.textContent='';if(!m)return;
+  const n=$('#notice'),m=notes.conn||notes.guard||notes.sync||notes.held||notes.turn||notes.own||notes.space||notes.empty;n.hidden=!m;n.textContent='';if(!m)return;
   if(typeof m==='string'){n.textContent=m;return;}
   n.append(h('span',{text:m.text}),m.act?h('button',{class:'nb',type:'button',id:'notice-act',onclick:m.act.fn},m.act.label):null);
 }
@@ -2462,7 +2513,7 @@ function copyText(text,okMsg,onFail){
    the newer change to a card wins, cards added elsewhere are kept, and a card deleted elsewhere is removed here too. */
 let batching=false,dirty=false,saveTimer=0;
 function applyLocal(id,patch){const cur=S.cards.get(id);S.cards.set(id,norm(id,{...(cur||{}),...patch}));}
-function persist(){dirty=true;clearTimeout(saveTimer);saveTimer=setTimeout(flush,120);}
+function persist(){dirty=true;clearTimeout(saveTimer);saveTimer=setTimeout(flush,120);if(store.ro)roSay();}
 function readStored(){
   const raw=store.read(KEY.cards),m=new Map();
   if(Array.isArray(raw))for(const d of raw){if(!d||typeof d!=='object')continue;const id=okId(d.id);if(id&&!m.has(id))m.set(id,norm(id,d));}
@@ -2497,8 +2548,11 @@ function unionHelperSide(a,b){
 }
 function flush(){
   clearTimeout(saveTimer);if(!dirty)return;dirty=false;
+  if(store.ro)return;
   const ch=mergeIn(readStored(),true);
-  const ok=store.write(KEY.cards,[...S.cards.values()]);
+  const list=[...S.cards.values()],text=JSON.stringify(list);
+  const ok=store.text(KEY.cards,text,list);
+  if(ok)stampWrite(text);
   S.seen=new Set(S.cards.keys());S.gone.clear();
   notes.conn=ok?null:'This browser is not saving the board. Export a backup from Settings before you close the tab.';
   paintNotice();paintSync();if(ch)render();syncDirty();
@@ -2547,7 +2601,9 @@ function buildBoard(){
     const glow=h('i');
     const root=h('section',{class:'col','data-col':col.key,style:'--c:'+col.c,'aria-label':col.name},h('span',{class:'col-glow','aria-hidden':'true'},glow),
       h('header',{class:'col-head'},h('span',{class:'col-ico',html:svg(col.ico,K.iCol)}),h('h2',{class:'col-name',text:col.name}),count,add),list);
-    board.append(root);colEls.set(col.key,{key:col.key,root,list,count,col,index:i,glow});
+    /* Under the Done lane: the older Done cards that are not drawn, and the door to the archive. */
+    const foot=h('div',{class:'col-foot',hidden:true});root.append(foot);
+    board.append(root);colEls.set(col.key,{key:col.key,root,list,count,col,index:i,glow,foot,footSig:''});
   });
   builtGroup=S.group;
 }
@@ -2601,8 +2657,12 @@ function fly(el,a,b){
     {translate:a.left+'px '+a.top+'px',rotate:'0deg',scale:'1'},
     {translate:(a.left+b.left)/2+'px '+(Math.min(a.top,b.top)-K.fly[0])+'px',rotate:dir*K.fly[1]+'deg',scale:String(K.fly[2]),offset:.5},
     {translate:b.left+'px '+b.top+'px',rotate:'0deg',scale:'1'}],{duration:K.fly[3],easing:'cubic-bezier(.3,.1,.3,1)'});
-  const end=()=>{g.remove();el.style.visibility='';settle(el);};an.onfinish=end;an.oncancel=end;
+  flights++;let over=false;
+  const end=()=>{if(over)return;over=true;flights--;g.remove();el.style.visibility='';settle(el);};an.onfinish=end;an.oncancel=end;
 }
+let flights=0;
+const flying=new Set();
+function slide(an){flying.add(an);const off=()=>flying.delete(an);an.onfinish=off;an.oncancel=off;return an;}
 function settle(el){
   if(RM||!el.isConnected)return;const s=K.settle;el.animate([{transform:'scale('+s[0]+','+s[1]+')'},{transform:'scale('+s[2]+','+s[3]+')',offset:s[4]},{transform:'none'}],{duration:s[5],easing:SPRING});
   /* Glass: the card glows for a moment where it lands */
@@ -2614,26 +2674,36 @@ function render(){
   const first=new Map(),prevParent=new Map();
   const sameBoard=builtGroup===S.group;
   if(sameBoard&&!RM)for(const [id,el] of els)if(el.isConnected){first.set(id,el.getBoundingClientRect());prevParent.set(id,el.parentNode);}
+  /* A card still sliding from the last change was measured where it is on screen. Its old slide ends here, so slides
+     never pile up when many changes arrive at once, and each new slide starts from where the card was seen. */
+  if(flying.size){for(const an of [...flying])an.cancel();flying.clear();}
   if(!sameBoard)buildBoard();
   const cols=columns(),field=cols[0].field,keep=new Set(),buckets=new Map(cols.map(c=>[c.key,[]]));
   for(const c of S.cards.values()){if(!passes(c))continue;if(S.group!=='status'&&c.status==='done')continue;const b=buckets.get(c[field]);if(b)b.push(c);}
   for(const col of cols){
-    const o=colEls.get(col.key),arr=sortCards(buckets.get(col.key));
+    const o=colEls.get(col.key),all=sortCards(buckets.get(col.key));
+    /* The Done lane draws its newest cards. The rest are one tap away, so a long history does not slow every change. */
+    const isDone=field==='status'&&col.key==='done',arr=isDone&&all.length>S.doneShow?all.slice(0,S.doneShow):all;
+    paintFoot(o,isDone,all.length-arr.length);
     arr.forEach((c,i)=>{const el=cardEl(c);keep.add(c.id);if(o.list.children[i]!==el)o.list.insertBefore(el,o.list.children[i]||null);});
     while(o.list.children.length>arr.length)o.list.lastChild.remove();
-    const txt=String(arr.length);
+    const txt=String(all.length);
     if(o.count.textContent!==txt){o.count.textContent=txt;if(!RM&&!firstPaint)o.count.animate([{transform:'scale('+K.countPop+')'},{transform:'none'}],{duration:320,easing:SPRING});}
   }
   for(const [id,el] of els)if(!keep.has(id)){el.remove();if(!S.cards.has(id))els.delete(id);}
   if(!RM){
     let n=0;const vw=window.innerWidth,vh=window.innerHeight;
+    /* Measure every card first, then start the slides. Reading a position after starting a slide makes the browser
+       lay the whole page out again, once for each card. */
+    const last=new Map();for(const id of keep)last.set(id,els.get(id).getBoundingClientRect());
     for(const id of keep){
-      const el=els.get(id),b=el.getBoundingClientRect(),a=first.get(id);
-      if(!a){if(b.left<vw&&b.right>0&&b.top<vh)el.animate([K.popFrom,{transform:'none',opacity:1}],{duration:K.popDur,easing:SPRING,delay:Math.min(n++*K.popStep,K.popMax),fill:'backwards'});continue;}
+      const el=els.get(id),b=last.get(id),a=first.get(id);
+      if(!a){if(b.left<vw&&b.right>0&&b.top<vh)slide(el.animate([K.popFrom,{transform:'none',opacity:1}],{duration:K.popDur,easing:SPRING,delay:Math.min(n++*K.popStep,K.popMax),fill:'backwards'}));continue;}
       const dx=a.left-b.left,dy=a.top-b.top;if(Math.abs(dx)<1&&Math.abs(dy)<1)continue;
       const onScreen=(a.left<vw&&a.right>0)||(b.left<vw&&b.right>0);if(!onScreen)continue;
-      if(prevParent.get(id)!==el.parentNode)fly(el,a,b);
-      else el.animate([{transform:'translate('+dx+'px,'+dy+'px)'},{transform:'none'}],{duration:400,easing:SPRING});
+      /* A card that changes lane flies there. With many in the air already, the rest slide, so a burst stays light. */
+      if(prevParent.get(id)!==el.parentNode&&flights<8)fly(el,a,b);
+      else slide(el.animate([{transform:'translate('+dx+'px,'+dy+'px)'},{transform:'none'}],{duration:400,easing:SPRING}));
     }
   }
   const empty=S.cards.size?null:'No cards yet. Tap New card to add one. Hand a card to the assistant from the card itself.';
@@ -3275,6 +3345,8 @@ function planUpdate(o,opt){
     if(!d){plan.bad++;continue;}
     let id=d.id||'',cur=id?S.cards.get(id):null;
     /* An update that names a base was made from a card on this board. If that card is gone, the person deleted it. */
+    /* A finished card that moved to the archive is not on the board any more. A helper is told so, once, by name. */
+    if(!cur&&id&&helper&&LED.rows.has(id)){warn(LED.rows.get(id).title,'This card is finished and in the archive, so nothing was changed. Send nothing more for it.');plan.gone++;continue;}
     if(!cur&&id&&typeof d.base==='string'){plan.gone++;continue;}
     /* A helper that names a card by its title, or sends again a card it already sent, means that card. */
     if(!cur&&helper&&d.title){const m=byTitle(d.title);if(m){cur=m;if(id)warn(d.title,'No card has the id "'+id+'". The card with this title was used. Copy "id" from board.json.');id=m.id;}}
@@ -3759,6 +3831,7 @@ function paintSyncBtn(){
 }
 async function syncBoot(){
   paintSyncBtn();
+  if(store.ro)return;
   if(!CFG.sync.linked||!FS_OK){if(CFG.sync.linked&&!FS_OK)setSync('error','this browser does not let a page use a folder.');return;}
   let dir=null;try{dir=await idb.get('dir');}catch(e){}
   if(!dir){setSync('lost');return;}
@@ -3811,6 +3884,7 @@ async function syncNow(){
   try{
     await readInbox();
     if(SY.want||Date.now()-SY.wroteAt>300000)await writeBoard();
+    await folderBackup();
     SY.readAt=Date.now();SY.fails=0;
     if(SY.state!=='on')setSync('on');else{paintSync();if(pn&&pn.kind==='set')paintSyncSettings();}
   }catch(e){syncFailed(e);}
@@ -5675,6 +5749,8 @@ function viewTest(card,mode){
     pbody.append(h('div',{class:'sec'},h('h4',{text:'Instructions, version '+CONTRACT_REV}),ul,
       h('p',{class:'hint',text:'The board gives every helper its instructions and tells each one what changed after an update. This shows which version each helper sends, its answers to the one-time check, and how many of its files went through with nothing held, refused or rejected.'})));
   }
+  /* Control charts: is a helper's latest result ordinary variation, or a change? */
+  {const sp=spcSection();if(sp)pbody.append(sp);}
   if(mode==='bridge'){pbody.append(h('div',{class:'sec'},h('h4',{text:'Test a chat app'})));paintHello(mode,true,L);}
 }
 /* ---------- the helper contract ----------
@@ -5689,7 +5765,7 @@ function viewTest(card,mode){
    The loop this closes: every template carries the rev, so a helper's files say which instructions it worked from.
    A file from an older rev still applies, and its result tells that helper once what changed. A short check, one per
    rev, asks each helper what it would do in thirteen cases and answers every miss with the rule. */
-const APP_VERSION='2.0.0';
+const APP_VERSION='2.1.0';
 const CONTRACT_REV=4;
 const CONTRACT_CHANGES=[
   {rev:4,board:'2.0',changed:[
@@ -5972,6 +6048,7 @@ function contractReport(plan,r){
   loadHelpers();
   const h=helperRec(plan.from),now=new Date().toISOString(),yours=plan.contract,was=h.rev;
   h.name=plan.from;h.at=now;h.files++;const ok=OUT_KEY[r.outcome];if(ok)h.n[ok]++;
+  spcFile(plan.from,ok);
   if(yours!=null)h.rev=yours;
   r.contract={yours:yours==null?null:yours,current:CONTRACT_REV};
   const behind=yours==null||yours<CONTRACT_REV;
@@ -6214,6 +6291,598 @@ function lkViz(){
     lkLvl[i]+=(v-lkLvl[i])*(v>lkLvl[i]?.6:.13);const bh=Math.max(3,lkLvl[i]*(hh-pad)),x=pad+i*(bw+gap),y=(hh-bh)/2;
     if(SKIN==='pro'&&c.roundRect){c.beginPath();c.roundRect(x,y,bw,bh,bw/2);c.fill();}else c.fillRect(x,y,bw,bh);
   }
+}
+/* ---------- the vault: the guard on stored data, backups, and the archive ----------
+   Cards live in the browser's local storage, which is small and which any copy of the board can write.
+   This part keeps that safe in three ways, all inside the browser and the linked folder:
+
+   1. The guard. Every save stamps the stored cards. A save by anything else, such as an older copy of the board
+      left open in another tab, is noticed, and what that copy dropped is put back. A board that finds data from a
+      newer version shows it and does not save.
+   2. Backups. A copy of the cards is kept each day, and before anything that replaces them, in a database of this
+      browser. With a linked folder, a full export also goes to backups/ once a day.
+   3. The archive. Done cards older than a set number of days move out of local storage into that database.
+      A short row stays behind for each, so XP, hours back and the Done count stay right.
+
+   Nothing here is on a card or in board.json, so helpers read what they read before. */
+const VAULT_OK=typeof indexedDB!=='undefined';
+const vault={
+  db:null,
+  open(){
+    if(this.db)return Promise.resolve(this.db);
+    return new Promise((res,rej)=>{
+      const r=indexedDB.open('work-kanban-vault',1);
+      r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('snaps',{keyPath:'t'});d.createObjectStore('archive',{keyPath:'id'});d.createObjectStore('kv');};
+      r.onsuccess=()=>{this.db=r.result;this.db.onversionchange=()=>{this.db.close();this.db=null;};res(this.db);};
+      r.onerror=()=>rej(r.error);
+    });
+  },
+  async tx(name,mode,fn){
+    const db=await this.open();
+    return new Promise((res,rej)=>{
+      const t=db.transaction(name,mode);let q;
+      try{q=fn(t.objectStore(name));}catch(e){rej(e);return;}
+      t.oncomplete=()=>res(q?q.result:undefined);t.onerror=t.onabort=()=>rej(t.error);
+    });
+  },
+  get(s,k){return this.tx(s,'readonly',o=>o.get(k));},
+  all(s){return this.tx(s,'readonly',o=>o.getAll());},
+  keys(s){return this.tx(s,'readonly',o=>o.getAllKeys());},
+  put(s,v,k){return this.tx(s,'readwrite',o=>k===undefined?o.put(v):o.put(v,k));},
+  putAll(s,list){return this.tx(s,'readwrite',o=>{for(const v of list)o.put(v);});},
+  delAll(s,keys){return this.tx(s,'readwrite',o=>{for(const k of keys)o.delete(k);});}
+};
+
+/* ---------- the guard ---------- */
+/* A short signature of the stored cards: their length and a hash over an even sample of the text. */
+function sigOf(text){
+  if(typeof text!=='string')return'0';
+  let x=2166136261;const n=text.length,step=Math.max(1,Math.floor(n/4096));
+  for(let i=0;i<n;i+=step){x^=text.charCodeAt(i);x=Math.imul(x,16777619);}
+  return n+':'+(x>>>0).toString(36);
+}
+let shadowTimer=0;
+function stampWrite(text){
+  store.write(KEY.stamp,{v:DATA_V,sig:sigOf(text),at:new Date().toISOString(),app:APP_VERSION});
+  clearTimeout(shadowTimer);shadowTimer=setTimeout(shadowSave,800);
+}
+function stampOf(){const st=store.read(KEY.stamp);return st&&typeof st==='object'?st:null;}
+const RO_TEXT='A newer version of the board saved this data. This older copy shows it and does not save, so nothing is written over. Open the newer index.html.';
+let roTold=false;
+function roSay(){if(roTold)return;roTold=true;toast('This copy of the board does not save. Open the newer index.html.');}
+/* What a card holds that a board from before 2.0 does not know, and so drops when it saves. */
+function extOf(c){
+  const e={},sb=c.steps.filter(s=>s.by).map(s=>[s.t,s.by,s.at||'']);
+  if(c.links.length>1)e.links=c.links;
+  if(c.context.length)e.context=c.context;
+  if(c.blockers.length)e.blockers=c.blockers;
+  if(c.team.length)e.team=c.team;
+  if(c.sources.length)e.sources=c.sources;
+  if(sb.length)e.sb=sb;
+  if(c.back)e.back=c.back;
+  if(Object.keys(c.track).length)e.track=c.track;
+  return Object.keys(e).length?e:null;
+}
+function extAll(){const m={};for(const c of S.cards.values()){const e=extOf(c);if(e)m[c.id]=e;}return m;}
+function shadowSave(){
+  if(!VAULT_OK||store.ro)return;
+  vault.put('kv',{t:new Date().toISOString(),ext:extAll()},'shadow').catch(()=>{});
+}
+/* Which cards in a stored text were written by a 1.x board. Every board from 2.0 on stores a "links" list on each
+   card, empty or not, and no 1.x board does. A 2.0 board keeps every field this version has, so what it saved is
+   the person's own change and is never "repaired". */
+function oldWrote(text){
+  const ids=new Set();
+  try{const a=JSON.parse(text);if(Array.isArray(a))for(const c of a)if(c&&typeof c==='object'&&typeof c.id==='string'&&!('links' in c))ids.add(c.id);}catch(e){}
+  return ids;
+}
+/* Put back what a 1.x writer dropped, on the cards it wrote. Each test matches the mark such a writer leaves: the
+   whole list gone, or only the first link kept. */
+function repairFrom(ext,old){
+  const undo=[];
+  for(const id of Object.keys(ext||{})){
+    const c=S.cards.get(id),e=ext[id];if(!c||!e||!old||!old.has(id))continue;
+    const fix={};
+    if(e.links&&c.links.length===1&&e.links[0]&&c.links[0].u===e.links[0].u)fix.links=e.links;
+    if(e.context&&!c.context.length)fix.context=e.context;
+    if(e.blockers&&!c.blockers.length)fix.blockers=e.blockers;
+    if(e.team&&!c.team.length)fix.team=e.team;
+    if(e.sources&&!c.sources.length)fix.sources=e.sources;
+    if(e.back&&!c.back)fix.back=e.back;
+    if(e.track){const tk={...e.track,...c.track};if(JSON.stringify(tk)!==JSON.stringify(c.track))fix.track=tk;}
+    if(e.sb&&c.steps.some(s=>s.d)&&!c.steps.some(s=>s.by)){
+      const by=new Map(e.sb.map(x=>[x[0],x]));
+      fix.steps=c.steps.map(s=>{const x=by.get(s.t);return s.d&&x?{...s,by:x[1],at:x[2]||undefined}:s;});
+      if(!fix.steps.some(s=>s.by))delete fix.steps;
+    }
+    if(!Object.keys(fix).length)continue;
+    undo.push(c);S.cards.set(id,norm(id,{...c,...fix}));
+  }
+  return undo;
+}
+function guardTell(undo){
+  if(!undo.length)return;
+  const n=undo.length;
+  persist();render();
+  notes.guard={text:'An older copy of the board saved over '+n+(n===1?' card':' cards')+'. The board put back what that copy dropped. Close the older tab, then carry on.',
+    act:{label:'Got it',fn:()=>{notes.guard=null;paintNotice();}}};
+  paintNotice();logGuard(n);
+}
+function logGuard(n){try{const g=store.read('wk-guard-log')||[];g.push({t:new Date().toISOString(),n});store.write('wk-guard-log',g.slice(-20));}catch(e){}}
+function stampNow(){const raw=store.raw(KEY.cards);if(raw!=null&&!dirty)store.write(KEY.stamp,{v:DATA_V,sig:sigOf(raw),at:new Date().toISOString(),app:APP_VERSION});}
+/* At start: was the stored board last written by this version? raw and st are the stored cards and their stamp as
+   they stood before this page changed anything. If something else wrote the cards, repair from the copy in the vault. */
+async function guardBoot(raw,st){
+  if(store.ro){notes.conn=RO_TEXT;paintNotice();return;}
+  if(!st){
+    /* First run of this version on this data. Keep the stored text exactly as the older version left it. */
+    if(raw&&raw.length>2)await snap('upgrade',raw);
+    if(!stampOf())stampNow();
+    shadowSave();return;
+  }
+  if(raw!=null&&st.sig!==sigOf(raw)&&VAULT_OK){
+    let sh=null;try{sh=await vault.get('kv','shadow');}catch(e){}
+    const undo=sh&&sh.ext?repairFrom(sh.ext,oldWrote(raw)):[];
+    if(undo.length){await snap('before repair',raw);guardTell(undo);}
+    else stampNow();
+  }
+  shadowSave();
+}
+/* While open: another writer saved. If it did not stamp its save, it is an older copy. The cards as they stood in
+   this tab just before are the reference. */
+let foreign=null,foreignTimer=0,foreignText='';const stampSeen=new Set(),foreignSigs=[];
+/* Another tab stamped a save. A stamp from a newer version makes this copy stop saving at once. */
+function stampHeard(text){
+  let v=null;try{v=JSON.parse(text);}catch(e){}
+  if(!v||typeof v!=='object')return;
+  if(typeof v.sig==='string'){stampSeen.add(v.sig);if(stampSeen.size>200)stampSeen.delete(stampSeen.values().next().value);}
+  if(+v.v>DATA_V&&!store.ro){store.ro=true;notes.conn=RO_TEXT;paintNotice();}
+}
+function guardBefore(){if(!foreign)foreign=extAll();}
+function guardAfter(text){
+  foreignSigs.push(sigOf(text));foreignText=text;
+  clearTimeout(foreignTimer);
+  foreignTimer=setTimeout(()=>{
+    const ref=foreign,sigs=foreignSigs.splice(0),text=foreignText;foreign=null;foreignText='';if(!ref||store.ro)return;
+    /* A save by this version is followed by its stamp. A save with no stamp came from an older copy. */
+    if(sigs.every(s=>stampSeen.has(s)))return;
+    const undo=repairFrom(ref,oldWrote(text));
+    if(undo.length)guardTell(undo);else stampNow();
+  },300);
+}
+
+/* ---------- backups in this browser ---------- */
+const SNAP_KEEP={daily:10,other:10};
+let snapList=[];
+async function snap(why,raw){
+  if(!VAULT_OK)return null;
+  const text=typeof raw==='string'?raw:JSON.stringify([...S.cards.values()]);
+  let n=0;try{const a=JSON.parse(text);n=Array.isArray(a)?a.length:0;}catch(e){}
+  const rec={t:new Date().toISOString(),why,n,app:APP_VERSION,cards:text};
+  try{
+    await vault.put('snaps',rec);
+    const all=(await vault.all('snaps')).sort((a,b)=>b.t.localeCompare(a.t)),drop=[];let d=0,o=0;
+    for(const s of all){if(s.why==='daily'?++d>SNAP_KEEP.daily:++o>SNAP_KEEP.other)drop.push(s.t);}
+    if(drop.length)await vault.delAll('snaps',drop);
+    snapList=all.filter(s=>!drop.includes(s.t)).map(s=>({t:s.t,why:s.why,n:s.n,app:s.app,size:s.cards.length}));
+    return rec.t;
+  }catch(e){return null;}
+}
+async function loadSnaps(){
+  if(!VAULT_OK)return[];
+  try{snapList=(await vault.all('snaps')).sort((a,b)=>b.t.localeCompare(a.t)).map(s=>({t:s.t,why:s.why,n:s.n,app:s.app,size:s.cards.length}));}catch(e){snapList=[];}
+  return snapList;
+}
+async function dailySnap(){
+  if(!VAULT_OK||store.ro||!S.cards.size)return;
+  await loadSnaps();
+  const last=snapList.find(s=>s.why==='daily');
+  if(!last||Date.now()-Date.parse(last.t)>20*3600e3)await snap('daily');
+}
+/* Put the board back as a backup has it. The board as it is now is kept first, so this can be undone. */
+async function restoreSnap(t){
+  let rec=null;try{rec=await vault.get('snaps',t);}catch(e){}
+  if(!rec){toast('That backup could not be read.');return false;}
+  let list=null;try{list=JSON.parse(rec.cards);}catch(e){}
+  if(!Array.isArray(list)){toast('That backup could not be read.');return false;}
+  flush();
+  const undoT=await snap('before restore');
+  /* A card that differs from the backup is put back and marked as changed now, so every open tab takes it. */
+  const keep=new Set(),now=new Date().toISOString();
+  for(const d of list){
+    if(!d||typeof d!=='object')continue;const id=okId(d.id);if(!id||keep.has(id))continue;keep.add(id);S.gone.delete(id);
+    const next=norm(id,d),cur=S.cards.get(id);
+    if(!cur||JSON.stringify(cur)!==JSON.stringify(next))S.cards.set(id,{...next,updatedAt:now});
+  }
+  for(const id of [...S.cards.keys()])if(!keep.has(id))forget(id);
+  if(ed)closeSheet(true);
+  dirty=true;flush();render();paintHeld();syncDirty();
+  toast('Board put back as it was on '+fmtWhen(rec.t)+'.',undoT?{label:'Undo',id:'toast-unrestore',fn:()=>restoreSnap(undoT)}:null);
+  if(pn&&pn.kind==='set')paintSettings();
+  return true;
+}
+async function downloadSnap(t){
+  let rec=null;try{rec=await vault.get('snaps',t);}catch(e){}
+  if(!rec)return;
+  let cards=[];try{cards=JSON.parse(rec.cards);}catch(e){}
+  const f={app:'work-kanban',version:1,kind:'export',exportedAt:rec.t,board:{name:CFG.name,unit:CFG.unit,areas:CFG.areas.map(a=>({key:a.key,name:a.name,c:a.c,ico:a.ico,was:a.was||[]}))},cards};
+  saveFile(JSON.stringify(f,null,2),slug(CFG.name)+'-backup-'+rec.t.slice(0,16).replace(/[:T]/g,'-')+'.json');
+}
+function saveFile(text,name){
+  const url=URL.createObjectURL(new Blob([text],{type:'application/json'}));
+  const a=h('a',{href:url,download:name});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
+}
+function fmtWhen(iso){const d=new Date(iso);return isNaN(d)?'':d.toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});}
+
+/* ---------- how full the browser's storage is ---------- */
+/* Browsers give a page about 5 million characters of local storage. Pages opened as files share one store. */
+const SPACE_MAX=5200000;
+function spaceUsed(){
+  let n=0;
+  try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);n+=k.length+(localStorage.getItem(k)||'').length;}}catch(e){}
+  return{chars:n,share:Math.min(1,n/SPACE_MAX)};
+}
+function paintSpace(){
+  const u=spaceUsed(),pct=Math.round(u.share*100);
+  const was=notes.space?notes.space.text:'';
+  notes.space=u.share>=.7?{text:'The board has used '+pct+' % of the space this browser gives it. Move older Done cards to the archive, or export and clear cards you no longer need.',
+    act:{label:'Open Settings',fn:()=>openSettings()}}:null;
+  if(was!==(notes.space?notes.space.text:''))paintNotice();
+  return u;
+}
+
+/* ---------- the archive ---------- */
+/* One short row stays in local storage for each archived card: enough to count it and to find it again. */
+const LED={rows:new Map(),keep:{},told:false};
+function ledRow(c){
+  const w=helperWork(c),cyc=c.track.k&&c.track.f?Math.max(0,(Date.parse(c.track.f)-Date.parse(c.track.k))/3600e3):-1;
+  return{id:c.id,title:c.title,doneAt:c.doneAt,type:c.type,area:c.area,xp:c.xp,value:c.value,hs:w.steps,hf:w.files,hn:w.notes,who:c.track.by||c.who||'',cyc:Math.round(cyc*100)/100};
+}
+function loadLedger(){
+  const raw=store.read(KEY.ledger);LED.rows=new Map();LED.keep={};LED.told=false;
+  if(!raw||typeof raw!=='object')return;
+  const s=(v,m)=>typeof v==='string'?v.slice(0,m):'',n=v=>Number.isFinite(+v)?+v:0;
+  if(Array.isArray(raw.rows))for(const r of raw.rows){
+    if(!Array.isArray(r))continue;const id=okId(r[0]);if(!id)continue;
+    LED.rows.set(id,{id,title:s(r[1],300)||'Untitled',doneAt:s(r[2],40),type:TY[r[3]]?r[3]:'action',area:s(r[4],40),xp:Math.max(0,n(r[5])),value:Math.max(0,n(r[6])),hs:Math.max(0,n(r[7])),hf:Math.max(0,n(r[8])),hn:Math.max(0,n(r[9])),who:s(r[10],40),cyc:n(r[11])});
+  }
+  if(raw.keep&&typeof raw.keep==='object')for(const [k,v] of Object.entries(raw.keep).slice(0,500))if(typeof v==='string')LED.keep[k]=v;
+  LED.told=!!raw.told;
+}
+function saveLedger(){
+  return store.write(KEY.ledger,{v:1,told:LED.told,keep:LED.keep,
+    rows:[...LED.rows.values()].map(r=>[r.id,r.title,r.doneAt,r.type,r.area,r.xp,r.value,r.hs,r.hf,r.hn,r.who,r.cyc])});
+}
+function heldIds(){const m=new Set();for(const x of S.held||[])if(x&&x.id)m.add(x.id);return m;}
+let sweeping=false;
+/* Move Done cards older than the set number of days into the archive. A card leaves the board only after its copy
+   in the archive has been read back. */
+async function sweepArchive(manual){
+  if(sweeping||!VAULT_OK||store.ro||!CFG.keepDays)return 0;
+  const run=async()=>{
+    const now=Date.now(),cut=now-CFG.keepDays*864e5,held=heldIds();
+    for(const [id,t] of Object.entries(LED.keep))if(now-Date.parse(t)>CFG.keepDays*864e5)delete LED.keep[id];
+    const pick=[...S.cards.values()].filter(c=>c.status==='done'&&c.doneAt&&Date.parse(c.doneAt)<cut&&!backOpen(c)&&!held.has(c.id)&&!LED.keep[c.id]&&!(ed&&ed.id===c.id));
+    if(!pick.length)return 0;
+    flush();
+    const at=new Date().toISOString();
+    await vault.putAll('archive',pick.map(c=>({...c,archivedAt:at})));
+    const have=new Map((await vault.all('archive')).map(c=>[c.id,c.updatedAt]));
+    const ok=pick.filter(c=>{const cur=S.cards.get(c.id);return cur&&cur.updatedAt===c.updatedAt&&cur.status==='done'&&have.get(c.id)===c.updatedAt;});
+    if(!ok.length)return 0;
+    const first=!LED.told;
+    for(const c of ok)LED.rows.set(c.id,ledRow(c));
+    LED.told=true;
+    if(!saveLedger()){for(const c of ok)LED.rows.delete(c.id);LED.told=!first;return 0;}
+    for(const c of ok)forget(c.id);
+    dirty=true;flush();render();syncDirty();paintSpace();
+    if(first||manual)toast('Moved '+ok.length+(ok.length===1?' Done card':' Done cards')+' older than '+CFG.keepDays+' days to the archive. They still count.',{label:'Open',id:'toast-arch',fn:()=>openArchive('')});
+    if(pn&&pn.kind==='set')paintSettings();
+    return ok.length;
+  };
+  sweeping=true;
+  try{
+    if(navigator.locks&&navigator.locks.request)return await navigator.locks.request('wk-archive',{ifAvailable:true},l=>l?run():0);
+    return await run();
+  }catch(e){return 0;}
+  finally{sweeping=false;}
+}
+/* Bring a card back from the archive to the Done lane. It stays on the board for the set number of days. */
+async function unarchive(id){
+  let c=null;try{c=await vault.get('archive',id);}catch(e){}
+  if(!c){toast('That card could not be read from the archive.');return false;}
+  const {archivedAt,...card}=c;
+  LED.rows.delete(id);LED.keep[id]=new Date().toISOString();saveLedger();
+  S.gone.delete(id);S.cards.set(id,norm(id,card));persist();render();syncDirty();
+  try{await vault.delAll('archive',[id]);}catch(e){}
+  return true;
+}
+async function archivedCards(){
+  if(!VAULT_OK)return[];
+  try{return(await vault.all('archive')).map(({archivedAt,...c})=>c);}catch(e){return[];}
+}
+function archiveMatches(q){
+  const k=(q||'').toLowerCase();
+  return[...LED.rows.values()].filter(r=>!S.cards.has(r.id)&&(!k||(r.title+' '+r.who+' '+(AR[r.area]?AR[r.area].name:'')).toLowerCase().includes(k))).sort((a,b)=>(b.doneAt||'').localeCompare(a.doneAt||''));
+}
+/* The row under the Done lane. */
+function paintFoot(o,isDone,hidden){
+  if(!o.foot)return;
+  const arch=isDone?archiveMatches(''):[],hit=isDone&&S.query?archiveMatches(S.query).length:0;
+  const sig=isDone?hidden+'|'+arch.length+'|'+hit+'|'+S.query:'';
+  if(sig===o.footSig)return;o.footSig=sig;
+  o.foot.textContent='';o.foot.hidden=!isDone||(!hidden&&!arch.length);
+  /* With a row under it, the lane hands that row the space it keeps clear of the New card button. */
+  o.root.classList.toggle('has-foot',!o.foot.hidden);
+  if(o.foot.hidden)return;
+  if(hidden>0)o.foot.append(h('button',{class:'foot-b',type:'button',id:'done-more',onclick:()=>{S.doneShow+=30;sfx.tap();render();}},'Show '+Math.min(30,hidden)+' more',h('small',{text:hidden+' not shown'})));
+  if(arch.length)o.foot.append(h('button',{class:'foot-b',type:'button',id:'done-arch',onclick:()=>{sfx.tap();openArchive(S.query);}},ico(I.inbox,14),
+    arch.length.toLocaleString()+' in the archive',S.query?h('small',{text:hit+(hit===1?' matches':' match')+' your search'}):null));
+}
+let archQ='',archShow=60,archOpen='';
+function openArchive(q){
+  archQ=q||'';archShow=60;archOpen='';
+  openPanel('arch','Archive','Done cards older than '+(CFG.keepDays||30)+' days. They still count toward XP, hours back and Done.');
+  paintArchive();
+}
+function paintArchive(){
+  if(!pn||pn.kind!=='arch')return;
+  const keepTop=pbody.scrollTop,focus=document.activeElement&&document.activeElement.id==='arch-q';
+  pbody.textContent='';
+  const q=h('input',{class:'f-in',id:'arch-q',type:'search',placeholder:'Search the archive',value:archQ,'aria-label':'Search the archive'});
+  q.addEventListener('input',()=>{archQ=q.value;archShow=60;paintArchive();});
+  const rows=archiveMatches(archQ);
+  const sec=h('div',{class:'sec'},q,h('p',{class:'hint',id:'arch-count',text:rows.length.toLocaleString()+(rows.length===1?' card':' cards')+(archQ?' match':' in the archive')+'. Restore puts a card back in the Done lane.'}));
+  const list=h('div',{class:'lw-list',id:'arch-list'});
+  for(const r of rows.slice(0,archShow)){
+    const meta=[r.doneAt?'Done '+fmtDate(new Date(r.doneAt)):'',AR[r.area]?AR[r.area].name:'',r.who].filter(Boolean).join(' · ');
+    const row=h('div',{class:'lw arch-row','data-id':r.id},
+      h('button',{class:'arch-open',type:'button','aria-expanded':archOpen===r.id?'true':'false',onclick:()=>{archOpen=archOpen===r.id?'':r.id;paintArchive();}},h('b',{text:r.title}),h('small',{text:meta})),
+      h('button',{class:'btn plain sm',type:'button',onclick:async()=>{if(await unarchive(r.id)){sfx.forward();toast('"'+r.title+'" is back in the Done lane.');paintArchive();}}},ico(I.undo,14),'Restore'));
+    list.append(row);
+    if(archOpen===r.id){const box=h('div',{class:'arch-card',id:'arch-card',text:'Reading the card…'});list.append(box);showArchived(r.id,box);}
+  }
+  sec.append(list);
+  if(rows.length>archShow)sec.append(h('div',{class:'acts'},h('button',{class:'btn plain',type:'button',onclick:()=>{archShow+=60;paintArchive();}},'Show 60 more')));
+  if(!rows.length)sec.append(emptyLine(archQ?'Nothing in the archive matches.':'The archive is empty. Done cards move here after '+(CFG.keepDays||30)+' days.'));
+  pbody.append(sec);pbody.scrollTop=keepTop;
+  if(focus){const el=$('#arch-q');el.focus();el.setSelectionRange(el.value.length,el.value.length);}
+}
+/* A plain reading view of one archived card. Text only, so nothing a helper wrote can act as markup. */
+async function showArchived(id,box){
+  let c=null;try{c=await vault.get('archive',id);}catch(e){}
+  if(!box.isConnected)return;
+  box.textContent='';
+  if(!c){box.textContent='This card could not be read from the archive.';return;}
+  const add=(label,text)=>{if(text)box.append(h('div',{class:'arch-f'},h('span',{class:'lab',text:label}),h('div',{class:'arch-t',text})));};
+  const n=norm(id,c);
+  add('Description',n.note);
+  add('Steps',n.steps.map(s=>(s.d?'Done: ':'Open: ')+s.t+(s.by?' ('+s.by+')':'')).join('\n'));
+  add('Agent notes',n.agent.map(a=>a.by+', '+fmtWhen(a.t)+'\n'+a.text).join('\n\n'));
+  add('Links',n.links.map(l=>l.u).join('\n'));
+  add('Folder',n.folder);
+  add('Files',n.files.map(f=>f.name).join('\n'));
+  add('Sources',n.sources.map(s=>s.id+': '+[s.kind,s.who,s.when,s.where,s.what].filter(Boolean).join(', ')).join('\n'));
+  if(!box.children.length)box.textContent='This card has a title and nothing else.';
+}
+
+/* ---------- a full export: the cards on the board and the cards in the archive ---------- */
+async function fullExport(){
+  flush();
+  const f=boardFile(false),old=await archivedCards(),have=new Set(f.cards.map(c=>c.id));
+  f.cards=f.cards.concat(old.filter(c=>c&&c.id&&!have.has(c.id)).map(c=>norm(c.id,c)));
+  return f;
+}
+/* Once a day, with a linked folder, a full export goes to backups/ there. The newest seven are kept. */
+async function folderBackup(){
+  if(!SY.dir||store.ro)return false;
+  const day=dayKey(new Date());
+  if(SY.backupDay===day)return false;
+  try{
+    const d=await SY.dir.getDirectoryHandle('backups',{create:true}),name='board-'+day+'.json';
+    let have=false;const names=[];
+    for await(const [n,hd] of d.entries()){if(hd.kind!=='file'||!/^board-\d{4}-\d{2}-\d{2}\.json$/.test(n))continue;names.push(n);if(n===name)have=true;}
+    if(!have&&S.cards.size+LED.rows.size>0){await writeText(d,name,JSON.stringify(await fullExport(),null,1));names.push(name);}
+    names.sort();for(const n of names.slice(0,Math.max(0,names.length-7)))try{await d.removeEntry(n);}catch(e){}
+    SY.backupDay=day;SY.backupName=names.length?names[names.length-1]:'';
+    if(pn&&pn.kind==='set')paintSettings();
+    return!have;
+  }catch(e){return false;}
+}
+
+/* ---------- Settings: backups, storage and the archive ---------- */
+function vaultSettings(){
+  const u=paintSpace(),pct=Math.round(u.share*100),said=pct<1?'Under 1 %':pct+' %';
+  const bar=h('div',{class:'meter'+(u.share>=.7?' warn':''),id:'set-space',role:'img','aria-label':'Browser storage '+pct+' % used'},h('i',{style:'width:'+Math.max(1,pct)+'%'}));
+  const sec=h('div',{class:'sec',id:'set-vault'},h('h4',{text:'Backups and storage'}),bar,
+    h('p',{class:'hint',id:'set-space-t',text:said+' of this browser\'s space for the board is used, by '+S.cards.size.toLocaleString()+' cards on the board'+(LED.rows.size?' and '+LED.rows.size.toLocaleString()+' archived':'')+'. The board warns you at 70 %.'}));
+  if(!VAULT_OK){sec.append(h('p',{class:'hint',text:'This browser does not let the board keep backups or an archive. Export a backup by hand.'}));return sec;}
+  /* archive */
+  const keep=h('select',{class:'f-in',id:'set-keep','aria-label':'Days a Done card stays on the board'},[[14,'14 days'],[30,'30 days'],[60,'60 days'],[90,'90 days'],[0,'Keep every card on the board']].map(([v,n])=>h('option',{value:String(v),text:n})));
+  keep.value=String(CFG.keepDays);
+  keep.addEventListener('change',()=>{CFG.keepDays=+keep.value;saveCfg();sfx.tap();paintSettings();if(CFG.keepDays)sweepArchive(true);});
+  sec.append(fld('Move Done cards to the archive after',keep,'Archived cards leave the board and board.json, and keep counting toward XP, hours back and Done. Open them from the row under the Done lane. An export holds them too.'));
+  if(LED.rows.size)sec.append(h('div',{class:'acts'},h('button',{class:'btn plain',type:'button',id:'set-arch',onclick:()=>openArchive('')},ico(I.inbox),'Open the archive ('+LED.rows.size.toLocaleString()+')')));
+  /* backups */
+  const list=h('div',{class:'lw-list',id:'set-snaps'});
+  const why={daily:'daily copy',upgrade:'before the upgrade','before restore':'before a restore','before import':'before an import','before clear':'before the board was cleared','before repair':'before a repair'};
+  const fill=()=>{
+    list.textContent='';
+    for(const s of snapList.slice(0,snapShow)){
+      const rb=twoTap(h('button',{class:'btn plain sm',type:'button'},ico(I.undo,14),'Restore'),'Tap again to restore',()=>restoreSnap(s.t));
+      list.append(h('div',{class:'lw snap-row','data-t':s.t},h('span',{class:'lw-main'},h('b',{text:fmtWhen(s.t)}),h('small',{text:s.n.toLocaleString()+(s.n===1?' card':' cards')+' · '+(why[s.why]||s.why)})),
+        h('span',{class:'acts'},h('button',{class:'btn plain sm',type:'button','aria-label':'Download this backup',onclick:()=>downloadSnap(s.t)},ico(I.down,14)),rb)));
+    }
+    if(!snapList.length)list.append(emptyLine('No backups yet. The first is made within a minute of opening the board.'));
+    if(snapList.length>snapShow)list.append(h('button',{class:'btn plain sm',type:'button',onclick:()=>{snapShow=40;fill();}},'Show all '+snapList.length));
+  };
+  fill();loadSnaps().then(fill);
+  sec.append(fld('Backups in this browser',list),
+    h('p',{class:'hint',id:'set-fb',text:CFG.sync.linked?(SY.backupName?'A full export also goes to backups/ in the linked folder once a day. Newest: '+SY.backupName+'.':'A full export also goes to backups/ in the linked folder once a day.')
+      :'These backups live in this browser. Link a folder and a full export also goes to backups/ there once a day, outside the browser.'}));
+  return sec;
+}
+let snapShow=5;
+function openSettings(){const b=$('#set-btn');if(b)b.click();}
+
+/* ---------- start ---------- */
+function vaultBoot(raw,st){
+  guardBoot(raw,st).then(()=>dailySnap()).catch(()=>{});
+  paintSpace();
+  setTimeout(()=>sweepArchive(false),4000);
+  setInterval(()=>{dailySnap().catch(()=>{});sweepArchive(false);paintSpace();},3600e3);
+}
+/* ---------- control charts for helpers ----------
+   A helper is a process: files go in, card changes come out. These charts treat it the way a quality engineer treats
+   any process. They ask one question: is today's result ordinary variation, or did something change?
+
+   Three charts for each helper:
+     clean files   p chart   the share of its files, per day, that went through with nothing held, refused or rejected
+     notes to code p chart   the share of its notes, per day, that broke no rule of the work code
+     cycle time    XmR chart the hours from taking a card to finishing it, one point per finished card
+
+   Limits are three sigma, or their median equivalent on the cycle time chart. A point outside them, or eight points in a row on one side of the centre line, is a
+   signal: look for what changed, such as the model, the prompt or the data. Everything is worked out in this
+   browser from the cards and from a count of file outcomes kept per day. Nothing here reaches board.json. */
+const SPC_MIN=5,SPC_TRIAL=20,SPC_POINTS=30;
+let SPCLOG={};
+function loadSpc(){
+  const raw=store.read(KEY.spc);SPCLOG={};
+  if(!raw||typeof raw!=='object'||!raw.f||typeof raw.f!=='object')return;
+  for(const [k,v] of Object.entries(raw.f).slice(0,80)){
+    if(!v||typeof v!=='object'||!v.d||typeof v.d!=='object')continue;
+    const d={};for(const [day,a] of Object.entries(v.d))if(/^\d{4}-\d{2}-\d{2}$/.test(day)&&Array.isArray(a)){const n=Math.max(0,Math.floor(+a[0])||0),x=Math.max(0,Math.min(n,Math.floor(+a[1])||0));if(n)d[day]=[n,x];}
+    SPCLOG[k.toLowerCase().slice(0,40)]={name:typeof v.name==='string'?v.name.slice(0,40):k,d};
+  }
+}
+function saveSpc(){store.write(KEY.spc,{v:1,f:SPCLOG});}
+/* One file from a helper, and whether it went through clean. Days older than 120 days are dropped. */
+function spcFile(name,outcome){
+  if(typeof name!=='string'||!name.trim())return;
+  loadSpc();
+  const k=name.trim().toLowerCase().slice(0,40),r=SPCLOG[k]||(SPCLOG[k]={name:name.trim().slice(0,40),d:{}}),day=dayKey(new Date()),a=r.d[day]||[0,0];
+  r.name=name.trim().slice(0,40);r.d[day]=[a[0]+1,a[1]+(outcome==='applied'?1:0)];
+  const cut=new Date();cut.setDate(cut.getDate()-120);const c=dayKey(cut);
+  for(const d of Object.keys(r.d))if(d<c)delete r.d[d];
+  saveSpc();
+}
+
+/* ---------- the arithmetic ---------- */
+/* Marks the signals on a chart: rule 1, a point beyond a limit. Rule 2, eight in a row on one side of the centre. */
+function spcMark(ch){
+  let side=0,run=0;
+  for(const p of ch.pts){
+    p.sig=p.v>p.ucl+1e-9||p.v<p.lcl-1e-9?'limit':'';
+    const s=p.v>ch.cl+1e-9?1:p.v<ch.cl-1e-9?-1:0;
+    if(s!==0&&s===side)run++;else{side=s;run=s?1:0;}
+    if(run>=8&&!p.sig)p.sig='run';
+  }
+  ch.signals=ch.pts.filter(p=>p.sig).length;
+  ch.last=ch.pts.length?ch.pts[ch.pts.length-1]:null;
+  return ch;
+}
+/* p chart. rows: [{label, n, x}] with x of n good. The limits widen on a day with few items. */
+function pChart(rows){
+  rows=rows.filter(r=>r.n>0);
+  const N=rows.reduce((a,r)=>a+r.n,0),X=rows.reduce((a,r)=>a+r.x,0),p=N?X/N:0;
+  return spcMark({kind:'p',cl:p,n:N,pts:rows.map(r=>{const s=3*Math.sqrt(p*(1-p)/r.n);return{label:r.label,n:r.n,x:r.x,v:r.x/r.n,ucl:Math.min(1,p+s),lcl:Math.max(0,p-s)};})});
+}
+/* Individuals chart. rows: [{label, v}]. The centre is the median, and the limits sit 3.145 median moving ranges
+   either side of it. Medians are used so that one extreme card does not move the limits it is judged by. When more
+   than half the moving ranges are zero, the average moving range times 2.66 is used in their place. */
+function spcMedian(a){const v=a.slice().sort((x,y)=>x-y),m=v.length>>1;return!v.length?0:v.length%2?v[m]:(v[m-1]+v[m])/2;}
+function xmrChart(rows){
+  const n=rows.length,cl=spcMedian(rows.map(r=>r.v)),mrs=[];
+  for(let i=1;i<n;i++)mrs.push(Math.abs(rows[i].v-rows[i-1].v));
+  const med=spcMedian(mrs),avg=mrs.length?mrs.reduce((a,b)=>a+b,0)/mrs.length:0,w=med>0?3.145*med:2.66*avg;
+  return spcMark({kind:'x',cl,mr:med>0?med:avg,n,pts:rows.map(r=>({label:r.label,v:r.v,title:r.title,ucl:cl+w,lcl:Math.max(0,cl-w)}))});
+}
+
+/* ---------- the data ---------- */
+function spcNames(){
+  const m=new Map(),add=n=>{if(typeof n==='string'&&n.trim())m.set(n.trim().toLowerCase(),n.trim());};
+  loadSpc();for(const r of Object.values(SPCLOG))add(r.name);
+  for(const c of S.cards.values()){for(const x of c.agent)if('flags' in x)add(x.by);if(c.track.f&&c.track.k)add(c.track.by);}
+  for(const r of LED.rows.values())if(r.cyc>=0)add(r.who);
+  return[...m.values()].sort((a,b)=>a.localeCompare(b));
+}
+function spcFor(name){
+  const k=String(name||'').trim().toLowerCase(),short=d=>fmtDate(parseDay(d));
+  loadSpc();
+  const fd=SPCLOG[k]?SPCLOG[k].d:{};
+  const files=pChart(Object.keys(fd).sort().slice(-SPC_POINTS).map(d=>({label:short(d),n:fd[d][0],x:fd[d][1]})));
+  const nd={};
+  for(const c of S.cards.values())for(const x of c.agent){
+    if(!('flags' in x)||x.by.toLowerCase()!==k)continue;const t=new Date(x.t);if(isNaN(t))continue;
+    const d=dayKey(t),a=nd[d]||(nd[d]=[0,0]);a[0]++;if(!x.flags.length)a[1]++;
+  }
+  const notes=pChart(Object.keys(nd).sort().slice(-SPC_POINTS).map(d=>({label:short(d),n:nd[d][0],x:nd[d][1]})));
+  const cy=[];
+  for(const c of S.cards.values())if(c.track.k&&c.track.f&&c.track.by&&c.track.by.toLowerCase()===k)cy.push({t:c.track.f,v:Math.max(0,(Date.parse(c.track.f)-Date.parse(c.track.k))/3600e3),title:c.title});
+  for(const r of LED.rows.values())if(!S.cards.has(r.id)&&r.cyc>=0&&r.who.toLowerCase()===k)cy.push({t:r.doneAt,v:r.cyc,title:r.title});
+  cy.sort((a,b)=>a.t.localeCompare(b.t));
+  const cycle=xmrChart(cy.slice(-SPC_POINTS).map(x=>({label:fmtDate(new Date(x.t)),v:Math.round(x.v*100)/100,title:x.title})));
+  return{name,files,notes,cycle};
+}
+/* What a chart says, in one or two plain sentences. */
+function spcSay(ch,unit){
+  const n=ch.pts.length,pc=CFG.units==='us'?'%':' %',f=v=>unit==='h'?fmtHours(v):Math.round(v*100)+pc;
+  if(n<SPC_MIN)return{state:'few',text:'Not enough data yet: '+n+' of '+SPC_MIN+' points.'};
+  const l=ch.last,lim='Centre '+f(ch.cl)+'. Limits at the latest point: '+f(l.lcl)+' to '+f(l.ucl)+'.'+(n<SPC_TRIAL?' Trial limits, from fewer than '+SPC_TRIAL+' points.':'');
+  if(!ch.signals)return{state:'ok',text:'In control over '+n+' points. '+lim};
+  const now=l.sig?(l.sig==='limit'?'The latest point, '+f(l.v)+', is outside the limits. ':'The latest point ends a run of eight on one side of the centre. ')+'Look for what changed: the model, the prompt or the data. ':'';
+  return{state:l.sig?'signal':'past',text:ch.signals+(ch.signals===1?' signal':' signals')+' in '+n+' points. '+now+lim};
+}
+function fmtHours(v){return v>=48?(Math.round(v/2.4)/10)+' d':v>=1?(Math.round(v*10)/10)+' h':Math.round(v*60)+' min';}
+
+/* ---------- the drawing ---------- */
+function spcSvg(ch,unit,label){
+  const W=560,H=150,L=8,R=64,T=12,B=22,pts=ch.pts,n=pts.length;
+  const pc=CFG.units==='us'?'%':' %',f=v=>unit==='h'?fmtHours(v):Math.round(v*100)+pc;
+  let lo=Math.min(ch.cl,...pts.map(p=>Math.min(p.v,p.lcl))),hi=Math.max(ch.cl,...pts.map(p=>Math.max(p.v,p.ucl)));
+  if(hi-lo<1e-9){hi+=unit==='h'?1:.05;lo=Math.max(0,lo-(unit==='h'?1:.05));}
+  const pad=(hi-lo)*.08;lo-=pad;hi+=pad;
+  const x=i=>n===1?(L+W-R)/2:L+6+(W-R-L-12)*i/(n-1),y=v=>T+(H-T-B)*(1-(v-lo)/(hi-lo)),half=n>1?(x(1)-x(0))/2:20;
+  const step=k=>pts.map((p,i)=>(i?'L':'M')+Math.max(L,x(i)-half).toFixed(1)+' '+y(p[k]).toFixed(1)+'L'+Math.min(W-R,x(i)+half).toFixed(1)+' '+y(p[k]).toFixed(1)).join('');
+  const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const tip=p=>esc(p.label+': '+(ch.kind==='p'?p.x+' of '+p.n+' ('+f(p.v)+')':f(p.v)+(p.title?', '+p.title:''))+(p.sig==='limit'?'. Outside the limits':p.sig==='run'?'. Eighth in a row on one side':''));
+  const l=ch.last;
+  return'<svg class="spc-svg" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+esc(label)+'">'
+    +'<path d="'+step('ucl')+'" fill="none" stroke="var(--crit)" stroke-width="1" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>'
+    +'<path d="'+step('lcl')+'" fill="none" stroke="var(--crit)" stroke-width="1" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>'
+    +'<path d="M'+L+' '+y(ch.cl).toFixed(1)+'H'+(W-R)+'" stroke="var(--ink-3)" stroke-width="1" vector-effect="non-scaling-stroke"/>'
+    +'<path d="'+pts.map((p,i)=>(i?'L':'M')+x(i).toFixed(1)+' '+y(p.v).toFixed(1)).join('')+'" fill="none" stroke="var(--accent)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>'
+    +pts.map((p,i)=>'<circle class="'+(p.sig?'spc-sig':'spc-pt')+'" cx="'+x(i).toFixed(1)+'" cy="'+y(p.v).toFixed(1)+'" r="'+(p.sig?4.5:3)+'" fill="'+(p.sig?'var(--crit)':'var(--accent)')+'"><title>'+tip(p)+'</title></circle>').join('')
+    +'<g font-size="10.5" fill="var(--ink-3)" font-family="var(--mono)">'
+    +(Math.abs(y(l.ucl)-y(ch.cl))>11?'<text x="'+(W-R+6)+'" y="'+(y(l.ucl)+3.5).toFixed(1)+'">UCL '+esc(f(l.ucl))+'</text>':'')
+    +'<text x="'+(W-R+6)+'" y="'+(y(ch.cl)+3.5).toFixed(1)+'">CL '+esc(f(ch.cl))+'</text>'
+    +(Math.abs(y(l.lcl)-y(ch.cl))>11?'<text x="'+(W-R+6)+'" y="'+(y(l.lcl)+3.5).toFixed(1)+'">LCL '+esc(f(l.lcl))+'</text>':'')
+    +'<text x="'+L+'" y="'+(H-6)+'">'+esc(pts[0].label)+'</text>'+(n>1?'<text x="'+(W-R)+'" y="'+(H-6)+'" text-anchor="end">'+esc(l.label)+'</text>':'')
+    +'</g></svg>';
+}
+let spcWho='';
+function spcSection(){
+  const names=spcNames();if(!names.length)return null;
+  if(!names.includes(spcWho))spcWho=names[0];
+  const sel=h('select',{class:'f-in',id:'spc-who','aria-label':'Helper'},names.map(n=>h('option',{value:n,text:n})));sel.value=spcWho;
+  const body=h('div',{id:'spc-body'});
+  const now=[];
+  for(const n of names){const d=spcFor(n);for(const [k,t] of [['files','clean files'],['notes','notes to code'],['cycle','cycle time']])if(d[k].pts.length>=SPC_MIN&&d[k].last&&d[k].last.sig)now.push(n+' ('+t+')');}
+  const fill=()=>{
+    body.textContent='';const d=spcFor(spcWho);
+    for(const [k,title,unit,what] of [['files','Files that went through clean, by day','p','Share of '+spcWho+'\'s files with nothing held, refused or rejected'],
+      ['notes','Notes that follow the work code, by day','p','Share of '+spcWho+'\'s notes that broke no rule'],['cycle','Hours from taking a card to finishing it','h','One point for each card '+spcWho+' finished']]){
+      const ch=d[k],say=spcSay(ch,unit);
+      body.append(h('div',{class:'spc','data-chart':k,'data-state':say.state},h('div',{class:'spc-h'},h('b',{text:title}),h('span',{class:'spc-tag '+say.state,text:say.state==='ok'?'In control':say.state==='signal'?'Signal':say.state==='past'?'Past signal':'Collecting'})),
+        ch.pts.length>=SPC_MIN?h('div',{class:'spc-plot',html:spcSvg(ch,unit,title+'. '+say.text)}):null,h('p',{class:'hint',text:(ch.pts.length>=SPC_MIN?'':what+'. ')+say.text})));
+    }
+  };
+  sel.addEventListener('change',()=>{spcWho=sel.value;sfx.tap();fill();});
+  fill();
+  return h('div',{class:'sec',id:'ai-spc'},h('h4',{text:'Control charts'}),
+    now.length?h('p',{class:'spc-now',id:'spc-now',text:'Signal at the latest point: '+now.join(', ')+'.'}):null,
+    fld('Helper',sel),body,
+    h('p',{class:'hint',text:'Each chart asks whether a helper\'s latest result is ordinary variation or a change. The centre line is the helper\'s own average, or its median on the hours chart, and the dashed lines are three sigma limits. A point outside them, or eight in a row on one side, is a signal. Limits from fewer than '+SPC_TRIAL+' points are trial limits.'}));
 }
 
 /* ---------- card sheet ---------- */
@@ -6662,6 +7331,10 @@ connectors.http={id:'http',name:'HTTP endpoint',send:httpSend};
 window.WorkKanban={version:4,protocol:PROTOCOL,
   /* The look, for a test or an add-on: look() reads it, look('glass') sets it. */
   look(v){if(typeof v==='string'&&LOOK.ok(v))LOOK.set(v);return LOOK.get();},
+  /* Control charts. spc() lists the helpers with data, spc('Atlas') returns that helper's three charts as numbers.
+     spcMath holds the two chart calculations, for anyone who wants to check them or chart something else. */
+  spc(name){return typeof name==='string'?spcFor(name):spcNames();},
+  spcMath:{p:rows=>pChart(rows),x:rows=>xmrChart(rows)},
   /* For an add-on running in this page: send changes through the same checks as the inbox. Conflicts wait for the owner. */
   applyUpdate(o){
     let fixed=[];
@@ -7042,13 +7715,15 @@ function paintSettings(){
       pre,h('div',{class:'acts'},h('button',{class:'btn plain',type:'button',id:'set-guide-copy',onclick:()=>{sfx.tap();copyText(helperGuide(),'Instructions copied');}},ico(I.copy),'Copy the instructions'))));}
   paintSyncSettings();
 
+  pbody.append(vaultSettings());
+
   /* board file */
   const imp=twoTap(h('button',{class:'btn plain',type:'button'},ico(I.up),'Import and replace'),'Tap again to replace the board',()=>pickImport(true));
   pbody.append(h('div',{class:'sec'},h('h4',{text:'Board file'}),
     h('div',{class:'acts'},h('button',{class:'btn plain',type:'button',onclick:exportBoard},ico(I.down),'Export'),
       h('button',{class:'btn plain',type:'button',onclick:()=>pickImport(false)},ico(I.up),'Import and merge'),imp),
-    h('p',{class:'hint',text:'An export is a plain JSON file of your cards and areas. It never holds the endpoint address or the token. Every import shows what will change before anything does.'})));
-  const clr=twoTap(h('button',{class:'btn danger',type:'button'},ico(I.trash),'Clear the board'),'Tap again to delete every card',()=>{for(const id of [...S.cards.keys()])forget(id);persist();sfx.del();render();toast('Board cleared');paintSettings();});
+    h('p',{class:'hint',text:'An export is a plain JSON file of your cards and areas, the archive included. It never holds the endpoint address or the token. Every import shows what will change before anything does.'})));
+  const clr=twoTap(h('button',{class:'btn danger',type:'button'},ico(I.trash),'Clear the board'),'Tap again to delete every card',()=>{snap('before clear');for(const id of [...S.cards.keys()])forget(id);persist();sfx.del();render();toast('Board cleared');paintSettings();});
   const ns=[...S.cards.values()].filter(isSample).length;
   pbody.append(h('div',{class:'sec'},h('h4',{text:'Start over'}),
     h('div',{class:'acts'},ns
@@ -7083,11 +7758,10 @@ function paintSyncSettings(){
   [[true,'Apply when nothing conflicts'],[false,'Ask me first']].forEach(([v,n])=>auto.append(h('button',{type:'button','aria-pressed':CFG.sync.auto===v?'true':'false',text:n,onclick:()=>{if(CFG.sync.auto===v)return;CFG.sync.auto=v;saveCfg();sfx.tap();paintSyncSettings();syncNow();}})));
   box.append(fld('Update files in the inbox',auto,'A change to a card you edited after the helper read it is a conflict. Conflicts always wait for you.'));
 }
-function exportBoard(){
-  flush();const data=boardFile(false);
-  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
-  const a=h('a',{href:url,download:slug(CFG.name)+'-kanban-'+dayKey(new Date())+'.json'});
-  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
+/* An export holds every card: the ones on the board and the ones in the archive. */
+async function exportBoard(){
+  const data=await fullExport();
+  saveFile(JSON.stringify(data,null,2),slug(CFG.name)+'-kanban-'+dayKey(new Date())+'.json');
   CFG.lastExport=data.exportedAt;saveCfg();paintSync();sfx.forward();toast('Board exported');
 }
 let importReplace=false,importAsked=-1e9;
@@ -7290,6 +7964,7 @@ function choiceRow(title,sub,key,opts){
 }
 function applyReview(){
   if(!pn||pn.kind!=='review')return;
+  snap('before import');
   const plan=pn.plan,opt=pn.opt,res=applyPlan(plan,{choices:pn.choices});
   closePanel(true);
   const said=[];
@@ -7377,7 +8052,10 @@ function wire(){
   window.addEventListener('storage',e=>{
     if(e.key===KEY.theme){THEME.apply();return;}
     if(e.key===KEY.look){LOOK.apply();return;}
+    if(e.key===KEY.stamp){stampHeard(e.newValue);return;}
+    if(e.key===KEY.ledger){loadLedger();render();if(pn&&pn.kind==='arch')paintArchive();return;}
     if(e.key===KEY.cards){
+      guardBefore();guardAfter(e.newValue!=null?e.newValue:store.raw(KEY.cards));
       if(!mergeIn(readStored()))return;
       if(ed&&!ed.isNew&&!S.cards.has(ed.id)){closeSheet(true);toast('That card was deleted in another tab.');}
       render();paintHeld();syncDirty();
@@ -7398,12 +8076,14 @@ function wire(){
   setInterval(()=>{render();if(pn&&pn.kind==='live'){const k=pbody.scrollTop;paintLive();pbody.scrollTop=k;}},30000);
 }
 function init(){
+  /* The stored cards and their stamp, as they are before this page writes anything. */
+  const raw0=store.raw(KEY.cards),st0=stampOf();
   nameOwners();mountShell();buildChips();wire();paintLabels();paintXp(0);
-  loadCards();loadPackets();loadHeld();loadAct();loadPrompts();loadTests();loadHelpers();{const sf=store.read(KEY.seen);S.seenF=sf&&typeof sf==='object'&&!Array.isArray(sf)?sf:{};}
+  loadLedger();loadCards();loadPackets();loadHeld();loadAct();loadPrompts();loadTests();loadHelpers();{const sf=store.read(KEY.seen);S.seenF=sf&&typeof sf==='object'&&!Array.isArray(sf)?sf:{};}
   if(!S.cards.size&&!store.read(KEY.seeded))seed();
   store.write(KEY.seeded,1);flush();
   if(!store.ok){notes.conn='This browser is not saving the board. Export a backup from Settings before you close the tab.';paintNotice();}
-  moveThumb();paintSync();render();syncBoot();ownNotice();
+  moveThumb();paintSync();render();syncBoot();ownNotice();vaultBoot(raw0,st0);
 }
 /* After the 2.0 upgrade: cards that name a helper but belong to the person are no longer worked. Say so once. */
 function ownNotice(){

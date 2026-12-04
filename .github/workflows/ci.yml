@@ -1,0 +1,80 @@
+name: tests
+
+# Every push and pull request runs every suite. A push to main whose CHANGELOG entry for the version in
+# package.json has a date, and whose version has no release yet, is then published as that release, with
+# index.html and its SHA-256 attached. So a release takes one dated line in CHANGELOG.md and nothing else.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0   # the upgrade and safety suites take older releases from the tags
+          fetch-tags: true
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: npm install
+      - run: npx playwright install --with-deps chromium
+      - name: index.html is built from src/
+        run: python3 build.py --check
+      - name: Board
+        run: node tests/e2e.mjs
+      - name: MCP server
+        run: node tests/mcp.mjs
+      - name: Data safety
+        run: node tests/safety.mjs
+      - name: Upgrades from every release
+        run: node tests/upgrade.mjs
+      - name: Helper files, generated
+        run: node tests/intake.mjs
+      - name: Control charts
+        run: node tests/spc.mjs
+      - name: Speed and size limits
+        run: node tests/perf.mjs
+      - name: Documentation
+        run: node tests/docs.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: test-output
+          path: tests/.out/
+          if-no-files-found: ignore
+
+  release:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Publish the release when its CHANGELOG entry is dated
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="v$(python3 -c "import json;print(json.load(open('package.json'))['version'])")"
+          if git rev-parse -q --verify "refs/tags/$version" >/dev/null; then echo "$version is already released"; exit 0; fi
+          if ! python3 tools/release_notes.py > notes.md; then echo "$version is not ready to release"; exit 0; fi
+          python3 build.py --check
+          sha256sum index.html > index.html.sha256
+          gh release create "$version" index.html index.html.sha256 --target "$GITHUB_SHA" --title "$(python3 tools/release_notes.py --title)" --notes-file notes.md --latest

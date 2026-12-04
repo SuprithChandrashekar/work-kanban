@@ -1,8 +1,48 @@
 # Changelog
 
-Every release of Work Kanban, newest first. Each entry says what changed for the person using the board, what changed for helpers, and what to watch for when you upgrade. [UPGRADING.md](UPGRADING.md) walks through the move to 2.0.
+Every release of Work Kanban, newest first. Each entry says what changed for the person using the board, what changed for helpers, and what to watch for when you upgrade. [UPGRADING.md](UPGRADING.md) walks through each upgrade.
 
 Since 2.0 the instructions helpers read carry a version of their own, the contract number. Any change to what a helper reads raises it, and a test fails the build if it does not. The board's own number and the contract number are listed together in each entry from 2.0 on.
+
+## 2.1.0, not yet released
+
+The board now looks after its own data. It keeps backups, moves old Done cards to an archive, and repairs cards that a 1.x board saved over. Each helper gets three control charts. The source that builds `index.html` is in the repo, and every push runs the tests.
+
+Helper instructions: version 4. Nothing a helper reads or writes changed, so no helper needs an edit.
+
+### For you
+
+- Backups in the browser. The board keeps a copy of your cards once a day, and before an upgrade, an import, a restore, a repair and Clear the board. Settings, Backups and storage, lists them, each with Restore and a download button. A restore can be undone.
+- A daily copy outside the browser. With a folder linked, a full export goes to `backups/` in that folder once a day, and the newest seven are kept. Clearing the browser's site data does not touch it.
+- The archive. Done cards older than 30 days leave the board and stay in an archive in the same browser. They still count toward XP, Done, hours back, handled for you and the streak. A row under the Done lane opens them, with search, a view of the whole card and Restore. Settings sets the age to 14, 30, 60 or 90 days, or keeps every card on the board.
+- The Done lane draws its newest 30 cards, with "Show more" under them.
+- A guard for the day an old tab is forgotten. A 1.x board left open, or opened again later, saves the cards without the fields 2.0 added. The board now notices, puts those fields back from a copy it keeps, and tells you how many cards it repaired. What a 2.0 board saves is taken as it is.
+- Data saved by a newer version than the one you have open is shown and never written over.
+- A storage meter in Settings, and a notice when the board has used 70 % of the browser's space.
+- Control charts under Test the assistant, three for each helper: files that went through clean by day, notes that follow the work code by day, and hours from taking a card to finishing it. A point outside the limits, or eight in a row on one side of the centre, is marked as a signal.
+- An export now holds archived cards too.
+
+### For helpers
+
+- Nothing to change. The instructions stay at version 4, and every file written for 2.0 applies as before.
+- Archived cards are not in `board.json`. A file that names one gets an answer that the card is finished and in the archive.
+- MCP server 2.1.0. The tools are the same. Only the version it reports changed.
+
+### For people who build on the board
+
+- The source is in `src/`. `python3 build.py` writes `index.html` from it, and `python3 build.py --check` fails when the two differ. [DEVELOPERS.md](DEVELOPERS.md#building-the-board-from-source) has the layout.
+- Four new test suites, eight in all: data safety, speed and size limits, generated helper files, and control chart arithmetic. [README.md](README.md#tests) describes each.
+- Every push and pull request runs all eight on GitHub. A push whose CHANGELOG entry is dated is published as that release, with `index.html` and its SHA-256 attached.
+- Two page hooks: `WorkKanban.spc()` returns each helper's charts as numbers, and `WorkKanban.spcMath` holds the two chart calculations.
+- Three new storage keys: `wk-stamp-v1`, `wk-ledger-v1` and `wk-spc-v1`. Backups and the archive are in an IndexedDB database named `work-kanban-vault`.
+
+### Fixes
+
+- Many helper files arriving together no longer freeze the page. 2.0 measured the page again for every card after every file. On a board with 1,000 open cards, 30 files in a row that each moved a card took 23 seconds in 2.0 and take 2 seconds now. The generated-file test found it.
+
+### Upgrade notes
+
+Replace `index.html`, and `mcp/work_kanban_mcp.py` if you use it. Your cards, settings and linked folder carry over. On first open the board saves a backup named "before the upgrade". A few seconds later it moves Done cards older than 30 days to the archive and says so once. To keep every card on the board, set that in Settings before or after. [UPGRADING.md](UPGRADING.md#from-20-to-21) has the details and the way back.
 
 ## 2.0.0, 2026-12-03
 

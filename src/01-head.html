@@ -505,6 +505,40 @@ table.perf td:nth-child(n+3):not(:last-child){font-variant-numeric:tabular-nums}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
 }
+/* the row under the Done lane, the archive, backups and the storage meter */
+.col-foot{flex:none;display:flex;flex-direction:column;gap:6px;padding:8px 8px 88px;border-top:1px solid var(--line)}
+.col.has-foot .col-list{padding-bottom:10px}
+.col-foot[hidden]{display:none}
+.foot-b{display:flex;align-items:center;gap:8px;width:100%;min-height:36px;padding:7px 10px;border-radius:calc(8px*var(--rs));border:1px solid var(--line);background:var(--surface);color:var(--ink);font:600 12.5px/1.2 var(--body);text-align:left;cursor:pointer}
+.foot-b:hover{border-color:var(--line-2)}
+.foot-b:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.foot-b small{margin-left:auto;font:400 11.5px/1.2 var(--body);color:var(--ink-3)}
+.lw.arch-row,.lw.snap-row{grid-template-columns:1fr auto}
+.snap-row .acts{flex-wrap:nowrap}
+.arch-open{min-width:0;padding:0;border:0;background:none;color:inherit;text-align:left;cursor:pointer}
+.arch-open b{display:block;font:600 14px/1.3 var(--body);overflow-wrap:anywhere}
+.arch-open small{display:block;margin-top:2px;font:400 12.5px/1.35 var(--body);color:var(--ink-2)}
+.arch-open:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+.arch-card{display:grid;gap:10px;padding:10px 12px;border-radius:calc(8px*var(--rs));border:1px dashed var(--line-2);background:var(--tray);font:400 13px/1.45 var(--body);color:var(--ink)}
+.arch-f .lab{margin:0 0 3px;display:block;font:600 10.5px/1 var(--display);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3)}
+.arch-t{white-space:pre-wrap;overflow-wrap:anywhere}
+.meter{height:8px;border-radius:99px;background:var(--line);overflow:hidden}
+.meter i{display:block;height:100%;border-radius:99px;background:var(--accent)}
+.meter.warn i{background:var(--warn)}
+#set-vault .fld{margin-top:14px}
+#set-vault .acts{margin-top:8px}
+/* control charts */
+.spc{margin-top:12px;padding:10px 12px;border:1px solid var(--line);border-radius:calc(8px*var(--rs));background:var(--surface)}
+.spc-h{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.spc-h b{font:600 13px/1.3 var(--body);color:var(--ink)}
+.spc-tag{flex:none;padding:3px 8px;border-radius:99px;font:600 11px/1.2 var(--mono);background:var(--line);color:var(--ink-2)}
+.spc-tag.ok{background:var(--ok-soft,var(--line));color:var(--ok)}
+.spc-tag.signal{background:var(--crit-soft);color:var(--crit)}
+.spc-tag.past{background:var(--warn-soft,var(--line));color:var(--warn)}
+.spc-plot{margin-top:8px}
+.spc-svg{display:block;width:100%;height:auto;overflow:visible}
+.spc .hint{margin-top:6px}
+.spc-now{margin:0 0 10px;padding:8px 10px;border-radius:calc(8px*var(--rs));background:var(--crit-soft);color:var(--crit);font:600 12.5px/1.4 var(--body)}
 </style>
 <!--LOOKS-->
 </head>

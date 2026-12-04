@@ -18,7 +18,7 @@ import os
 import re
 import sys
 
-VERSION = "2.0.0"
+VERSION = "2.1.0"
 # The version of the board's instructions these tools were written for. The board carries the same number as
 # forHelpers.contract.rev in board.json. Raise both together.
 CONTRACT_REV = 4

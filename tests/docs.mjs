@@ -86,6 +86,42 @@ const toolRows = [...R.matchAll(/^\| `([a-z_]+)` \| /gm)].map(m => m[1]).filter(
 const missTools = M.tools.filter(t => !toolRows.includes(t)), extraTools = toolRows.filter(t => !M.tools.includes(t));
 ok(missTools.length === 0 && extraTools.length === 0, `README lists the ${M.tools.length} MCP tools and no others`, 'missing ' + missTools.join(',') + ' extra ' + extraTools.join(','));
 
+// ---------------------------------------------------------------- backups, the archive, charts, the build and the suites
+console.log('\nBackups, the archive, control charts and the build');
+{
+  const num = re => { const m = html.match(re); return m ? m.slice(1).map(Number) : []; };
+  const [snapDaily, snapOther] = num(/const SNAP_KEEP=\{daily:(\d+),other:(\d+)\}/), [folderKeep] = num(/names\.slice\(0,Math\.max\(0,names\.length-(\d+)\)\)/);
+  const [spcMin, spcTrial] = num(/const SPC_MIN=(\d+),SPC_TRIAL=(\d+)/), [doneShow] = num(/doneShow:(\d+)\}/), [keepDef] = num(/keepDays:\[0,14,30,60,90\]\.includes\(o\.keepDays\)\?o\.keepDays:(\d+)/);
+  ok(snapDaily > 0 && R.includes(`| Daily copy | Once a day, when the board is open | This browser | ${snapDaily} |`) && R.includes(`| This browser | ${snapOther} |\n| Folder copy`) && R.includes(`| \`backups/\` in the linked folder | ${folderKeep} |`),
+    `README: ${snapDaily} daily copies, ${snapOther} copies before a change and ${folderKeep} folder copies are kept`);
+  ok(keepDef === 30 && R.includes(`Done cards older than ${keepDef} days move off the board`) && R.includes('Settings sets the age to 14, 30, 60 or 90 days') && U.includes(`moves Done cards older than ${keepDef} days to the archive`) && C.includes(`Done cards older than ${keepDef} days leave the board`),
+    `README, UPGRADING and CHANGELOG: Done cards are archived after ${keepDef} days by default`);
+  ok(doneShow > 0 && R.includes(`The Done lane draws its newest ${doneShow} cards.`) && C.includes(`The Done lane draws its newest ${doneShow} cards`), `README and CHANGELOG: the Done lane draws its newest ${doneShow} cards`);
+  ok(/share>=\.7\?/.test(html) && R.includes('a notice appears at 70 %') && C.includes('used 70 % of the browser'), 'README and CHANGELOG: the space notice comes at 70 %');
+  ok(spcMin > 0 && R.includes(`A chart draws once it has ${spcMin} points. With fewer than ${spcTrial}, its limits are named trial limits.`) && R.includes(`A control chart needs ${spcMin} points to draw and ${spcTrial} before`) && D.includes(`A chart draws once it has ${spcMin} points`),
+    `README and DEVELOPERS: a chart needs ${spcMin} points, and ${spcTrial} before its limits are firm`);
+  ok(/if\(run>=8&&!p\.sig\)/.test(html) && /3\.145\*med/.test(html) && R.includes('eight points in a row on one side of the centre line') && R.includes('the median and the median moving range'), 'README: the two signal rules and the median limits are the ones in the code');
+  const gone = 'This card is finished and in the archive, so nothing was changed. Send nothing more for it.';
+  ok(html.includes(gone) && D.includes('"' + gone + '"'), 'DEVELOPERS quotes the answer for an archived card word for word');
+  const keys = ['wk-stamp-v1', 'wk-ledger-v1', 'wk-spc-v1', 'work-kanban-vault'];
+  ok(keys.every(k => html.includes("'" + k + "'") && D.includes('`' + k + '`') && C.includes('`' + k + '`')), 'DEVELOPERS and CHANGELOG name the storage 2.1 adds', keys.filter(k => !html.includes("'" + k + "'") || !D.includes('`' + k + '`')).join(', '));
+  ok(/const DATA_V=2;/.test(html) && D.includes('`DATA_V` in `02-core.js` is the version of the stored data, `2` since 2.0'), 'DEVELOPERS: the data version is 2');
+  ok(/spc\(name\)\{/.test(html) && /spcMath:\{p:/.test(html) && D.includes('`WorkKanban.spc()`') && D.includes('`WorkKanban.spcMath`'), 'DEVELOPERS lists the two chart page hooks');
+  // The source parts, the suites, the npm scripts and the CI steps are read from the repo itself.
+  const build = read('build.py'), parts = [...(build.match(/PARTS = \[([^\]]*)\]/) || ['', ''])[1].matchAll(/'([^']+)'/g)].map(m => m[1]);
+  const onDisk = fs.readdirSync(path.join(root, 'src')).filter(n => /\.(js|html)$/.test(n));
+  const missParts = onDisk.filter(n => !D.includes('| `' + n + '` |')), notBuilt = onDisk.filter(n => n.endsWith('.js') && !parts.includes(n));
+  ok(onDisk.length === parts.length + 1 && missParts.length === 0 && notBuilt.length === 0, `DEVELOPERS has a row for each of the ${onDisk.length} source parts, and build.py joins every script`, 'no row: ' + missParts.join(', ') + ' not built: ' + notBuilt.join(', '));
+  const suites = fs.readdirSync(path.join(root, 'tests')).filter(n => n.endsWith('.mjs')).sort();
+  const ci = read('.github/workflows/ci.yml'), scripts = pkg.scripts || {};
+  const missRow = suites.filter(n => !new RegExp('\\| `tests/' + n.replace('.', '\\.') + '` \\| `npm run (test:[a-z]+)` \\|').test(R));
+  const rowScripts = [...R.matchAll(/\| `tests\/([a-z0-9]+\.mjs)` \| `npm run (test:[a-z]+)` \|/g)].filter(m => (scripts[m[2]] || '') !== 'node tests/' + m[1]).map(m => m[2]);
+  ok(R.includes(`${WORDS[suites.length][0].toUpperCase() + WORDS[suites.length].slice(1)} suites run in a real browser`) && missRow.length === 0 && rowScripts.length === 0, `README: ${suites.length} suites, each with a row and an npm script that runs it`, 'no row: ' + missRow.join(', ') + ' wrong script: ' + rowScripts.join(', '));
+  const notInTest = suites.filter(n => !(scripts.test || '').includes('node tests/' + n)), notInCi = suites.filter(n => !ci.includes('node tests/' + n));
+  ok(notInTest.length === 0 && notInCi.length === 0 && (scripts.test || '').startsWith('python3 build.py --check') && ci.includes('python3 build.py --check'), 'npm test and the GitHub workflow both check the build and run every suite', 'npm test misses ' + notInTest.join(', ') + ', CI misses ' + notInCi.join(', '));
+  ok(C.includes(`${WORDS[suites.length - 4][0].toUpperCase() + WORDS[suites.length - 4].slice(1)} new test suites, ${WORDS[suites.length]} in all`), `CHANGELOG: ${suites.length - 4} new suites, ${suites.length} in all`);
+}
+
 // ---------------------------------------------------------------- links, pictures and anchors
 console.log('\nLinks and pictures');
 const slug = h => h.trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/\s/g, '-');

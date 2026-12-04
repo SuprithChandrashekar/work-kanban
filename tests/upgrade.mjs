@@ -1,9 +1,12 @@
-// Real upgrades. Each tagged release is taken from the repo's history, opened from disk in a fresh browser profile and
-// given cards the way a helper would send them. Then the current index.html replaces it at the same path, and every
+// Real upgrades. Each tagged release is taken from the repo's history, opened in a fresh browser profile and given
+// cards the way a helper would send them. Then the current index.html replaces it at the same address, and every
 // field of every card is compared. Each old export is also imported into a new profile.
 //   node tests/upgrade.mjs            needs the repo cloned with its tags
+// The board is served from a small local server. Headless Chrome can hand a page opened as a file an older copy of
+// local storage right after another page closes, which a real browser does not do. Over http it does not happen.
 import { chromium } from 'playwright';
 import { execFileSync } from 'node:child_process';
+import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -23,6 +26,17 @@ tags = tags.filter(t => t.slice(1) !== version);
 if (!tags.length) { console.log('No tagged releases in this checkout, so there is nothing to upgrade from. Clone the repo with its tags to run this.'); process.exit(0); }
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'wk-upgrade-'));
+const pages = new Map(), NEWB = fs.readFileSync(NOW);
+const server = http.createServer((req, res) => {
+  const u = req.url.split('?')[0];
+  if (u.endsWith('/connector.local.js')) { res.writeHead(200, { 'Content-Type': 'text/javascript' }); res.end(''); return; }
+  const b = pages.get(u);
+  if (b) { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(b); return; }
+  res.writeHead(404); res.end();
+});
+await new Promise(r => server.listen(0, '127.0.0.1', r));
+const BASE = 'http://127.0.0.1:' + server.address().port;
+const browser = await chromium.launch({ executablePath: exe, headless: true });
 const CARDS = [
   { title: 'Q4 scrap report for line 2', status: 'next', type: 'action', due: '2026-12-10', value: 400, steps: ['Collect the numbers', 'Write the summary'], url: 'https://tickets.example.com/ABC-1' },
   { title: 'Leak test failures on station 4', status: 'doing', type: 'issue', who: 'Atlas', due: '2026-12-04', steps: ['Pull the defect log', 'Pareto by failure mode', 'Confirm the top cause'] },
@@ -58,14 +72,14 @@ async function seed(page) {
 
 for (const tag of tags) {
   console.log('\n' + tag + ' to ' + version);
-  const dir = path.join(work, tag), file = path.join(dir, 'board', 'index.html');
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, execFileSync('git', ['show', tag + ':index.html'], { cwd: root, maxBuffer: 64 << 20 }));
-  const ctx = await chromium.launchPersistentContext(path.join(dir, 'profile'), { executablePath: exe, headless: true, acceptDownloads: true });
+  const dir = path.join(work, tag), at = '/' + tag + '/index.html', url = BASE + at;
+  fs.mkdirSync(dir, { recursive: true });
+  pages.set(at, execFileSync('git', ['show', tag + ':index.html'], { cwd: root, maxBuffer: 64 << 20 }));
+  const ctx = await browser.newContext({ acceptDownloads: true });
   const errs = [];
   try {
     let page = await ctx.newPage(); page.on('pageerror', e => errs.push(tag + ': ' + e.message));
-    await page.goto('file://' + file); await page.waitForSelector('.card'); await sleep(500);
+    await page.goto(url); await page.waitForSelector('.card'); await sleep(500);
     await seed(page);
     const before = await page.evaluate(() => JSON.parse(localStorage.getItem('wk-cards-v1')));
     await page.click('#set-btn'); await sleep(400);
@@ -73,9 +87,9 @@ for (const tag of tags) {
     const backup = path.join(dir, 'backup.json'); await dl.saveAs(backup);
     await page.close();
 
-    fs.copyFileSync(NOW, file);
+    pages.set(at, NEWB);
     page = await ctx.newPage(); page.on('pageerror', e => errs.push(version + ': ' + e.message));
-    await page.goto('file://' + file); await page.waitForSelector('.card'); await sleep(900);
+    await page.goto(url); await page.waitForSelector('.card'); await sleep(900);
     const after = await page.evaluate(() => WorkKanban.board().cards);
     const A = Object.fromEntries(after.map(c => [c.id, c]));
     const diffs = [];
@@ -95,9 +109,9 @@ for (const tag of tags) {
     await page.close();
 
     // The export, imported into a new profile.
-    const ctx2 = await chromium.launchPersistentContext(path.join(dir, 'profile2'), { executablePath: exe, headless: true });
+    const ctx2 = await browser.newContext();
     const p2 = await ctx2.newPage(); p2.on('pageerror', e => errs.push('import: ' + e.message));
-    await p2.goto('file://' + file); await p2.waitForSelector('.card'); await sleep(500);
+    await p2.goto(url); await p2.waitForSelector('.card'); await sleep(500);
     await p2.click('#set-btn'); await sleep(400);
     const [fc] = await Promise.all([p2.waitForEvent('filechooser'), p2.locator('button', { hasText: 'Import and merge' }).first().click()]);
     await fc.setFiles(backup); await sleep(800);
@@ -110,6 +124,7 @@ for (const tag of tags) {
   ok(errs.length === 0, 'no script errors', errs.join(' ; '));
   await ctx.close();
 }
+await browser.close(); server.close();
 fs.rmSync(work, { recursive: true, force: true });
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

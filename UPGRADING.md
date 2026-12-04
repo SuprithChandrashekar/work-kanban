@@ -1,12 +1,15 @@
-# Upgrading to 2.0
+# Upgrading
 
-This guide moves a board from any 1.x release to 2.0 without losing a card. It takes about ten minutes. Every step below was run on real boards: each release from 1.1.0 to 1.5.0, and the 1.6 build, was filled with cards in Chrome and then replaced by 2.0. Every card, step, agent note, folder, file list, due date, value and owner came through, with no script errors. "How this guide was tested" at the end has the details.
+From 2.0, the move to 2.1 is one file and takes a minute. [From 2.0 to 2.1](#from-20-to-21) covers it.
+
+The rest of this guide moves a board from any 1.x release to 2.x without losing a card. Its steps name 2.0, and they are the same for 2.1. It takes about ten minutes. Every step below was run on real boards: each release from 1.1.0 to 1.5.0, and the 1.6 build, was filled with cards in Chrome and then replaced by 2.0. Every card, step, agent note, folder, file list, due date, value and owner came through, with no script errors. "How this guide was tested" at the end has the details.
 
 ![After the upgrade: the board as it was, with a notice about cards that name a helper](docs/upgrade-notice.jpg)
 
 ## Contents
 
 - [The short version](#the-short-version)
+- [From 2.0 to 2.1](#from-20-to-21)
 - [Which version you have](#which-version-you-have)
 - [What carries over](#what-carries-over)
 - [Upgrade step by step](#upgrade-step-by-step)
@@ -29,13 +32,43 @@ This guide moves a board from any 1.x release to 2.0 without losing a card. It t
 
 The rest of this page explains each step and what to do when something does not match.
 
+## From 2.0 to 2.1
+
+This one is a file swap. Your helpers need no change, because the instructions they read stay at version 4.
+
+1. Close every tab of the board.
+2. Put the 2.1 `index.html` where the old one was. If you use the MCP server, replace `mcp/work_kanban_mcp.py` too and restart the client.
+3. Open it in the same browser.
+
+What the board does on first open:
+
+- It saves the cards exactly as 2.0 left them, as a backup named "before the upgrade". Find it under Settings, Backups and storage.
+- A few seconds later it moves Done cards older than 30 days to the archive, and a message says how many. XP, Done, hours back and handled for you read the same as before.
+- With a folder linked, a `backups/` folder appears in it with a full export. `board.json` gets smaller, because archived cards leave it.
+
+Good to know:
+
+- To keep every card on the board, open Settings, Backups and storage, and set "Move Done cards to the archive after" to "Keep every card on the board". Cards already in the archive stay there until you press Restore on them.
+- The row under the Done lane opens the archive. An archived card can be read in full, searched for and restored.
+- A helper that writes to an archived card is told the card is finished and in the archive. Nothing changes on the board.
+- A 2.0 tab left open does no harm. 2.0 keeps every field 2.1 has, and 2.1 takes what it saves as it is.
+
+### Going back to 2.0
+
+1. In 2.1, open Settings, Board file, and press Export. The file holds the archived cards too.
+2. Close every tab, put the 2.0 `index.html` back at the same path, and open it.
+3. Settings, Board file, Import and merge. Pick the export, review, then Apply. The archived cards return to the Done lane.
+
+Without the import, 2.0 shows the cards that were on the board and not the archived ones, so Done and XP read lower. Nothing is lost. The archive stays in the browser, and 2.1 finds it again.
+
 ## Which version you have
 
 A 1.x board does not print its version. Look for these signs, newest first.
 
 | You see | Version |
 | --- | --- |
-| A gem button in the top bar, and "Hours back" and "Handled for you" in the header | 2.0. Nothing to do. |
+| A section named "Backups and storage" in Settings | 2.1. Nothing to do. |
+| A gem button in the top bar, and no "Backups and storage" in Settings | 2.0. See [From 2.0 to 2.1](#from-20-to-21). |
 | A moon and sun button in the top bar, no gem button | 1.6 |
 | "Instructions for helpers" in Settings, no moon and sun button | 1.5 |
 | An "Agent notes" box when you open a card, nothing called "Instructions for helpers" | 1.4 |
@@ -43,7 +76,7 @@ A 1.x board does not print its version. Look for these signs, newest first.
 | A Folder sync section in Settings, no "Working now" | 1.2 |
 | None of the above | 1.1 |
 
-The steps are the same from every one of them. 2.0 reads the same browser storage every 1.x release wrote, and only adds to it.
+The steps are the same from every 1.x release. 2.x reads the same browser storage every 1.x release wrote, and only adds to it.
 
 ## What carries over
 
@@ -79,6 +112,8 @@ An export holds your cards and areas. It does not hold Settings, the activity lo
 Close the board in every tab and every window of the browser.
 
 This matters. An old board left open keeps its own copy of your cards, and the next time it saves, it writes that copy back over what 2.0 added. In testing, a 1.5 tab left open cut a 2.0 card from three links down to one.
+
+From 2.1 the board repairs this. It notices that a 1.x board saved the cards, puts back what that board dropped, and shows a notice. Close the tabs anyway. The repair is there for the day one is forgotten.
 
 ### 3. Note where the file lives
 
@@ -197,7 +232,10 @@ Test the assistant shows, for each helper, the version it writes from, its check
 | What you see | Why, and what to do |
 | --- | --- |
 | The board is empty, or shows only the sample cards | The page opened in another browser, another profile, or from another web address than before. Close it without adding cards. Open the file the way you opened the old one. If the cards still do not show, use Import and merge with your export. |
-| The cards are there but a recent change is missing | An old tab was still open and saved over it. Close every old tab. Redo the change, or import your export to bring back what it held. |
+| The cards are there but a recent change is missing | An old tab was still open and saved over it. Close every old tab. 2.1 puts back the fields a 1.x board drops. For anything else, open Settings, Backups and storage, and restore the newest backup from before the change. |
+| A notice says an older copy of the board saved over some cards | A 1.x tab or file saved the cards. The board has already put back what it dropped, and kept the cards as the old board left them as a backup. Close the old tab and press Got it. |
+| A notice says a newer version of the board saved this data | The file you opened is older than the one that last saved. It shows the cards and saves nothing, so nothing is written over. Open the newer `index.html`. |
+| Old cards are missing from the Done lane | The lane draws its newest 30. Press "Show more" under them. Cards done more than 30 days ago are in the archive, one row lower. |
 | A notice says changes from outside need your decision | Those were waiting in the old board too. Open Review and decide each one. The hand-over notice comes after. |
 | A helper's changes come back "refused" | The card is yours. Hand it to the helper, or set "Helper changes to cards you own" to Hold for my review for now. |
 | A helper stopped working on a card | It handed the card back. The card shows "Needs you" or "Done". Answer in the card and press Answer and hand back. |
@@ -225,6 +263,8 @@ To go back cleanly:
 
 Work done in 2.0 after the export is not in that file. Export from 2.0 first if you want to keep a copy of it.
 
+If you only opened a 1.x board for a moment and return to 2.1 in the same browser, 2.1 puts the dropped fields back on its own and tells you.
+
 ## Moving to another computer or browser
 
 The export moves the board. Tested from 1.4, 1.5 and 1.6 into 2.0 in a new browser profile: every card arrived with its steps, agent notes, folder and files.
@@ -244,6 +284,9 @@ The export does not carry Settings, the look, sounds, the activity log, the by-h
 - An export from each old board was imported into 2.0 in a new profile. Every card matched.
 - For going back, a card with every 2.0 field was saved by 1.5 and by 1.6, then read again by 2.0. The losses are listed in "Going back to 1.x".
 - A 1.5 and a 1.6 tab were left open while 2.0 ran. When the old tab saved, the 2.0 card lost two of its three links. That is why step 2 says to close every tab.
-- `tests/upgrade.mjs` repeats the upgrade and import checks against every tagged release in the repo. See [Tests](README.md#tests).
+- `tests/upgrade.mjs` repeats the upgrade and import checks against every tagged release in the repo, 2.0.0 included, with the current build as the target. See [Tests](README.md#tests).
+- For 2.1, `tests/safety.mjs` runs the real 1.5.0 board against the current one in the same browser profile, once after a close and once side by side. Every field 1.5 dropped came back, the change 1.5 made on purpose stayed, and the notice showed.
+- The same suite runs the real 2.0.0 board the same two ways, with two links removed and the notes for the assistant cleared in 2.0. The current build put nothing back and showed no notice.
+- A 2.1 export with archived cards was imported into 2.0.0 in a new profile. Every card arrived.
 
 Things not tested here: Firefox and Safari, a folder picked by a person in a visible browser, and helpers built by other people. The README's Limits section covers the browsers the board supports.

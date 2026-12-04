@@ -2,7 +2,7 @@
 
 This page is for whoever sets up a helper. A helper is anything that reads the board and writes changes back: a teammate, a script, or an assistant your workplace approves. The page covers the files they share and the rules for each field, closely enough for a helper to follow to the letter.
 
-Moving a board from 1.x to 2.0 is covered in [UPGRADING.md](UPGRADING.md). [CHANGELOG.md](CHANGELOG.md) lists what changed for helpers in each release.
+Moving a board to a newer version is covered in [UPGRADING.md](UPGRADING.md). [CHANGELOG.md](CHANGELOG.md) lists what changed for helpers in each release.
 
 ## Before you start
 
@@ -48,9 +48,12 @@ your folder/
   inbox/done/         the board moves each applied file here, with a time stamp in front of its name
   inbox/rejected/     files the board could not read
   results/            the board's answer to each file, as <file name>.result.json
+  backups/            written by the board. One full export a day, the newest seven kept. Not for helpers.
 ```
 
 The board writes `board.json`, `AGENTS.md`, `contract.json`, `inbox/README.txt`, the answers in `results/` and the files it moves inside `inbox/`. It rewrites `AGENTS.md` only when its text changes, writes `contract.json` once for each build of the board, and keeps the newest 200 answers.
+
+`backups/` holds the person's own copies, named `board-<date>.json`. Each is a full export with archived cards in it. A helper never reads or writes there, and the board never reads a file in it as an update.
 
 It reads files at the top of `inbox/` whose names end in `.json` or `.txt`, except `README.txt`. It also reads any `.json` file other than `board.json` and `contract.json` left next to `board.json`, since weak helpers often save there, and files it in `inbox/done/`.
 
@@ -69,7 +72,7 @@ The board writes its instructions in four places, so a helper meets them whateve
 "forHelpers": {
   "readFirst": "You are a helper on this board. Follow \"steps\" in order and obey \"rules\". AGENTS.md in this folder says the same in more words.",
   "steps": ["1. Read board.json. Read \"forHelpers\" first. It is at the top.", "2. Use one name for yourself, every time. ..."],
-  "contract": { "rev": 4, "board": "2.0.0", "hash": "ffa231cf", "stamp": "Put \"contract\": 4 in every file you send. The templates already have it.", "full": "AGENTS.md and contract.json in this folder say all of it. ..." },
+  "contract": { "rev": 4, "board": "2.1.0", "hash": "ffa231cf", "stamp": "Put \"contract\": 4 in every file you send. The templates already have it.", "full": "AGENTS.md and contract.json in this folder say all of it. ..." },
   "rules": ["Change only your own cards and the one card you take. A card whose \"owner\" is \"you\" belongs to the person. ...", "..."],
   "whereToWrite": "Write each file into the \"inbox\" folder next to board.json. Read the answer in the \"results\" folder.",
   "test": { "token": "WK-7Q2MXA", "answerBy": "2026-12-01T15:09:05.000Z", "packet": "WK PACKET WK-7Q2MXA ...", "template": { "from": "YOUR NAME", "testAnswers": [ { "token": "WK-7Q2MXA", "a": "THE WORD" } ] } },
@@ -922,6 +925,8 @@ A file named `connector.local.js` next to `index.html` runs inside the board pag
 | `WorkKanban.sync.now()` | Reads the inbox and writes `board.json` now, when this tab runs folder sync. |
 | `WorkKanban.sync.state` | `off`, `starting`, `on`, `other`, `paused`, `locked`, `lost` or `error`. |
 | `WorkKanban.registerConnector(def)` | Adds an assistant connection. See `connector.example.js`. |
+| `WorkKanban.spc()` | Returns the names of the helpers with chart data. `WorkKanban.spc('Atlas')` returns that helper's three control charts as numbers: `files`, `notes` and `cycle`, each with its centre line `cl`, its points `pts` with `v`, `ucl`, `lcl` and `sig`, and the count of `signals`. |
+| `WorkKanban.spcMath` | The two chart calculations. `p(rows)` takes `[{label, n, x}]`, x good out of n, and returns a p chart. `x(rows)` takes `[{label, v}]` and returns an individuals chart on the median and the median moving range. |
 | `WorkKanban.look()` | Returns the look in use: `classic`, `glass`, `pane` or `arcade`. `WorkKanban.look('glass')` sets it. An unknown name changes nothing. |
 | `WorkKanban.version` | `4` since 2.0. Page code written for `3` keeps working on cards the person hands over. |
 
@@ -963,6 +968,63 @@ A model behind an MCP client does not write files, so the server says the board'
 
 It uses only the Python standard library and opens no network connection. Its update files are named `<time>-<name>-<n>.json` and written under a `.tmp` name first.
 
+## Building the board from source
+
+`index.html` is built from `src/`. The built file is committed too, so a clone works without a build.
+
+```
+python3 build.py           writes index.html from src/
+python3 build.py --check   fails if index.html and src/ differ
+```
+
+The build needs Python 3.9 or later and nothing else. It joins the parts in the order below into one script, stores the fonts as data, and writes the file. Nothing is minified, so what you read in `src/` is what runs. A part can use any name defined in a part before it.
+
+| Part | What it holds |
+| --- | --- |
+| `01-head.html` | The page, the network lock line and the Classic style sheet |
+| `02-core.js` | Storage, settings, the card model, sound, saving and drawing the board |
+| `02b-mesh.js` | Pathways, step packets, handshake tokens and reading a reply |
+| `02c-sync.js` | What an update from outside will do, `board.json`, folder sync, prompts, the speed test and activity |
+| `02d-intake.js` | The instructions written for helpers, the repairs to sloppy files and the answer in `results/` |
+| `02e-code.js` | The work code: fixes, checks, sources and drawing a note |
+| `02f-assist.js` | The assistant panel |
+| `02g-contract.js` | The helper contract, its version and what the board knows about each helper |
+| `02h-skins.js` | Overdrive and the skins locker |
+| `02i-vault.js` | The stamp and the guard on stored data, backups, the storage meter and the archive |
+| `02j-spc.js` | Control charts: the arithmetic, the data and the drawing |
+| `03-ui.js` | The card editor, Settings, live work, the saved-time panel, review, page hooks and start-up |
+| `looks/` | The Glass, Pane and Arcade style sheets, and `mklooks.py`, which scopes them to their look |
+| `fonts/` | The six font files stored inside `index.html` |
+
+After a change in `src/`, run `python3 build.py`, then `npm test`. The first thing `npm test` does is the `--check`, so a commit where `index.html` and `src/` differ fails on GitHub.
+
+### What the board stores in the browser
+
+| Key or database | Holds | Since |
+| --- | --- | --- |
+| `wk-cards-v1` | The cards on the board | 1.1 |
+| `wk-config-v1` | Settings, areas included | 1.1 |
+| `wk-stamp-v1` | The data version, and a signature of the cards as last saved: their length and a hash | 2.1 |
+| `wk-ledger-v1` | One short line for each archived card: id, title, done date, type, area, XP, value, helper counts and cycle time | 2.1 |
+| `wk-spc-v1` | For each helper and day, how many files it sent and how many went through clean. 120 days are kept | 2.1 |
+| `work-kanban-vault`, an IndexedDB database | Backups, archived cards in full, and a copy of the fields a 1.x board drops | 2.1 |
+| `work-kanban`, an IndexedDB database | The handle of the linked folder | 1.2 |
+
+Other keys hold the activity log, prompts, speed tests, what is known about each helper, the look and the sounds. They keep their names from release to release.
+
+### The data version
+
+`DATA_V` in `02-core.js` is the version of the stored data, `2` since 2.0. Every save writes it into the stamp.
+
+- A board that finds a stamp with a higher number than its own shows the cards and writes nothing. That is how an older file is kept from saving over data it does not understand.
+- Raise `DATA_V` only when an older board saving the data would lose something. A new field that older boards carry along does not need it.
+- A save with no stamp came from a board older than 2.1. The board then looks at each stored card. One with no `links` list was written by 1.x, and only those cards are repaired. Every board from 2.0 on writes `links` on every card, so its saves are left alone.
+- The repair puts back only what 1.x is known to drop: links after the first, `context`, `blockers`, `team`, `sources`, `back`, missing `track` times, and the `by` and `at` on ticked steps. Each test matches the mark 1.x leaves, such as a whole list gone.
+
+### The archive, for helpers
+
+An archived card is gone from `board.json`, the same as a card the person deleted. A helper needs no new rule for it. A file that names an archived card by id gets this in its result, under the card's title: "This card is finished and in the archive, so nothing was changed. Send nothing more for it." If the person restores the card, it is back in `board.json` as a done card.
+
 ## What stays stable
 
 - Card fields and file fields are only ever added. A file written for this version stays readable by later ones.
@@ -978,6 +1040,9 @@ It uses only the Python standard library and opens no network connection. Its up
 - In 2.0 a card has `links`. A card from before 2.0 keeps its one `url` as its first link, and `url` and `src` stay on every card, copied from the first link.
 - In 2.0 a helper hands a card back to the person when it needs them or when its work is done, and a question, blocked or finish note does it too. A helper built for 1.6 that sends those notes gets the card taken off it at that point, where before it kept the card. Its result says so, once, with the list of what changed. The instructions are at version 4.
 - A 1.x board that opens storage 2.0 wrote keeps only the fields it knows when it saves: links after the first, `context`, `blockers`, `team`, the `by` and `at` on steps, and in 1.5 `sources`. A 1.x tab left open while 2.0 runs does the same. See [UPGRADING.md](UPGRADING.md).
+- 2.1 changes nothing a helper reads or writes. The instructions stay at version 4.
+- In 2.1 Done cards older than the age set in Settings, 30 days by default, leave `board.json` for the archive. To a helper that is the same as a deleted card. An export and the files in `backups/` still hold them.
+- 2.1 adds the storage keys `wk-stamp-v1`, `wk-ledger-v1` and `wk-spc-v1`, and the IndexedDB database `work-kanban-vault`. It reads everything 2.0 wrote, and 2.0 reads the cards 2.1 writes.
 - In 2.0 the default connection in Settings is the agent team. A board set to the paste bridge, the 1.x default, moves to the agent team once. The paste bridge is still there as "Chat app, copy and paste".
 
 ## Troubleshooting
@@ -998,6 +1063,9 @@ It uses only the Python standard library and opens no network connection. Its up
 | The speed test shows no answers | The helper reads `forHelpers.test` in `board.json`, and the test is under five minutes old. A helper answers each test once. |
 | A helper never shows in Live work | Its files carry `activity`, or change cards. Entries need a known `state`. A card chip fades 30 minutes after the last entry. |
 | A change never shows | It may be held for the person, or `base` may be from an older `board.json`. |
+| The answer says the card is finished and in the archive | The card was done more than 30 days ago and moved to the archive. The helper sends nothing more for it. The person can restore it from the row under the Done lane. |
+| A helper's control chart says "Collecting" | A chart draws once it has 5 points: 5 days with files or notes, or 5 finished cards. |
+| A control chart shows a signal | A point is outside the limits, or eight in a row sit on one side of the centre. Something changed for that helper. Check its model, its prompt and the data it read. |
 | Agent notes keep waiting for review | The card's `who` is the helper's name, and the note is signed with that name through `noteBy` or `from`. |
 | The folder link is missing | The board was opened from a web address, or the path is a network share. Only a board opened as a file links to a folder. Copy path still works. |
 | Settings says the browser does not allow a folder | Use Chrome or Edge on a computer, or move cards with Export and Import. |

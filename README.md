@@ -2,6 +2,7 @@
 
 A kanban board that fits in one HTML file, built to run alongside AI helpers. It tracks your work, shows which helper is on which card right now, and feeds work to any assistant one small, checkable step at a time.
 
+[![tests](https://github.com/SuprithChandrashekar/work-kanban/actions/workflows/ci.yml/badge.svg)](https://github.com/SuprithChandrashekar/work-kanban/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2853d9)](LICENSE)
 ![One file](https://img.shields.io/badge/app-one%20HTML%20file-2853d9)
 ![No dependencies](https://img.shields.io/badge/runtime%20dependencies-none-2b8a3e)
@@ -27,7 +28,7 @@ It also holds helpers to one way of writing. Every note is one of five shapes wi
 | Page | Read it when |
 | --- | --- |
 | This README | You use the board, or you want to know what it does. |
-| [UPGRADING.md](UPGRADING.md) | You run 1.x and want 2.0. Ten minutes, with a backup and a way back. |
+| [UPGRADING.md](UPGRADING.md) | You run an older version. One minute from 2.0, ten from 1.x, with a backup and a way back. |
 | [CHANGELOG.md](CHANGELOG.md) | You want to know what changed in each release. |
 | [DEVELOPERS.md](DEVELOPERS.md) | You build or check a helper. Every file, field and rule. |
 | [PROTOCOL.md](PROTOCOL.md) | You give a chat assistant standing instructions for step packets. |
@@ -36,7 +37,7 @@ It also holds helpers to one way of writing. Every note is one of five shapes wi
 
 - [What you get](#what-you-get)
 - [Quick start](#quick-start)
-- [Upgrading from 1.x](#upgrading-from-1x)
+- [Upgrading](#upgrading)
 - [Who works on a card](#who-works-on-a-card)
 - [The assistant panel](#the-assistant-panel)
 - [Live work](#live-work)
@@ -51,10 +52,12 @@ It also holds helpers to one way of writing. Every note is one of five shapes wi
 - [Chat apps and endpoints](#chat-apps-and-endpoints)
 - [How the mesh works](#how-the-mesh-works)
 - [The network lock](#the-network-lock)
+- [Backups and the archive](#backups-and-the-archive)
 - [Where your data lives](#where-your-data-lives)
 - [Using it at work](#using-it-at-work)
 - [Sharing with a team](#sharing-with-a-team)
 - [Writing a connector](#writing-a-connector)
+- [Building from source](#building-from-source)
 - [Tests](#tests)
 - [Limits](#limits)
 
@@ -73,6 +76,10 @@ It also holds helpers to one way of writing. Every note is one of five shapes wi
 | Built-in instructions | Numbered steps and rules, plus filled-in files for each card, inside `board.json`, in `AGENTS.md` and in Settings. Each file a helper sends gets an answer saying what happened and what to do next. |
 | Work code | Five note shapes, numbered writing, formatting, conduct and citation rules, and a source record behind every claim. The board fixes formatting, flags the rest, and shows each helper's share of notes that follow the code. |
 | Safety | Every outside change shows what it will do first. Conflicts wait for you. The page cannot reach any host you have not allowed. |
+| Backups | A copy of your cards once a day and before every risky change, kept in the browser, with Restore and Undo. With a folder linked, a daily copy outside the browser too. |
+| Archive | Done cards older than 30 days move off the board and keep counting. The board stays quick after years of work, and every archived card can be read, searched and restored. |
+| Data guard | Every save is stamped. If a 1.x copy of the board saves over your cards, the board puts back what that copy dropped and tells you. |
+| Control charts | Three charts for each helper, the kind a quality engineer keeps on a process. They show whether today's result is ordinary variation or a change. |
 | Pathways | Problem solving, planning, decisions and drafting, split into small steps a helper answers one at a time. The board names each helper's next move on every card. |
 | Looks | Four looks share one board: Classic, Glass, Pane and Arcade. Cards, helpers and files are the same in each. Glass and Arcade add the Overdrive dock and a skins locker. |
 | Saved | Two header figures say what the board saved you: hours back, as an estimate, and the work handled for you, as a count. One tap shows how each is worked out. |
@@ -89,11 +96,13 @@ The first run adds a few sample cards that explain the board. Settings has a but
 
 To let helpers work the board, link a folder under Settings, then Folder sync. To let a Claude app work it, add the MCP server below. Then hand a card over: open it and press Hand to Assistant.
 
-## Upgrading from 1.x
+## Upgrading
 
-Every card carries over. Export a backup, close every tab of the old board, put the new `index.html` where the old one was, and open it in the same browser. Then hand each helper its cards, since 2.0 helpers work only on cards you hand them. A notice lists the cards that need it.
+From 2.0, replace `index.html` and open it. Nothing else changes for you or your helpers. The board saves a backup of the cards as 2.0 left them, then moves Done cards older than 30 days to the archive and says so.
 
-[UPGRADING.md](UPGRADING.md) has the steps, a checklist, fixes for anything that looks wrong, and how to go back. Each release from 1.1.0 on was upgraded to 2.0 to test it.
+From 1.x, every card carries over. Export a backup, close every tab of the old board, put the new `index.html` where the old one was, and open it in the same browser. Then hand each helper its cards, since from 2.0 on helpers work only on cards you hand them. A notice lists the cards that need it.
+
+[UPGRADING.md](UPGRADING.md) has the steps, a checklist, fixes for anything that looks wrong, and how to go back. A test upgrades every release from 1.1.0 on to the current build and compares every field of every card.
 
 ## Who works on a card
 
@@ -149,6 +158,26 @@ The spark button opens the panel. Opened from a card, each job works on that car
 ### The speed test
 
 "Test the assistant" runs a live check of the path your helpers use. It times the page, browser storage and a write and read in the linked folder, counts files waiting in the inbox, checks `AGENTS.md`, then sends a short test packet to every helper through `board.json` and times each answer as it arrives, with a score out of seven. A dial shows the fastest round trip. The table below it shows each helper's current card, its median time to take a handed card, to brief and to finish over its last five cards, its share of notes that follow the work code, and its last ten test times. With an HTTP endpoint it times the endpoint too.
+
+### Control charts
+
+Test the assistant also asks a quality engineer's question about each helper: is today's result ordinary variation, or did something change?
+
+![Three control charts for one helper, each with a signal at the latest point](docs/control-charts.png)
+
+| Chart | Type | One point is |
+| --- | --- | --- |
+| Files that went through clean | p chart | The share of a helper's files that day with nothing held, refused or rejected |
+| Notes that follow the work code | p chart | The share of its notes that day that broke no rule |
+| Hours from taking a card to finishing it | Individuals chart | One finished card |
+
+- The limits are three sigma. On the two p charts they widen on a day with few files.
+- The hours chart is built on the median and the median moving range, so one very slow card does not move the limits it is judged by.
+- Two rules mark a signal: a point outside the limits, and eight points in a row on one side of the centre line.
+- A signal says something changed. It does not say what. Look at the model, the prompt and the data.
+- A chart draws once it has 5 points. With fewer than 20, its limits are named trial limits.
+- Finished cards in the archive still feed the hours chart.
+- The board works all of it out in the browser, from the cards and a count of file outcomes per day. None of it reaches `board.json`, and no helper can read or set it.
 
 ### Links, blockers and who did what
 
@@ -234,7 +263,7 @@ Two figures in the header replace the old "At stake" and "Secured" totals. Tap e
 | Figure | How it is worked out |
 | --- | --- |
 | Hours back, an estimate | Every done card that a helper worked on counts as the hours it would take you by hand. A card you finished alone counts as zero. |
-| Handled for you | The steps helpers closed plus the files they saved, counted from the cards on the board. |
+| Handled for you | The steps helpers closed plus the files they saved, counted from the cards on the board and in the archive. |
 
 - The by-hand hours come from the card type: Issue 3, Action 1.5, Decision 1, Idea 1, Follow-up 0.5, Admin 0.5. These are starting figures. Change them in the panel to match how long the work takes you.
 - If the board counts card value in hours, a card with hours set uses its own hours.
@@ -582,11 +611,76 @@ Anyone reviewing the file can read that line and know every place the page is ab
 
 Two more guards apply to network connectors. Requests are sent with `credentials: 'omit'`, so cookies and signed-in sessions never ride along. The access token you type in Settings is held in the tab and is gone when the tab closes.
 
+## Backups and the archive
+
+The board keeps your cards in the browser, so it looks after them there. Settings, Backups and storage, holds all of this.
+
+![Backups and storage in Settings, and the two rows under the Done lane](docs/backups-archive.png)
+
+### Backups
+
+| Copy | When it is made | Where it lives | How many are kept |
+| --- | --- | --- | --- |
+| Daily copy | Once a day, when the board is open | This browser | 10 |
+| Copy before a change | Before an upgrade, an import, a restore, a repair and Clear the board | This browser | 10 |
+| Folder copy | Once a day, when a folder is linked | `backups/` in the linked folder | 7 |
+| Export | When you press Export | Wherever you save it | Yours to keep |
+
+- Restore puts the board back as the backup has it. The board as it stood a moment before is saved first, and the message that follows has an Undo button.
+- The download button saves one backup as a file.
+- The folder copy is a full export named like `board-2026-12-03.json`. It sits outside the browser, so it is still there after the browser's site data is cleared.
+- The copies in the browser go when site data is cleared. Link a folder, or export now and then.
+
+### The archive
+
+Done cards older than 30 days move off the board into an archive in the same browser.
+
+- They still count. XP, the level, Done, hours back, handled for you, the streak and each helper's times read the same as before.
+- A row under the Done lane says how many there are and opens them. Search by title, open a card to read its description, steps, agent notes, links and files, or press Restore.
+- The board's own search box counts matches in the archive too, on the same row.
+- A restored card goes back to the Done lane and stays there for the same number of days.
+- A card a helper handed back, a card with a change waiting for your decision and a card open in the editor are never archived.
+- Archived cards leave `board.json`, so helpers stop reading them. A helper that writes to one is told the card is finished and in the archive.
+- An export and the folder copy hold archived cards in full.
+- Settings sets the age to 14, 30, 60 or 90 days, or keeps every card on the board.
+
+The Done lane draws its newest 30 cards. The row under them draws 30 more each time you press it.
+
+A year of work was measured both ways: 150 open cards and 2,400 Done cards, ten closed each working day.
+
+| | Every card on the board | With the archive |
+| --- | --- | --- |
+| Cards on the board | 2,550 | 370 |
+| Share of the browser's space used | 54 % | 12 % |
+| Size of `board.json` | 2,945 KB | 515 KB |
+| A helper's change shows in | about 20 ms | about 20 ms |
+
+At 54 % for 2,550 cards, the browser's space would be full at about 4,700 cards of that size. With the archive, it holds the open cards, a month of Done cards and one short ledger line for each archived card.
+
+### When an older copy of the board saves
+
+A 1.x board does not know the fields 2.0 added. Left open in a tab, or opened again later, it saved the cards without them. That cost links after the first, notes for the assistant, blockers, the team list and who ticked each step.
+
+- Every save is now stamped. When the cards were last saved with no stamp, the board checks what saved them.
+- If a 1.x board did, the board puts back the fields that copy dropped, from a copy of them it keeps for this. A notice says how many cards it repaired. The cards as the old board left them are kept as a backup first.
+- A change the old board made on purpose, such as a new due date, stays.
+- A 2.0 board keeps every field, so what it saves is taken as it is.
+- Data saved by a newer version than the one you opened is shown and never written. The notice says to open the newer file.
+
+Closing old tabs before an upgrade is still the right habit. The guard is for the day one is forgotten.
+
+### Space
+
+A browser gives a page about 5 MB of local storage. Settings shows how much of it the board uses, and a notice appears at 70 %, with what to do.
+
 ## Where your data lives
 
 | Data | Where | Leaves the machine? |
 | --- | --- | --- |
 | Cards, results and settings | The browser's local storage for this page | No |
+| Backups and archived cards | A database in the same browser, named `work-kanban-vault` | No |
+| A ledger line for each archived card, a daily count of each helper's file outcomes, and a stamp of the last save | The same local storage | No |
+| Folder copies | `backups/` in the folder you link | Only through whatever you set up to read that folder |
 | The look, the sound set, its level and volume, the Overdrive queue and your by-hand hours | The same local storage | No. No export and no helper file carries them |
 | Activity log | The same local storage, 7 days | No |
 | Agent notes, folder paths, file names | The same local storage, on each card | No. The board stores a folder's path as text and never reads the folder |
@@ -596,9 +690,9 @@ Two more guards apply to network connectors. Requests are sent with `credentials
 | `board.json`, `AGENTS.md`, update files and results | The folder you link | Only through whatever you set up to read that folder |
 | What the MCP server returns | Your MCP client | To the model behind that client |
 
-An export is a plain JSON file of cards and areas. It never holds the endpoint address or the access token.
+An export is a plain JSON file of cards and areas, archived cards included. It never holds the endpoint address or the access token.
 
-Local storage belongs to one browser profile on one machine. Clearing site data wipes the board, so export a backup now and then. The app bar shows the date of the last one.
+Local storage belongs to one browser profile on one machine. Clearing site data wipes the board, its archive and the backups in the browser. The copies in a linked folder and your exports are not touched, so keep one of the two. The app bar shows the date of the last export.
 
 Chrome and Edge keep one store for every page opened as a file from the disk. Two copies of `index.html` opened that way in the same browser profile show the same board, wherever they sit. For two separate boards on one computer, use two browser profiles.
 
@@ -648,6 +742,17 @@ The plug-in shows up under Connection in Settings after a reload. With a network
 
 Code in `connector.local.js` can also feed updates and read the board through `WorkKanban.applyUpdate()`, `WorkKanban.board()` and `WorkKanban.activity()`. [DEVELOPERS.md](DEVELOPERS.md) lists them.
 
+## Building from source
+
+`index.html` is built from the files in `src/`. The built file is in the repo too, so using the board never needs a build.
+
+```
+python3 build.py           writes index.html from src/
+python3 build.py --check   fails if index.html and src/ differ
+```
+
+The build needs Python 3 and nothing else. It joins the parts in a fixed order, puts the fonts in as data, and writes one file. The same source always gives the same bytes, so the SHA-256 on a release can be checked against a build of that tag. [DEVELOPERS.md](DEVELOPERS.md#building-the-board-from-source) lists the parts.
+
 ## Tests
 
 ```
@@ -656,7 +761,20 @@ npx playwright install chromium
 npm test
 ```
 
-Four suites run in a real browser. `npm test` runs them all. Each also runs alone: `npm run test:board`, `test:mcp`, `test:docs` and `test:upgrade`.
+Eight suites run in a real browser. `npm test` checks that `index.html` matches `src/`, then runs them all. Each also runs alone.
+
+| Suite | Run it with | What it holds the board to |
+| --- | --- | --- |
+| `tests/e2e.mjs` | `npm run test:board` | The page itself: the network lock, folder sync, owners, hand-backs, the work code, the looks |
+| `tests/mcp.mjs` | `npm run test:mcp` | The MCP server, tool by tool, against a board in the browser |
+| `tests/safety.mjs` | `npm run test:safety` | Stored data: the stamp, the guard, backups, the archive, the Done lane, the folder copy |
+| `tests/upgrade.mjs` | `npm run test:upgrade` | Every tagged release upgrades to this build with no card field changed |
+| `tests/intake.mjs` | `npm run test:intake` | Hundreds of generated helper files, sloppy and hostile, never break the board |
+| `tests/spc.mjs` | `npm run test:spc` | The control chart arithmetic, against values worked by hand |
+| `tests/perf.mjs` | `npm run test:perf` | Speed and size limits on a year of work |
+| `tests/docs.mjs` | `npm run test:docs` | These pages: every number, quoted rule, link and picture |
+
+Every push and pull request runs all of it on GitHub. A push to `main` whose top CHANGELOG entry carries a date, and whose version has no release yet, is then published as that release with `index.html` and its SHA-256 attached. So a release is one dated line, and it cannot go out with a failing test.
 
 `tests/e2e.mjs` drives the page. It checks that the page makes zero network requests on load, that a live server off the lock list receives nothing, that hostile markup in an import or a reply is shown as text, and that the access token never reaches local storage. It feeds the board framed, sloppy, cut-off and wrongly addressed replies and checks where each lands. It runs folder sync end to end, with update files, conflicts, broken files, pausing, a reload, a second tab and the browser asking again, and it checks the live view against helpers that report and helpers that only edit cards. It checks that only a card's holder adds agent notes, that a description rewrite waits, that markup in a note stays text, and that local, Mac and network folder paths each get the right buttons. It reads the built-in instructions back out of `board.json`, `AGENTS.md` and Settings, then plays a weak helper through the folder: prose around the JSON, renamed fields, lanes in plain words, placeholders left in, a stolen card, a whole copy of `board.json`, files in the wrong place and `board.json` edited by hand. Each case must be repaired or held as the tables above say, and each file must get an answer. It feeds the work code a note written the way weak models write, a clean note, notes sent as fields, clashing markers, a Finish on Reported evidence and a non-holder's sources, then checks the stored text, the source records, the drawn card, the brief buttons and the pass rate. It switches the theme by button and by Settings, across a reload and two tabs. For 2.0 it checks that a helper cannot change, finish or claim a card you own, the hold setting, hand over and take back, the helper-name offer, the Both review, links added with Enter and by paste with duplicates and bad links caught, notes for the assistant with Undo, the next move from brief through each pathway step to the card's steps, JSON and `.txt` step answers, blockers raised and cleared, team, questions, prompts with answers, Add as step and Undo, the progress rail, the speed test with helper answers through the page and the folder, and an upgrade from a 1.x board. For the helper contract it checks the lock on the instructions, that the board, the MCP server and `package.json` agree on versions, what a helper on older instructions is told and that it is told once, the one-time check with its corrections, parked cards, cards named for a helper, and that a link being typed is left alone until you act. It checks the hand back: each way a helper hands a card back, the chip, the filter and the notice, Answer and hand back with an option button, Keep it, Close card, Undo, and that only the holder can do it. It checks that Classic stays as it was in every look, that the stored fonts load with no request, the Arcade HUD, Overdrive with Recall and Undo, and the skins locker.
 
@@ -665,6 +783,14 @@ Four suites run in a real browser. `npm test` runs them all. Each also runs alon
 `tests/docs.mjs` holds the documentation to the board. It reads the steps, rules, check questions, templates, field names and MCP tools from the running board and server, and fails when a number or a quoted rule in this README or in DEVELOPERS.md no longer matches. It also fails on a link to a file or a heading that does not exist.
 
 `tests/upgrade.mjs` takes every tagged release from the repo's history, fills it with cards the way a helper would, replaces it with the current `index.html` at the same path, and compares every field of every card. It also imports each old export into a new browser profile. It needs the repo cloned with its tags.
+
+`tests/safety.mjs` runs the real 1.5.0 and 2.0.0 boards from the repo's history next to the current one, in the same browser profile. It lets 1.5.0 save over a card that holds every newer field, once after a close and once side by side, and checks that every field comes back, that the change 1.5.0 made on purpose stays, and that the cards as it left them are kept as a backup. It makes a change in 2.0.0 and checks that nothing is put back. It checks that data stamped by a newer version is shown and never written. It restores a backup and undoes the restore, fills the browser's space to the notice, archives cards and checks that every header figure reads the same, opens, searches and restores archived cards, sends a helper file to an archived card, imports a full export into 2.0.0, and checks the daily copy in the folder.
+
+`tests/intake.mjs` writes helper files from a seeded random source, so a failing run can be repeated with `node tests/intake.mjs <seed>`. It sends one change 300 ways a weak model might write it, with wrong field names, wrapped objects, fenced JSON, stray text and loose values, and checks that the right card changes each time. It then sends 241 broken or hostile files, cut off, nested, oversized, with markup and with wrong types, and checks that the board answers every one, keeps every card and throws no error. Last, it sends ten notes through the board and through the MCP server's checker, which are separate code, and compares the rules each one flags.
+
+`tests/spc.mjs` checks the two chart calculations against values worked by hand, the signal rules, the daily count of file outcomes, the panel, and that archived cards still feed the hours chart.
+
+`tests/perf.mjs` loads a year of work, 150 open cards and 2,400 Done cards, and holds the board to limits: how long it takes to open, how fast a helper's change shows, how long 30 helper files in a row take, how many elements the page holds, how much of the browser's space is used and how large `board.json` is. It also checks that the header figures read the same with and without the archive. The measured numbers go to `tests/.out/perf.json`.
 
 The replies in the suites are written by hand. No test runs against a real model. Headless Chrome cannot use a folder a person picks, so the folder tests use a folder private to the browser in its place. Headless Chrome can also be slow to pass browser storage between pages opened from a file, so the checks that need two tabs at once load the board from a small local server, and a reload starts from the storage the board wrote before it.
 
@@ -691,7 +817,13 @@ The replies in the suites are written by hand. No test runs against a real model
 - Glass and Pane blur what lies behind dialogs. On a slow computer Classic is the lightest look.
 - The stored fonts add about 220 KB to `index.html`.
 - The Overdrive queue lives in one browser. A second browser on the same linked folder sees the cards and not the queue.
-- A 1.x board opened after 2.0 keeps only the fields it knows when it saves. Go back from an export, as [UPGRADING.md](UPGRADING.md#going-back-to-1x) says.
+- A 1.x board opened after 2.0 keeps only the fields it knows when it saves. The board repairs that when it next opens in the same browser. To move back for good, go from an export, as [UPGRADING.md](UPGRADING.md#going-back-to-1x) says.
+- The guard repairs the fields a 1.x board is known to drop. It does not undo a change the old board made on purpose, and it cannot help once the browser's site data is cleared.
+- Backups in the browser and the archive live in one browser profile. Clearing site data removes them. The folder copies and your exports are the copies that survive that.
+- Open cards all stay in local storage and are all drawn. The archive keeps Done cards from filling either. A board with more than about 1,000 open cards slows down: 30 helper files in a row took 2 seconds at 1,000 open cards and 4 seconds at 2,000.
+- A control chart needs 5 points to draw and 20 before its limits are more than trial limits. A new helper shows "Collecting" for its first days.
+- The control charts read what the board recorded. A file is clean when nothing in it was held, refused or rejected. That measures how well a helper follows the board, not whether its work is right.
+- The archive opens cards for reading. To edit one, restore it first.
 
 ## License
 

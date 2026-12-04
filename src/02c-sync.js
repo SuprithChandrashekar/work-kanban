@@ -70,6 +70,8 @@ function planUpdate(o,opt){
     if(!d){plan.bad++;continue;}
     let id=d.id||'',cur=id?S.cards.get(id):null;
     /* An update that names a base was made from a card on this board. If that card is gone, the person deleted it. */
+    /* A finished card that moved to the archive is not on the board any more. A helper is told so, once, by name. */
+    if(!cur&&id&&helper&&LED.rows.has(id)){warn(LED.rows.get(id).title,'This card is finished and in the archive, so nothing was changed. Send nothing more for it.');plan.gone++;continue;}
     if(!cur&&id&&typeof d.base==='string'){plan.gone++;continue;}
     /* A helper that names a card by its title, or sends again a card it already sent, means that card. */
     if(!cur&&helper&&d.title){const m=byTitle(d.title);if(m){cur=m;if(id)warn(d.title,'No card has the id "'+id+'". The card with this title was used. Copy "id" from board.json.');id=m.id;}}
@@ -554,6 +556,7 @@ function paintSyncBtn(){
 }
 async function syncBoot(){
   paintSyncBtn();
+  if(store.ro)return;
   if(!CFG.sync.linked||!FS_OK){if(CFG.sync.linked&&!FS_OK)setSync('error','this browser does not let a page use a folder.');return;}
   let dir=null;try{dir=await idb.get('dir');}catch(e){}
   if(!dir){setSync('lost');return;}
@@ -606,6 +609,7 @@ async function syncNow(){
   try{
     await readInbox();
     if(SY.want||Date.now()-SY.wroteAt>300000)await writeBoard();
+    await folderBackup();
     SY.readAt=Date.now();SY.fails=0;
     if(SY.state!=='on')setSync('on');else{paintSync();if(pn&&pn.kind==='set')paintSyncSettings();}
   }catch(e){syncFailed(e);}

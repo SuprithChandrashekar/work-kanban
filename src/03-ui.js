@@ -445,6 +445,10 @@ connectors.http={id:'http',name:'HTTP endpoint',send:httpSend};
 window.WorkKanban={version:4,protocol:PROTOCOL,
   /* The look, for a test or an add-on: look() reads it, look('glass') sets it. */
   look(v){if(typeof v==='string'&&LOOK.ok(v))LOOK.set(v);return LOOK.get();},
+  /* Control charts. spc() lists the helpers with data, spc('Atlas') returns that helper's three charts as numbers.
+     spcMath holds the two chart calculations, for anyone who wants to check them or chart something else. */
+  spc(name){return typeof name==='string'?spcFor(name):spcNames();},
+  spcMath:{p:rows=>pChart(rows),x:rows=>xmrChart(rows)},
   /* For an add-on running in this page: send changes through the same checks as the inbox. Conflicts wait for the owner. */
   applyUpdate(o){
     let fixed=[];
@@ -825,13 +829,15 @@ function paintSettings(){
       pre,h('div',{class:'acts'},h('button',{class:'btn plain',type:'button',id:'set-guide-copy',onclick:()=>{sfx.tap();copyText(helperGuide(),'Instructions copied');}},ico(I.copy),'Copy the instructions'))));}
   paintSyncSettings();
 
+  pbody.append(vaultSettings());
+
   /* board file */
   const imp=twoTap(h('button',{class:'btn plain',type:'button'},ico(I.up),'Import and replace'),'Tap again to replace the board',()=>pickImport(true));
   pbody.append(h('div',{class:'sec'},h('h4',{text:'Board file'}),
     h('div',{class:'acts'},h('button',{class:'btn plain',type:'button',onclick:exportBoard},ico(I.down),'Export'),
       h('button',{class:'btn plain',type:'button',onclick:()=>pickImport(false)},ico(I.up),'Import and merge'),imp),
-    h('p',{class:'hint',text:'An export is a plain JSON file of your cards and areas. It never holds the endpoint address or the token. Every import shows what will change before anything does.'})));
-  const clr=twoTap(h('button',{class:'btn danger',type:'button'},ico(I.trash),'Clear the board'),'Tap again to delete every card',()=>{for(const id of [...S.cards.keys()])forget(id);persist();sfx.del();render();toast('Board cleared');paintSettings();});
+    h('p',{class:'hint',text:'An export is a plain JSON file of your cards and areas, the archive included. It never holds the endpoint address or the token. Every import shows what will change before anything does.'})));
+  const clr=twoTap(h('button',{class:'btn danger',type:'button'},ico(I.trash),'Clear the board'),'Tap again to delete every card',()=>{snap('before clear');for(const id of [...S.cards.keys()])forget(id);persist();sfx.del();render();toast('Board cleared');paintSettings();});
   const ns=[...S.cards.values()].filter(isSample).length;
   pbody.append(h('div',{class:'sec'},h('h4',{text:'Start over'}),
     h('div',{class:'acts'},ns
@@ -866,11 +872,10 @@ function paintSyncSettings(){
   [[true,'Apply when nothing conflicts'],[false,'Ask me first']].forEach(([v,n])=>auto.append(h('button',{type:'button','aria-pressed':CFG.sync.auto===v?'true':'false',text:n,onclick:()=>{if(CFG.sync.auto===v)return;CFG.sync.auto=v;saveCfg();sfx.tap();paintSyncSettings();syncNow();}})));
   box.append(fld('Update files in the inbox',auto,'A change to a card you edited after the helper read it is a conflict. Conflicts always wait for you.'));
 }
-function exportBoard(){
-  flush();const data=boardFile(false);
-  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
-  const a=h('a',{href:url,download:slug(CFG.name)+'-kanban-'+dayKey(new Date())+'.json'});
-  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
+/* An export holds every card: the ones on the board and the ones in the archive. */
+async function exportBoard(){
+  const data=await fullExport();
+  saveFile(JSON.stringify(data,null,2),slug(CFG.name)+'-kanban-'+dayKey(new Date())+'.json');
   CFG.lastExport=data.exportedAt;saveCfg();paintSync();sfx.forward();toast('Board exported');
 }
 let importReplace=false,importAsked=-1e9;
@@ -1073,6 +1078,7 @@ function choiceRow(title,sub,key,opts){
 }
 function applyReview(){
   if(!pn||pn.kind!=='review')return;
+  snap('before import');
   const plan=pn.plan,opt=pn.opt,res=applyPlan(plan,{choices:pn.choices});
   closePanel(true);
   const said=[];
@@ -1160,7 +1166,10 @@ function wire(){
   window.addEventListener('storage',e=>{
     if(e.key===KEY.theme){THEME.apply();return;}
     if(e.key===KEY.look){LOOK.apply();return;}
+    if(e.key===KEY.stamp){stampHeard(e.newValue);return;}
+    if(e.key===KEY.ledger){loadLedger();render();if(pn&&pn.kind==='arch')paintArchive();return;}
     if(e.key===KEY.cards){
+      guardBefore();guardAfter(e.newValue!=null?e.newValue:store.raw(KEY.cards));
       if(!mergeIn(readStored()))return;
       if(ed&&!ed.isNew&&!S.cards.has(ed.id)){closeSheet(true);toast('That card was deleted in another tab.');}
       render();paintHeld();syncDirty();
@@ -1181,12 +1190,14 @@ function wire(){
   setInterval(()=>{render();if(pn&&pn.kind==='live'){const k=pbody.scrollTop;paintLive();pbody.scrollTop=k;}},30000);
 }
 function init(){
+  /* The stored cards and their stamp, as they are before this page writes anything. */
+  const raw0=store.raw(KEY.cards),st0=stampOf();
   nameOwners();mountShell();buildChips();wire();paintLabels();paintXp(0);
-  loadCards();loadPackets();loadHeld();loadAct();loadPrompts();loadTests();loadHelpers();{const sf=store.read(KEY.seen);S.seenF=sf&&typeof sf==='object'&&!Array.isArray(sf)?sf:{};}
+  loadLedger();loadCards();loadPackets();loadHeld();loadAct();loadPrompts();loadTests();loadHelpers();{const sf=store.read(KEY.seen);S.seenF=sf&&typeof sf==='object'&&!Array.isArray(sf)?sf:{};}
   if(!S.cards.size&&!store.read(KEY.seeded))seed();
   store.write(KEY.seeded,1);flush();
   if(!store.ok){notes.conn='This browser is not saving the board. Export a backup from Settings before you close the tab.';paintNotice();}
-  moveThumb();paintSync();render();syncBoot();ownNotice();
+  moveThumb();paintSync();render();syncBoot();ownNotice();vaultBoot(raw0,st0);
 }
 /* After the 2.0 upgrade: cards that name a helper but belong to the person are no longer worked. Say so once. */
 function ownNotice(){

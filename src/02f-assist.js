@@ -693,5 +693,7 @@ function viewTest(card,mode){
     pbody.append(h('div',{class:'sec'},h('h4',{text:'Instructions, version '+CONTRACT_REV}),ul,
       h('p',{class:'hint',text:'The board gives every helper its instructions and tells each one what changed after an update. This shows which version each helper sends, its answers to the one-time check, and how many of its files went through with nothing held, refused or rejected.'})));
   }
+  /* Control charts: is a helper's latest result ordinary variation, or a change? */
+  {const sp=spcSection();if(sp)pbody.append(sp);}
   if(mode==='bridge'){pbody.append(h('div',{class:'sec'},h('h4',{text:'Test a chat app'})));paintHello(mode,true,L);}
 }

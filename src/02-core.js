@@ -109,7 +109,7 @@ function cleanHours(o){
 }
 
 /* ---------- storage: this browser only ---------- */
-const KEY={cards:'wk-cards-v1',cfg:'wk-config-v1',sound:'wk-sound',seeded:'wk-seeded',token:'wk-ai-token',packets:'wk-packets-v1',held:'wk-held-v1',act:'wk-activity-v1',seen:'wk-seen-v1',theme:'wk-theme',prompts:'wk-prompts-v1',tests:'wk-tests-v1',testrun:'wk-testrun-v1',helpers:'wk-helpers-v1',look:'wk-look',pack:'wk-sfx',lv:'wk-sfx-lv'};
+const KEY={cards:'wk-cards-v1',cfg:'wk-config-v1',sound:'wk-sound',seeded:'wk-seeded',token:'wk-ai-token',packets:'wk-packets-v1',held:'wk-held-v1',act:'wk-activity-v1',seen:'wk-seen-v1',theme:'wk-theme',prompts:'wk-prompts-v1',tests:'wk-tests-v1',testrun:'wk-testrun-v1',helpers:'wk-helpers-v1',look:'wk-look',pack:'wk-sfx',lv:'wk-sfx-lv',stamp:'wk-stamp-v1',ledger:'wk-ledger-v1',spc:'wk-spc-v1'};
 /* Theme: 'system' follows the computer, 'light' or 'dark' pins it. The choice lives in this browser only.
    A one-line script in the head applies it before the first paint, so a reload never flashes the wrong colours. */
 const THEME={
@@ -167,11 +167,19 @@ function applyLookVars(){
 }
 applyLookVars();
 const mem=Object.create(null);
+/* DATA_V is the version of what the board stores. It goes up only when a card gains a field that an older board
+   would drop on its next save. Every save stamps the stored cards with it. A board that finds a higher number than
+   its own shows the data and does not save, so older code never writes over newer data. */
+const DATA_V=2;
 const store={
-  ok:true,
+  ok:true,ro:false,
   read(k){try{const v=localStorage.getItem(k);if(v!=null)return JSON.parse(v);}catch(e){}return k in mem?mem[k]:null;},
-  write(k,v){mem[k]=v;try{localStorage.setItem(k,JSON.stringify(v));this.ok=true;}catch(e){this.ok=false;}return this.ok;}
+  raw(k){try{return localStorage.getItem(k);}catch(e){return null;}},
+  write(k,v){return this.text(k,JSON.stringify(v),v);},
+  /* text is what goes into storage, v the same thing as a value, kept in memory for a browser that will not store */
+  text(k,text,v){mem[k]=v;if(this.ro)return false;try{localStorage.setItem(k,text);this.ok=true;}catch(e){this.ok=false;}return this.ok;}
 };
+{const st=store.read(KEY.stamp);if(st&&typeof st==='object'&&+st.v>DATA_V)store.ro=true;}
 
 /* ---------- board settings ---------- */
 function slug(s){return String(s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,20)||'area';}
@@ -199,6 +207,8 @@ function loadCfg(){
     sync:{linked:s(sy.linked,80,''),paused:!!sy.paused,auto:sy.auto!==false},
     /* v is the settings version. 2.0 moved the default connection from the paste bridge to the agent team. */
     v:o.v===2?2:1,guard:o.guard==='hold'?'hold':'refuse',
+    /* days a Done card stays on the board before it moves to the archive. 0 keeps every card on the board. */
+    keepDays:[0,14,30,60,90].includes(o.keepDays)?o.keepDays:30,
     ai:{mode:s(ai.mode,24,'team'),label:s(ai.label,24,'Assistant'),url:s(ai.url,500,''),model:s(ai.model,80,''),notes:ai.notes!==false,votes:ai.votes===3?3:1,
       profile:pf?{fmt:pf.fmt==='lines'?'lines':'json',guard:!!pf.guard,small:!!pf.small,score:Math.max(0,Math.min(7,Math.floor(+pf.score)||0)),total:7,at:s(pf.at,40,'')}:null}
   };
@@ -221,7 +231,7 @@ function nameOwners(){OWNERS[1].name=CFG.ai.label;OWNERS[2].name='You and '+CFG.
 let aiToken='';try{aiToken=sessionStorage.getItem(KEY.token)||'';}catch(e){}
 function setToken(v){aiToken=v;try{if(v)sessionStorage.setItem(KEY.token,v);else sessionStorage.removeItem(KEY.token);}catch(e){}}
 
-const S={cards:new Map(),group:'status',filter:{kind:'all'},query:'',canWrite:true,loaded:false,hudHold:0,seen:new Set(),gone:new Set(),held:[],act:[],seenF:{}};
+const S={cards:new Map(),group:'status',filter:{kind:'all'},query:'',canWrite:true,loaded:false,hudHold:0,seen:new Set(),gone:new Set(),held:[],act:[],seenF:{},doneShow:30};
 const board=$('#board');let medal=null;
 
 /* ---------- data helpers ---------- */
@@ -402,17 +412,24 @@ function helperWork(c){
 function byHand(c){return CFG.unit==='h'&&c.value>0?c.value:(CFG.hours[c.type]||0);}
 function fmtH(v){const r=Math.round(v*10)/10;return(r>=1000?(r/1000).toFixed(1).replace(/\.0$/,'')+'K':String(r))+'h';}
 function totals(){
-  let xp=0,open=0,secured=0,over=0,week=0,q=0,done=0,doing=0,back=0,turn=0,hCards=0,hSteps=0,hFiles=0,hNotes=0;const days=new Set(),perArea=Object.create(null);
+  let xp=0,open=0,secured=0,over=0,week=0,q=0,done=0,live=0,doing=0,back=0,turn=0,hCards=0,hSteps=0,hFiles=0,hNotes=0,arch=0;const days=new Set(),perArea=Object.create(null);
   for(const c of S.cards.values()){
     const w=helperWork(c);hSteps+=w.steps;hFiles+=w.files;hNotes+=w.notes;
     if(c.status==='done'&&w.any){back+=byHand(c);hCards++;}
     if(backOpen(c))turn++;
-    if(c.status==='done'){xp+=c.xp;secured+=c.value;done++;if(c.doneAt){const d=new Date(c.doneAt);if(!isNaN(d))days.add(dayKey(d));}}
+    if(c.status==='done'){xp+=c.xp;secured+=c.value;done++;live++;if(c.doneAt){const d=new Date(c.doneAt);if(!isNaN(d))days.add(dayKey(d));}}
     else{open+=c.value;if(c.status==='doing')doing++;perArea[c.area]=(perArea[c.area]||0)+1;if(c.due){const n=dayDiff(c.due);if(n<0)over++;if(n<=7)week++;}if(withAi(c))q++;}
+  }
+  /* Cards in the archive still count: their XP, their value and what helpers did on them. */
+  for(const r of LED.rows.values()){
+    if(S.cards.has(r.id))continue;
+    arch++;done++;xp+=r.xp;secured+=r.value;hSteps+=r.hs;hFiles+=r.hf;hNotes+=r.hn;
+    if(r.hs||r.hf||r.hn){back+=byHand(r);hCards++;}
+    if(r.doneAt){const d=new Date(r.doneAt);if(!isNaN(d))days.add(dayKey(d));}
   }
   let streak=0;const d=today();if(!days.has(dayKey(d)))d.setDate(d.getDate()-1);
   while(days.has(dayKey(d))){streak++;d.setDate(d.getDate()-1);}
-  return{xp,open,secured,over,week,q,done,doing,streak,perArea,back,turn,hCards,hSteps,hFiles,hNotes,handled:hSteps+hFiles,all:S.cards.size-done,lvlL:()=>levelOf(xp).L};
+  return{xp,open,secured,over,week,q,done,doing,streak,perArea,back,turn,hCards,hSteps,hFiles,hNotes,handled:hSteps+hFiles,all:S.cards.size-live,arch,lvlL:()=>levelOf(xp).L};
 }
 function passes(c){
   const f=S.filter;
@@ -847,7 +864,7 @@ function toast(msg,act){
   $('#toasts').append(t);
   setTimeout(()=>{t.style.transition='opacity .3s, transform .3s';t.style.opacity='0';t.style.transform='translateY(8px)';setTimeout(()=>t.remove(),320);},act?7000:3200);
 }
-const notes={conn:null,sync:null,held:null,own:null,empty:null};
+const notes={conn:null,guard:null,space:null,sync:null,held:null,own:null,empty:null};
 /* Cards helpers handed back sit in a notice until the person opens them. */
 function paintTurn(){
   let n=0,need=0;for(const c of S.cards.values())if(backOpen(c)){n++;if(c.back.why==='need')need++;}
@@ -857,7 +874,7 @@ function paintTurn(){
   if(was!==txt)paintNotice();
 }
 function paintNotice(){
-  const n=$('#notice'),m=notes.conn||notes.sync||notes.held||notes.turn||notes.own||notes.empty;n.hidden=!m;n.textContent='';if(!m)return;
+  const n=$('#notice'),m=notes.conn||notes.guard||notes.sync||notes.held||notes.turn||notes.own||notes.space||notes.empty;n.hidden=!m;n.textContent='';if(!m)return;
   if(typeof m==='string'){n.textContent=m;return;}
   n.append(h('span',{text:m.text}),m.act?h('button',{class:'nb',type:'button',id:'notice-act',onclick:m.act.fn},m.act.label):null);
 }
@@ -875,7 +892,7 @@ function copyText(text,okMsg,onFail){
    the newer change to a card wins, cards added elsewhere are kept, and a card deleted elsewhere is removed here too. */
 let batching=false,dirty=false,saveTimer=0;
 function applyLocal(id,patch){const cur=S.cards.get(id);S.cards.set(id,norm(id,{...(cur||{}),...patch}));}
-function persist(){dirty=true;clearTimeout(saveTimer);saveTimer=setTimeout(flush,120);}
+function persist(){dirty=true;clearTimeout(saveTimer);saveTimer=setTimeout(flush,120);if(store.ro)roSay();}
 function readStored(){
   const raw=store.read(KEY.cards),m=new Map();
   if(Array.isArray(raw))for(const d of raw){if(!d||typeof d!=='object')continue;const id=okId(d.id);if(id&&!m.has(id))m.set(id,norm(id,d));}
@@ -910,8 +927,11 @@ function unionHelperSide(a,b){
 }
 function flush(){
   clearTimeout(saveTimer);if(!dirty)return;dirty=false;
+  if(store.ro)return;
   const ch=mergeIn(readStored(),true);
-  const ok=store.write(KEY.cards,[...S.cards.values()]);
+  const list=[...S.cards.values()],text=JSON.stringify(list);
+  const ok=store.text(KEY.cards,text,list);
+  if(ok)stampWrite(text);
   S.seen=new Set(S.cards.keys());S.gone.clear();
   notes.conn=ok?null:'This browser is not saving the board. Export a backup from Settings before you close the tab.';
   paintNotice();paintSync();if(ch)render();syncDirty();
@@ -960,7 +980,9 @@ function buildBoard(){
     const glow=h('i');
     const root=h('section',{class:'col','data-col':col.key,style:'--c:'+col.c,'aria-label':col.name},h('span',{class:'col-glow','aria-hidden':'true'},glow),
       h('header',{class:'col-head'},h('span',{class:'col-ico',html:svg(col.ico,K.iCol)}),h('h2',{class:'col-name',text:col.name}),count,add),list);
-    board.append(root);colEls.set(col.key,{key:col.key,root,list,count,col,index:i,glow});
+    /* Under the Done lane: the older Done cards that are not drawn, and the door to the archive. */
+    const foot=h('div',{class:'col-foot',hidden:true});root.append(foot);
+    board.append(root);colEls.set(col.key,{key:col.key,root,list,count,col,index:i,glow,foot,footSig:''});
   });
   builtGroup=S.group;
 }
@@ -1014,8 +1036,12 @@ function fly(el,a,b){
     {translate:a.left+'px '+a.top+'px',rotate:'0deg',scale:'1'},
     {translate:(a.left+b.left)/2+'px '+(Math.min(a.top,b.top)-K.fly[0])+'px',rotate:dir*K.fly[1]+'deg',scale:String(K.fly[2]),offset:.5},
     {translate:b.left+'px '+b.top+'px',rotate:'0deg',scale:'1'}],{duration:K.fly[3],easing:'cubic-bezier(.3,.1,.3,1)'});
-  const end=()=>{g.remove();el.style.visibility='';settle(el);};an.onfinish=end;an.oncancel=end;
+  flights++;let over=false;
+  const end=()=>{if(over)return;over=true;flights--;g.remove();el.style.visibility='';settle(el);};an.onfinish=end;an.oncancel=end;
 }
+let flights=0;
+const flying=new Set();
+function slide(an){flying.add(an);const off=()=>flying.delete(an);an.onfinish=off;an.oncancel=off;return an;}
 function settle(el){
   if(RM||!el.isConnected)return;const s=K.settle;el.animate([{transform:'scale('+s[0]+','+s[1]+')'},{transform:'scale('+s[2]+','+s[3]+')',offset:s[4]},{transform:'none'}],{duration:s[5],easing:SPRING});
   /* Glass: the card glows for a moment where it lands */
@@ -1027,26 +1053,36 @@ function render(){
   const first=new Map(),prevParent=new Map();
   const sameBoard=builtGroup===S.group;
   if(sameBoard&&!RM)for(const [id,el] of els)if(el.isConnected){first.set(id,el.getBoundingClientRect());prevParent.set(id,el.parentNode);}
+  /* A card still sliding from the last change was measured where it is on screen. Its old slide ends here, so slides
+     never pile up when many changes arrive at once, and each new slide starts from where the card was seen. */
+  if(flying.size){for(const an of [...flying])an.cancel();flying.clear();}
   if(!sameBoard)buildBoard();
   const cols=columns(),field=cols[0].field,keep=new Set(),buckets=new Map(cols.map(c=>[c.key,[]]));
   for(const c of S.cards.values()){if(!passes(c))continue;if(S.group!=='status'&&c.status==='done')continue;const b=buckets.get(c[field]);if(b)b.push(c);}
   for(const col of cols){
-    const o=colEls.get(col.key),arr=sortCards(buckets.get(col.key));
+    const o=colEls.get(col.key),all=sortCards(buckets.get(col.key));
+    /* The Done lane draws its newest cards. The rest are one tap away, so a long history does not slow every change. */
+    const isDone=field==='status'&&col.key==='done',arr=isDone&&all.length>S.doneShow?all.slice(0,S.doneShow):all;
+    paintFoot(o,isDone,all.length-arr.length);
     arr.forEach((c,i)=>{const el=cardEl(c);keep.add(c.id);if(o.list.children[i]!==el)o.list.insertBefore(el,o.list.children[i]||null);});
     while(o.list.children.length>arr.length)o.list.lastChild.remove();
-    const txt=String(arr.length);
+    const txt=String(all.length);
     if(o.count.textContent!==txt){o.count.textContent=txt;if(!RM&&!firstPaint)o.count.animate([{transform:'scale('+K.countPop+')'},{transform:'none'}],{duration:320,easing:SPRING});}
   }
   for(const [id,el] of els)if(!keep.has(id)){el.remove();if(!S.cards.has(id))els.delete(id);}
   if(!RM){
     let n=0;const vw=window.innerWidth,vh=window.innerHeight;
+    /* Measure every card first, then start the slides. Reading a position after starting a slide makes the browser
+       lay the whole page out again, once for each card. */
+    const last=new Map();for(const id of keep)last.set(id,els.get(id).getBoundingClientRect());
     for(const id of keep){
-      const el=els.get(id),b=el.getBoundingClientRect(),a=first.get(id);
-      if(!a){if(b.left<vw&&b.right>0&&b.top<vh)el.animate([K.popFrom,{transform:'none',opacity:1}],{duration:K.popDur,easing:SPRING,delay:Math.min(n++*K.popStep,K.popMax),fill:'backwards'});continue;}
+      const el=els.get(id),b=last.get(id),a=first.get(id);
+      if(!a){if(b.left<vw&&b.right>0&&b.top<vh)slide(el.animate([K.popFrom,{transform:'none',opacity:1}],{duration:K.popDur,easing:SPRING,delay:Math.min(n++*K.popStep,K.popMax),fill:'backwards'}));continue;}
       const dx=a.left-b.left,dy=a.top-b.top;if(Math.abs(dx)<1&&Math.abs(dy)<1)continue;
       const onScreen=(a.left<vw&&a.right>0)||(b.left<vw&&b.right>0);if(!onScreen)continue;
-      if(prevParent.get(id)!==el.parentNode)fly(el,a,b);
-      else el.animate([{transform:'translate('+dx+'px,'+dy+'px)'},{transform:'none'}],{duration:400,easing:SPRING});
+      /* A card that changes lane flies there. With many in the air already, the rest slide, so a burst stays light. */
+      if(prevParent.get(id)!==el.parentNode&&flights<8)fly(el,a,b);
+      else slide(el.animate([{transform:'translate('+dx+'px,'+dy+'px)'},{transform:'none'}],{duration:400,easing:SPRING}));
     }
   }
   const empty=S.cards.size?null:'No cards yet. Tap New card to add one. Hand a card to the assistant from the card itself.';
