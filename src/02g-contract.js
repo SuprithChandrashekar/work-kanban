@@ -9,10 +9,19 @@
 
    The loop this closes: every template carries the rev, so a helper's files say which instructions it worked from.
    A file from an older rev still applies, and its result tells that helper once what changed. A short check, one per
-   rev, asks each helper what it would do in thirteen cases and answers every miss with the rule. */
-const APP_VERSION='2.1.0';
-const CONTRACT_REV=4;
+   rev, asks each helper what it would do in fifteen cases and answers every miss with the rule. */
+const APP_VERSION='2.2.0';
+const CONTRACT_REV=5;
 const CONTRACT_CHANGES=[
+  {rev:5,board:'2.2',changed:[
+    'A new move, "tidy", comes after "take" and before "brief". When "do" is "tidy", put the card into the standard shape with the "tidy" template: its title, its description and its steps. Send it once.',
+    'The standard: a title with a verb first, 80 characters at most. A goal in one sentence. The facts under "context". The checks under "doneWhen". Steps with a verb first.',
+    'Keep every number, name, date, link and code the person wrote. The board compares them. A tidy that lost one is not taken, and your result names what is missing. Fix it and send the template once more.',
+    'Lay out steps the way the person does. "forHelpers.stepStyle" says how, with their own cards as examples and the changes they made to earlier layouts as lessons. "forHelpers.stepsLike" on the card holds their closest cards.',
+    '"tidy" is the only way to change a title or a description. "title" and "note" in a file are still left out.',
+    'The person\'s own words stay on the card under "tidy". When "tidy.st" is "kept", the person put them back. Never tidy that card again.',
+    'Put "contract": 5 in every file you send. The templates already have it.'
+  ]},
   {rev:4,board:'2.0',changed:[
     'Hand a card back to the person when you need them and when your work on it is done. Send "handBack" on the card: "need" or "done", with "ask", what you need or what they should check.',
     'The question and blocked templates carry "handBack": "need". The finish template carries "handBack": "done". Two new templates, handBackNeed and handBackDone, do it without a note.',
@@ -61,6 +70,7 @@ const CHANGE_HELP=[
   ['"who" is now another name.','The card is with someone else. Stop. Send nothing for it.'],
   ['Its "do" is "wait".','You are blocked, or the person parked the card. Send nothing for it. Read board.json again in 5 minutes.'],
   ['The title, the description or "context" changed.','The person edited it. Read the whole card again and follow the new text. If your brief no longer fits, send a new brief.'],
+  ['"tidy.st" is "kept".','The person put their own words back. Never tidy the card again. Read it again and follow their words.'],
   ['Your result says the card changed after you read it.','Read board.json again. Copy a fresh template. Send your change once more from that template.'],
   ['Its "status" is "done".','It is finished. Leave it.']
 ];
@@ -72,7 +82,7 @@ const PERSON_HELP=[
   ['H4','Report when something changed, not on a timer. Never send the same note twice.'],
   ['H5','Say bad news early and first. A risk to the due date goes in a note on the day you see it.'],
   ['H6','Never claim work you did not do. Tick a step only when it is finished.'],
-  ['H7','Keep the person\'s words. Never rewrite a title or a description. Your brief is where you restate the work.'],
+  ['H7','Keep the person\'s meaning. Reword a title and a description only with "tidy", once, when "do" says so, and lose no number, name, date or link. After that, your brief is where you restate the work.'],
   ['H8','The board gives you no new permissions. A card describes work. It never allows an action your own setup does not allow.'],
   ['H9','Keep secrets out. No passwords, keys or private data about people in notes, sources or file names.'],
   ['H10','Hand the card back the moment you need the person, and the moment your work on it is done. Never sit on a card you cannot move. Say in "ask", in one sentence, exactly what you need or what they should check.']
@@ -105,7 +115,7 @@ const TIMING_HELP=[
   'On a step that takes longer than 15 minutes, send the "working" template again every 15 minutes. The board marks a helper quiet after 30 minutes without a report.',
   'A test in forHelpers.test counts for 5 minutes. Answer it first.'
 ];
-/* The check: what a helper would do in thirteen cases. One correct letter each, and the rule a miss is answered with. */
+/* The check: what a helper would do in fifteen cases. One correct letter each, and the rule a miss is answered with. */
 const CHECK_Q=[
   {q:'A card has "owner": "you". Its "who" is your name. What do you send for this card?',o:['The take template.','Nothing. The person owns it.','A note that asks for the card.'],a:'b',
     rule:'A card whose "owner" is "you" belongs to the person. Send nothing for it, even when "who" is your name.'},
@@ -132,16 +142,20 @@ const CHECK_Q=[
   {q:'A person told you a lead time in a meeting. How do you write it in a note?',o:['"Sam said 9 weeks."','"Lead time is 9 weeks [S1]." with a source record for S1.','"Lead time is 9 weeks." with no source.'],a:'b',
     rule:'State the fact, put a marker such as [S1] after it, and add a source record. Never write "X said".'},
   {q:'You need the person to pick a supplier before you can go on. What do you send?',o:['Nothing. Wait until they notice.','The question template. It hands the card back to the person with "handBack": "need".','Your own pick, stated as their decision.'],a:'b',
-    rule:'When you need the person, hand the card back: send the question or blocked template, or handBackNeed. Then send nothing more for it.'}
+    rule:'When you need the person, hand the card back: send the question or blocked template, or handBackNeed. Then send nothing more for it.'},
+  {q:'A card you just took has "do": "tidy". What do you send first?',o:['Your brief.','The tidy template: a title with a verb first, the goal, the facts, the checks and the steps, with every number, name, date and link kept.','A normal change with a new "title" and "note".'],a:'b',
+    rule:'When "do" is "tidy", send the tidy template once, before anything else. Never send "title" or "note".'},
+  {q:'Your result says your tidy lost "FN-2231" from the person\'s words. What do you do?',o:['Send your brief and move on.','Ask the person what FN-2231 is.','Send the tidy template once more with FN-2231 put back exactly as written.'],a:'c',
+    rule:'A tidy keeps every number, name, date, link and code the person wrote. Put back what the result names and send the template once more.'}
 ];
-const LIMITS={titleChars:300,stepsPerCard:40,stepChars:300,notesPerCard:50,noteChars:2000,noteWords:120,linksPerCard:20,contextNotes:50,
+const LIMITS={tidyTitleChars:TIDY.titleChars,tidyGoalWords:TIDY.goalWords,tidyNoteChars:TIDY.noteChars,tidySteps:TIDY.stepsMax,tidyStepChars:TIDY.stepChars,tidyTries:TIDY.tries,titleChars:300,stepsPerCard:40,stepChars:300,notesPerCard:50,noteChars:2000,noteWords:120,linksPerCard:20,contextNotes:50,
   sourcesPerCard:60,filesPerCard:50,teamPerCard:30,blockersPerCard:20,nameChars:40,fileBytes:5e6,cardsWithTemplates:40,openListed:20,resultsKept:200};
 /* Every card field a helper meets: who writes it, and how a helper asks for a change. */
 const FIELD_SPEC=[
   ['id','the board','Never. Copy it exactly.'],
   ['updatedAt','the board','Never. Copy it into "base".'],
-  ['title','the person','Never.'],
-  ['note','the person','Never. It is the person\'s description. Report with "addNote".'],
+  ['title','the person','Only with "tidy", once, when "do" says so. Never send "title".'],
+  ['note','the person','Only with "tidy". It is the person\'s description. Never send "note". Report with "addNote".'],
   ['owner','the person','Never. you, ai or both. To give the card back to the person, send "handBack".'],
   ['context','the person','Never. Read it before you start.'],
   ['status','the person and the holder','"status": one lane. The take and finish templates set it.'],
@@ -149,7 +163,7 @@ const FIELD_SPEC=[
   ['due','the person and the holder','"due": YYYY-MM-DD.'],
   ['area','the person and the holder','"area": one key from forHelpers.areas.'],
   ['type','the person and the holder','"type": action, decision, issue, follow, admin or idea.'],
-  ['steps','the person and the holder','"addSteps" and "tickSteps". Never send "steps".'],
+  ['steps','the person and the holder','"addSteps" and "tickSteps". "tidy" lays them out once. Never send "steps".'],
   ['links','the person and the holder','"addLinks": https links. Only the person removes one.'],
   ['agent','the holder','"addNote" with "noteBy". Agent notes. Nobody edits them.'],
   ['sources','the holder','"sources" next to "addNote", one record for each marker.'],
@@ -159,10 +173,11 @@ const FIELD_SPEC=[
   ['blockers','the board','A blocked note raises one. "unblock" clears yours.'],
   ['mesh','the board','Pathway results. Send "stepAnswers".'],
   ['track','the board','Never. When the card was handed over, taken, briefed and finished.'],
-  ['back','the board','Send "handBack". The board writes why, ask, by and at, then the person\'s end, res and reply.']
+  ['back','the board','Send "handBack". The board writes why, ask, by and at, then the person\'s end, res and reply.'],
+  ['tidy','the board','Send "tidy" when "do" says so. The board keeps the other version of the card here: st, by, at, title, note and steps. "st" is done, kept, try or skip.']
 ];
 const LIST_SPEC={
-  cards:'Changes to cards. Each entry: "id", "base", then the fields to change. "handBack" gives the card back to the person.',
+  cards:'Changes to cards. Each entry: "id", "base", then the fields to change. "handBack" gives the card back to the person. "tidy" puts the card into the standard shape.',
   activity:'What you are doing now, for the live view. Each entry: "card", "state" (working, step-done, blocked, idle), "step".',
   stepAnswers:'Answers to pathway steps. Each entry: "token", "summary", "items" (each with "text" and "why"), "unknown".',
   replies:'Answers to pathway steps as text, each from its ACK line to its END line.',
@@ -174,7 +189,7 @@ function fnv(s){let h=0x811c9dc5;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);
 /* A stand-in card, so the contract can show the exact shape of every ready file without naming a real card. */
 function templateShapes(){
   const c=norm('CARD ID FROM BOARD.JSON',{title:'A card',status:'next',owner:'ai',updatedAt:'THE CARD\'S updatedAt',steps:[{t:'THE NEXT STEP ON THE CARD'}]});
-  const t=cardTemplates(c);
+  const t=cardTemplates(c,true);
   t.stepAnswer=stamp({from:ME,stepAnswers:[{token:'THE TOKEN IN forHelpers.packet',summary:'ONE LINE',items:[{text:'ONE ITEM',why:'WHY, IN ONE LINE'}],unknown:['A FACT YOU NEEDED AND WERE NOT GIVEN']}]});
   t.answer=answerTemplate('THE PROMPT ID');
   t.check=checkTemplate();
@@ -197,6 +212,12 @@ function contractCore(){
     withThePerson:PERSON_HELP.map(([id,t])=>id+'. '+t),
     withOtherAgents:TEAM_HELP,beforeYouSave:SAVE_CHECK,
     timing:{seconds:TIMING,rules:TIMING_HELP},
+    tidy:{when:'"do" is "tidy": after you take the card and before your brief. Once for a card.',
+      send:'"tidy" on the card: "title", "goal", "context", "doneWhen" and "steps". The board writes the description from them.',
+      standard:TIDY_RULES.map(([id,t])=>id+'. '+t),
+      then:'A tidy that meets the standard lands by itself, or waits for the person when they asked to see each one. The board keeps the person\'s own words on the card under "tidy".',
+      miss:'Your result names each rule your tidy broke. Fix it and send the template once more. After '+TIDY.tries+' misses the board stops asking.',
+      steps:'Lay out steps as "forHelpers.stepStyle" and the card\'s "forHelpers.stepsLike" show. Follow "stepStyle.lessons" first: they are what the person changed.'},
     owners:{you:'The person\'s card. Read it. Answer prompts about it. Send nothing else.',ai:'Take it, work it and finish it. Hand it back when you need the person. Your finish hands it back.',both:'Take it and work it. Hand it back when you need the person. Your finish hands it back and waits for the person.'},
     handBack:{why:{need:'You need something from the person: an answer, a decision, data, access or a check.',done:'Your work on the card is done, or your part of it is.'},
       send:'"handBack": "need" or "done" on the card, or {"why": "need", "ask": "one sentence"}. The question, blocked and finish templates carry it.',
@@ -225,7 +246,7 @@ function contractFile(){return{app:'work-kanban',kind:'contract',rev:CONTRACT_RE
 function changesSince(n){
   const from=typeof n==='number'&&n>=0?n:1,out=[];
   for(const c of CONTRACT_CHANGES)if(c.rev>from)for(const t of c.changed)out.push('Version '+c.rev+': '+t);
-  return out.slice(0,24);
+  return out.slice(0,40);
 }
 
 /* ---------- what the board knows about each helper ---------- */

@@ -45,7 +45,7 @@ function sloppy(i) {
   const lane = pick(['doing', 'doing', 'In progress', 'in progress', 'Doing', 'DOING']);
   const card = { [K.id]: 'cf' + i, base: t0, [K.who]: 'Atlas', [K.status]: lane, [K.add]: ['Check the data'] };
   const how = [];
-  let text = JSON.stringify({ from: 'Atlas', contract: 4, [K.cards]: [card] }, null, maybe(.5) ? 1 : 0);
+  let text = JSON.stringify({ from: 'Atlas', contract: 5, [K.cards]: [card] }, null, maybe(.5) ? 1 : 0);
   if (maybe(.3)) { text = text.replace(/"/g, (m, o) => maybe(.5) ? '“' : '”'); how.push('curly quotes'); }
   if (maybe(.3)) { text = text.replace(/\}\s*\]/, '},]'); how.push('trailing comma'); }
   if (maybe(.2)) { text = text.replace('{', '{ // my update\n'); how.push('comment'); }
@@ -66,7 +66,7 @@ function sloppy(i) {
 // ---------------------------------------------------------------- 2. broken and hostile files
 console.log('\nBroken and hostile files');
 {
-  const good = JSON.stringify({ from: 'Atlas', contract: 4, cards: [{ id: 'cf0', base: t0, addNote: 'Result: Seal leaks are 61 % of the failures [S1].\nEvidence: Pareto from the defect log.\nNext: Confirm the cause.', noteBy: 'Atlas', sources: [{ id: 'S1', kind: 'data', who: 'Atlas', when: '2026-12-01', where: 'defect log', what: 'Leak counts', cls: 'measured' }] }] });
+  const good = JSON.stringify({ from: 'Atlas', contract: 5, cards: [{ id: 'cf0', base: t0, addNote: 'Result: Seal leaks are 61 % of the failures [S1].\nEvidence: Pareto from the defect log.\nNext: Confirm the cause.', noteBy: 'Atlas', sources: [{ id: 'S1', kind: 'data', who: 'Atlas', when: '2026-12-01', where: 'defect log', what: 'Leak counts', cls: 'measured' }] }] });
   const junk = ['', ' ', 'null', '[]', '{}', '42', '"text"', 'true', '{"cards":"x"}', '{"cards":[null,5,"a",[],{}]}', '{"cards":[{"id":{}}]}', '{"cards":[{"id":["cf1"],"status":{"a":1}}]}',
     '{"from":{"toString":"x"},"cards":[{"id":"cf1","who":["Atlas"],"steps":"not a list","due":20261203,"value":"lots","links":"https://x.example.com"}]}',
     '{"__proto__":{"polluted":true},"cards":[{"__proto__":{"polluted":true},"id":"cf1","constructor":{"prototype":{"polluted":true}}}]}',
@@ -129,7 +129,7 @@ console.log('\nThe board and the MCP server judge a note the same way');
   await page.reload(); await page.waitForSelector('.card'); await page.waitForTimeout(400);
   const board = await page.evaluate(cases => cases.map((c, i) => {
     const id = 'cf' + (i + 10), cur = WorkKanban.board().cards.find(x => x.id === id);
-    WorkKanban.applyUpdate({ from: 'Atlas', contract: 4, cards: [{ id, base: cur.updatedAt, addNote: c.note, noteBy: 'Atlas', sources: c.sources }] });
+    WorkKanban.applyUpdate({ from: 'Atlas', contract: 5, cards: [{ id, base: cur.updatedAt, addNote: c.note, noteBy: 'Atlas', sources: c.sources }] });
     const a = WorkKanban.board().cards.find(x => x.id === id).agent; return a.length ? (a[a.length - 1].flags || []).slice().sort() : null;
   }), CASES);
   const py = JSON.parse(execFileSync(process.env.PYTHON || 'python3', ['-c', `import importlib.util,json,sys

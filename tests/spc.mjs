@@ -67,9 +67,9 @@ try {
   const ctx = await browser.newContext(); await ctx.addInitScript(seed(cards));
   const page = await ctx.newPage(); await page.goto(URL0); await page.waitForSelector('.card'); await sleep(300);
   await page.evaluate(() => {
-    WorkKanban.applyUpdate({ from: 'Atlas', contract: 4, cards: [{ id: 'c1', base: WorkKanban.board().cards[0].updatedAt, who: 'Atlas', status: 'doing' }] });
-    WorkKanban.applyUpdate({ from: 'Atlas', contract: 4, cards: [{ id: 'c1', base: WorkKanban.board().cards.find(c => c.id === 'c1').updatedAt, addSteps: ['Check the data'] }] });
-    WorkKanban.applyUpdate({ from: 'Atlas', contract: 4, cards: [{ id: 'c2', base: WorkKanban.board().cards.find(c => c.id === 'c2').updatedAt, status: 'done' }] });
+    WorkKanban.applyUpdate({ from: 'Atlas', contract: 5, cards: [{ id: 'c1', base: WorkKanban.board().cards[0].updatedAt, who: 'Atlas', status: 'doing' }] });
+    WorkKanban.applyUpdate({ from: 'Atlas', contract: 5, cards: [{ id: 'c1', base: WorkKanban.board().cards.find(c => c.id === 'c1').updatedAt, addSteps: ['Check the data'] }] });
+    WorkKanban.applyUpdate({ from: 'Atlas', contract: 5, cards: [{ id: 'c2', base: WorkKanban.board().cards.find(c => c.id === 'c2').updatedAt, status: 'done' }] });
   });
   const log = await page.evaluate(() => JSON.parse(localStorage.getItem('wk-spc-v1')));
   const day = log && log.f.atlas && log.f.atlas.d[local(0)];

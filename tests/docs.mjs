@@ -34,7 +34,8 @@ const B = await page.evaluate(() => {
   const card = b.cards.find(x => x.id === 'cdoc1');
   const ids = new Set(WorkKanban.instructions().match(/\b[WFPC]\d{1,2}\b/g) || []);
   return { steps: fh.steps, rules: fh.rules, moves: Object.keys(fh.moves), ruleIds: [...ids], questions: c.check.questions.length, rev: c.rev, board: c.board,
-    cardTemplates: Object.keys(card.forHelpers.templates || {}), contractTemplates: Object.keys(c.templates || {}), withThePerson: (c.withThePerson || []).length };
+    cardTemplates: Object.keys(card.forHelpers.templates || {}), contractTemplates: Object.keys(c.templates || {}), withThePerson: (c.withThePerson || []).length,
+    tidyRules: WorkKanban.tidy.rules.map(r => [r.id, r.rule]), tidyLimits: WorkKanban.tidy.limits };
 });
 await browser.close();
 ok(errs.length === 0, 'the board opens with no script errors', errs.join(' ; '));
@@ -65,7 +66,9 @@ ok(C.includes(`with ${M.tools.length} tools`), `CHANGELOG: the MCP server has ${
 ok(M.rev === B.rev && M.version === B.board && pkg.version === B.board, 'the board, the MCP server and package.json name one version', `${B.board}/${M.version}/${pkg.version}, rev ${B.rev}/${M.rev}`);
 const top = (C.match(/^## (\d+\.\d+\.\d+)/m) || [])[1];
 ok(top === pkg.version, 'the newest CHANGELOG entry is the version in package.json', top);
-const stamps = DOCS.flatMap(f => [...md[f].matchAll(/"contract": (\d+)/g)].map(m => f + ' ' + m[1])).filter(x => !x.endsWith(' ' + B.rev));
+// The CHANGELOG keeps older entries as they were, so only its newest entry is held to the current number.
+const newestOf = t => { const a = t.indexOf('\n## '), b = t.indexOf('\n## ', a + 4); return b < 0 ? t.slice(a) : t.slice(a, b); };
+const stamps = DOCS.flatMap(f => [...(f === 'CHANGELOG.md' ? newestOf(md[f]) : md[f]).matchAll(/"contract": (\d+)/g)].map(m => f + ' ' + m[1])).filter(x => !x.endsWith(' ' + B.rev));
 ok(stamps.length === 0, `every "contract" number in the docs is ${B.rev}`, stamps.join(', '));
 ok(C.includes(`Helper instructions: version ${B.rev}.`), `CHANGELOG names instructions version ${B.rev}`);
 
@@ -82,11 +85,26 @@ const missTplR = tpl.filter(t => !R.includes('`' + t + '`')), missTplD = tpl.fil
 ok(missTplR.length === 0, `README names every template (${tpl.length})`, missTplR.join(', '));
 ok(missTplD.length === 0, 'DEVELOPERS has a row for every template', missTplD.join(', '));
 ok(D.includes('forHelpers.check'), 'DEVELOPERS explains the check template');
-const toolRows = [...R.matchAll(/^\| `([a-z_]+)` \| /gm)].map(m => m[1]).filter(n => /^(how_|board_|list_|get_|take_|hand_|update_|add_card|report_|next_|answer_|submit_|check_)/.test(n));
+const toolRows = [...R.matchAll(/^\| `([a-z_]+)` \| /gm)].map(m => m[1]).filter(n => /^(how_|board_|list_|get_|take_|tidy_|hand_|update_|add_card|report_|next_|answer_|submit_|check_)/.test(n));
 const missTools = M.tools.filter(t => !toolRows.includes(t)), extraTools = toolRows.filter(t => !M.tools.includes(t));
 ok(missTools.length === 0 && extraTools.length === 0, `README lists the ${M.tools.length} MCP tools and no others`, 'missing ' + missTools.join(',') + ' extra ' + extraTools.join(','));
 
 // ---------------------------------------------------------------- backups, the archive, charts, the build and the suites
+console.log('\nTidy and the step style');
+{
+  const T = B.tidyLimits, rules = B.tidyRules;
+  const ids = rules.map(r => r[0]);
+  ok(ids.join() === 'T1,T2,T3,D1,D2,D3,D4,S1,S2,K1', 'the board has ten tidy rules', ids.join());
+  const missR = rules.filter(([id, t]) => !R.includes(`| ${id} | ${t} |`)), missD = rules.filter(([id, t]) => !D.includes(`| ${id} | ${t} |`));
+  ok(missR.length === 0 && missD.length === 0, 'README and DEVELOPERS quote each tidy rule word for word, with the numbers in the code', missR.concat(missD).map(r => r[0]).join(', '));
+  ok(T.tries === 2 && R.includes('After two misses the board stops asking') && D.includes('After two misses `tidy.st` is `skip`'), 'README and DEVELOPERS: the board stops asking after two misses');
+  ok(html.includes("'wk-style-v1'") && D.includes('`wk-style-v1`') && C.includes('`wk-style-v1`') && R.includes('How you lay out steps'), 'DEVELOPERS, CHANGELOG and the data table name the step style storage');
+  ok(/'ask','Ask me first'/.test(html) && /'off','Leave my words'/.test(html) && /'on','Tidy it'/.test(html) && ['| Tidy it |', '| Ask me first |', '| Leave my words |'].every(x => R.includes(x)), 'README names the three tidy choices as Settings shows them');
+  ok(/\[true,'Tell them'\],\[false,'Keep it here'\]/.test(html) && R.includes('"Keep it here" stops writing any of it to `board.json`'), 'README names the step style switch as Settings shows it');
+  ok(/tidy:\{rules:/.test(html) && /stepStyle\(\)\{/.test(html) && D.includes('`WorkKanban.tidy`') && D.includes('`WorkKanban.stepStyle()`'), 'DEVELOPERS lists the two tidy page hooks');
+  ok(/const DATA_V=2;/.test(html) && C.includes('The data version stays 2'), 'CHANGELOG: the data version stays 2');
+}
+
 console.log('\nBackups, the archive, control charts and the build');
 {
   const num = re => { const m = html.match(re); return m ? m.slice(1).map(Number) : []; };
@@ -119,7 +137,9 @@ console.log('\nBackups, the archive, control charts and the build');
   ok(R.includes(`${WORDS[suites.length][0].toUpperCase() + WORDS[suites.length].slice(1)} suites run in a real browser`) && missRow.length === 0 && rowScripts.length === 0, `README: ${suites.length} suites, each with a row and an npm script that runs it`, 'no row: ' + missRow.join(', ') + ' wrong script: ' + rowScripts.join(', '));
   const notInTest = suites.filter(n => !(scripts.test || '').includes('node tests/' + n)), notInCi = suites.filter(n => !ci.includes('node tests/' + n));
   ok(notInTest.length === 0 && notInCi.length === 0 && (scripts.test || '').startsWith('python3 build.py --check') && ci.includes('python3 build.py --check'), 'npm test and the GitHub workflow both check the build and run every suite', 'npm test misses ' + notInTest.join(', ') + ', CI misses ' + notInCi.join(', '));
-  ok(C.includes(`${WORDS[suites.length - 4][0].toUpperCase() + WORDS[suites.length - 4].slice(1)} new test suites, ${WORDS[suites.length]} in all`), `CHANGELOG: ${suites.length - 4} new suites, ${suites.length} in all`);
+  const newest = C.slice(C.indexOf('\n## '), C.indexOf('\n## ', C.indexOf('\n## ') + 4));
+  const cap = w => w[0].toUpperCase() + w.slice(1);
+  ok(newest.includes(`${cap(WORDS[suites.length])} suites in all`) || newest.includes(`${WORDS[suites.length]} in all`), `CHANGELOG: the newest entry says ${suites.length} suites in all`);
 }
 
 // ---------------------------------------------------------------- links, pictures and anchors

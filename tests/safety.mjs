@@ -36,6 +36,10 @@ try { OLD = execFileSync('git', ['show', 'v1.5.0:index.html'], { cwd: root, maxB
 // The real v2.0.0 board. It knows every card field this version has, so what it saves is never "repaired".
 let V20 = null;
 try { V20 = execFileSync('git', ['show', 'v2.0.0:index.html'], { cwd: root, maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'ignore'] }); } catch (e) { }
+// The real 2.1.0 board, once that release is tagged. WK_REF_21 names another commit to take it from. It stamps its
+// saves, so its saves look like this version's own, and it drops the tidy record 2.2 added.
+let V21 = null;
+try { V21 = execFileSync('git', ['show', (process.env.WK_REF_21 || 'v2.1.0') + ':index.html'], { cwd: root, maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'ignore'] }); } catch (e) { }
 
 const iso = d => new Date(Date.now() + d * 864e5).toISOString();
 const card = (id, o) => ({ id, order: 16, createdAt: iso(-60), updatedAt: iso(-1), by: 'you', owner: 'you', who: '', area: 'projects', type: 'action', status: 'inbox', title: 'Card ' + id, ...o });
@@ -190,7 +194,7 @@ try {
 console.log('\nA 2.0 board saves the same cards');
 // The person's own change, made in a 2.0 board: two of three links removed and the notes for the assistant cleared.
 // Makes the 2.0 board save: a helper adds a card, which 2.0 accepts.
-const saves20 = page => page.evaluate(() => WorkKanban.applyUpdate({ from: 'Vega', contract: 4, cards: [{ title: 'Added in 2.0', status: 'next', owner: 'ai' }] }));
+const saves20 = page => page.evaluate(() => WorkKanban.applyUpdate({ from: 'Vega', contract: 5, cards: [{ title: 'Added in 2.0', status: 'next', owner: 'ai' }] }));
 const trim20 = page => page.evaluate(() => { const k = 'wk-cards-v1', a = JSON.parse(localStorage.getItem(k)), c = a.find(x => x.id === 'cfull'); c.links = c.links.slice(0, 1); c.context = []; c.updatedAt = new Date().toISOString(); localStorage.setItem(k, JSON.stringify(a)); });
 if (!V20) console.log('  skipped: this checkout has no v2.0.0 tag');
 else {
@@ -232,6 +236,106 @@ else {
   } catch (e) { fail++; console.log('  CRASH ' + String((e && e.message) || e).split('\n')[0]); }
 }
 
+// ---------------------------------------------------------------- older boards and the tidy record
+console.log('\nOlder boards and a tidied card');
+// 2.2 keeps the person's own words on a tidied card. No older board knows that record.
+const TIDIED = card('ctidy', { title: 'Find the cause of the seal leaks', status: 'doing', owner: 'ai', who: 'Atlas', note: 'Goal: Find the cause.\nDone when:\n- It is named', steps: [{ t: 'Pull the log' }],
+  tidy: { st: 'done', by: 'Atlas', at: iso(-1), title: 'leak thing asap', note: 'why do 56 seals leak', steps: [], sent: ['Pull the log'] } });
+const tidyOf = async page => { const c = (await boardOf(page)).find(x => x.id === 'ctidy'); return c && c.tidy ? c.tidy.st + ':' + c.tidy.title : 'none'; };
+if (!V20) console.log('  skipped: this checkout has no v2.0.0 tag');
+else {
+  try {
+    const at = '/v20tidy/index.html', url = BASE + at; pages.set(at, NEWB);
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 820 } }); await ctx.addInitScript(seedScript([TIDIED, card('c2', { status: 'next' })]));
+    let page = await ctx.newPage(); const errs = []; page.on('pageerror', e => errs.push(e.message));
+    await page.goto(url); await page.waitForSelector('.card'); await sleep(1800);
+    ok(await tidyOf(page) === 'done:leak thing asap', 'a tidied card holds the person\'s own words');
+    await page.close();
+    pages.set(at, V20);
+    page = await ctx.newPage(); page.on('pageerror', e => errs.push('2.0: ' + e.message)); await page.goto(url); await page.waitForSelector('.card'); await sleep(500);
+    await saves20(page); await sleep(600);
+    const wrote = await page.evaluate(() => { const a = JSON.parse(localStorage.getItem('wk-cards-v1')), c = a.find(x => x.id === 'ctidy'); return [a.some(x => x.title === 'Added in 2.0'), 'tidy' in c, c.title]; });
+    await page.close();
+    ok(wrote[0] && wrote[1] === false && wrote[2] === 'Find the cause of the seal leaks', 'a 2.0 board saves the card with its tidied words and without the record', JSON.stringify(wrote));
+    pages.set(at, NEWB);
+    page = await ctx.newPage(); page.on('pageerror', e => errs.push(e.message)); await page.goto(url); await page.waitForSelector('.card'); await sleep(1500);
+    ok(await tidyOf(page) === 'done:leak thing asap', 'this version puts the record back, so "Put my words back" still works', await tidyOf(page));
+    ok(/An older copy of the board saved over 1 card/.test(await page.locator('#notice').textContent()), 'and says that an older copy saved over one card');
+    ok((await boardOf(page)).some(x => x.title === 'Added in 2.0') && (await snaps(page)).some(s => s.why === 'before repair'), 'the card added in 2.0 stays, and the cards as 2.0 left them are kept as a backup');
+    ok(errs.length === 0, 'no script errors in either version', errs.join(' ; '));
+    await ctx.close();
+  } catch (e) { fail++; console.log('  CRASH ' + String((e && e.message) || e).split('\n')[0]); }
+  try {
+    pages.set('/v20tidylive/index.html', NEWB); pages.set('/v20tidylive/old.html', V20);
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 820 } }); await ctx.addInitScript(seedScript([TIDIED, card('c2', { status: 'next' })]));
+    const page = await ctx.newPage(); const errs = []; page.on('pageerror', e => errs.push(e.message));
+    await page.goto(BASE + '/v20tidylive/index.html'); await page.waitForSelector('.card'); await sleep(900);
+    const tab = await ctx.newPage(); tab.on('pageerror', e => errs.push('2.0: ' + e.message)); await tab.goto(BASE + '/v20tidylive/old.html'); await tab.waitForSelector('.card'); await sleep(500);
+    await saves20(tab); await sleep(1500);
+    ok(await tidyOf(page) === 'done:leak thing asap' && /An older copy of the board saved over 1 card/.test(await page.locator('#notice').textContent()), 'a 2.0 tab left open saves: this tab keeps the record and says so', await tidyOf(page));
+    const stored = await page.evaluate(() => { const c = JSON.parse(localStorage.getItem('wk-cards-v1')).find(x => x.id === 'ctidy'); return c.tidy ? c.tidy.st : 'none'; });
+    ok(stored === 'done' && errs.length === 0, 'and writes it back to storage, with no script errors', stored + ' ' + errs.join(' ; '));
+    await ctx.close();
+  } catch (e) { fail++; console.log('  CRASH ' + String((e && e.message) || e).split('\n')[0]); }
+}
+if (!V21) console.log('  skipped: this checkout has no v2.1.0 tag, so the 2.1 board was not run');
+else {
+  try {
+    const at = '/v21/index.html', url = BASE + at; pages.set(at, NEWB);
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 820 } }); await ctx.addInitScript(seedScript([TIDIED, card('c2', { status: 'next' })]));
+    let page = await ctx.newPage(); const errs = []; page.on('pageerror', e => errs.push(e.message));
+    await page.goto(url); await page.waitForSelector('.card'); await sleep(1800);
+    await page.close();
+    pages.set(at, V21);
+    page = await ctx.newPage(); page.on('pageerror', e => errs.push('2.1: ' + e.message)); await page.goto(url); await page.waitForSelector('.card'); await sleep(700);
+    ok(await page.locator('#notice').isHidden() && await page.locator('.card').count() >= 2, 'the 2.1 board opens data this version saved, with no notice: going back is a file swap');
+    await page.evaluate(() => WorkKanban.applyUpdate({ from: 'Vega', contract: 4, cards: [{ title: 'Added in 2.1', status: 'next', owner: 'ai' }] })); await sleep(900);
+    const wrote = await page.evaluate(() => { const a = JSON.parse(localStorage.getItem('wk-cards-v1')), c = a.find(x => x.id === 'ctidy'), st = JSON.parse(localStorage.getItem('wk-stamp-v1')); return [a.some(x => x.title === 'Added in 2.1'), 'tidy' in c, c.title, st.app, st.sig.startsWith(localStorage.getItem('wk-cards-v1').length + ':')]; });
+    await page.close();
+    ok(wrote[0] && wrote[1] === false && wrote[2] === 'Find the cause of the seal leaks' && wrote[3] === '2.1.0' && wrote[4], 'it saves and stamps the cards, without the tidy record', JSON.stringify(wrote));
+    pages.set(at, NEWB);
+    page = await ctx.newPage(); page.on('pageerror', e => errs.push(e.message)); await page.goto(url); await page.waitForSelector('.card'); await sleep(1500);
+    ok(await tidyOf(page) === 'done:leak thing asap' && /An older copy of the board saved over 1 card/.test(await page.locator('#notice').textContent()), 'back in this version the record is put back, and a notice says so', await tidyOf(page));
+    const sn = await snaps(page);
+    ok((await boardOf(page)).some(x => x.title === 'Added in 2.1') && sn.some(s => s.why === 'before repair') && sn.some(s => s.why === 'upgrade'), 'the card added in 2.1 stays, and the cards as 2.1 left them are kept as backups');
+    const st = await page.evaluate(() => JSON.parse(localStorage.getItem('wk-stamp-v1')));
+    ok(st.app === (await page.evaluate(() => WorkKanban.contract().board)) && st.v === 2, 'this version stamps the cards again, at data version 2', JSON.stringify(st));
+    await page.reload(); await page.waitForSelector('.card'); await sleep(1200);
+    ok(await page.locator('#notice').isHidden() && await tidyOf(page) === 'done:leak thing asap', 'the next open is quiet');
+    ok(errs.length === 0, 'no script errors in either version', errs.join(' ; '));
+    await ctx.close();
+  } catch (e) { fail++; console.log('  CRASH ' + String((e && e.message) || e).split('\n')[0]); }
+  try {
+    pages.set('/v21live/index.html', NEWB); pages.set('/v21live/old.html', V21);
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 820 } }); await ctx.addInitScript(seedScript([TIDIED, card('c2', { status: 'next' })]));
+    const page = await ctx.newPage(); const errs = []; page.on('pageerror', e => errs.push(e.message));
+    await page.goto(BASE + '/v21live/index.html'); await page.waitForSelector('.card'); await sleep(1800);
+    const tab = await ctx.newPage(); tab.on('pageerror', e => errs.push('2.1: ' + e.message)); await tab.goto(BASE + '/v21live/old.html'); await tab.waitForSelector('.card'); await sleep(600);
+    await tab.evaluate(() => WorkKanban.applyUpdate({ from: 'Vega', contract: 4, cards: [{ title: 'Added in 2.1', status: 'next', owner: 'ai' }] })); await sleep(1500);
+    ok(await tidyOf(page) === 'done:leak thing asap' && /An older copy of the board saved over 1 card/.test(await page.locator('#notice').textContent()) && (await boardOf(page)).some(x => x.title === 'Added in 2.1'), 'a 2.1 tab left open saves: this tab keeps the record and the new card, and says so', await tidyOf(page));
+    const stored = await page.evaluate(() => { const c = JSON.parse(localStorage.getItem('wk-cards-v1')).find(x => x.id === 'ctidy'); return c.tidy ? c.tidy.st : 'none'; });
+    ok(stored === 'done', 'and writes the record back to storage', stored);
+    // a change made in this version is never mistaken for one from 2.1
+    await page.evaluate(() => WorkKanban.applyUpdate({ from: 'Vega', contract: 5, cards: [{ title: 'Added in 2.2', status: 'next', owner: 'ai' }] })); await sleep(900);
+    ok((await page.evaluate(() => JSON.parse(localStorage.getItem('wk-guard-log') || '[]').length)) === 1, 'its own saves after that are not counted as repairs');
+    ok(errs.length === 0, 'no script errors in either version', errs.join(' ; '));
+    await ctx.close();
+  } catch (e) { fail++; console.log('  CRASH ' + String((e && e.message) || e).split('\n')[0]); }
+  try {
+    // A normal upgrade from 2.1: the person never tidied anything, so there is nothing to put back and no notice.
+    pages.set('/v21up/index.html', V21);
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 820 } }); await ctx.addInitScript(seedScript([card('c1', { status: 'next' }), card('c2', { status: 'doing', owner: 'ai', who: 'Atlas' })]));
+    let page = await ctx.newPage(); const errs = []; page.on('pageerror', e => errs.push('2.1: ' + e.message));
+    await page.goto(BASE + '/v21up/index.html'); await page.waitForSelector('.card'); await sleep(1800); await page.close();
+    pages.set('/v21up/index.html', NEWB);
+    page = await ctx.newPage(); page.on('pageerror', e => errs.push(e.message)); await page.goto(BASE + '/v21up/index.html'); await page.waitForSelector('.card'); await sleep(1500);
+    const sn = await snaps(page);
+    ok(await page.locator('#notice').isHidden() && sn.filter(s => s.why === 'upgrade').length >= 1 && !sn.some(s => s.why === 'before repair'), 'an ordinary upgrade from 2.1 is quiet, with a backup named "before the upgrade"');
+    ok(errs.length === 0, 'no script errors in either version', errs.join(' ; '));
+    await ctx.close();
+  } catch (e) { fail++; console.log('  CRASH ' + String((e && e.message) || e).split('\n')[0]); }
+}
+
 // ---------------------------------------------------------------- the archive
 console.log('\nThe archive');
 try {
@@ -263,7 +367,7 @@ try {
   await page.locator('#arch-list .arch-row button', { hasText: 'Restore' }).first().click(); await sleep(700);
   ok((await boardOf(page)).some(c => c.id === 'ca' && c.status === 'done' && c.agent.length === 1 && c.steps[0].by === 'Atlas'), 'Restore puts the whole card back in the Done lane');
   ok(await page.locator('#arch-list .arch-row').count() === 2, 'and takes it out of the archive');
-  const late = await page.evaluate(() => { const r = WorkKanban.applyUpdate({ from: 'Atlas', contract: 4, cards: [{ id: 'cb', addNote: 'Outcome: one more check.\nEvidence: none.' }] }); return { text: JSON.stringify(r), n: WorkKanban.board().cards.length }; });
+  const late = await page.evaluate(() => { const r = WorkKanban.applyUpdate({ from: 'Atlas', contract: 5, cards: [{ id: 'cb', addNote: 'Outcome: one more check.\nEvidence: none.' }] }); return { text: JSON.stringify(r), n: WorkKanban.board().cards.length }; });
   ok(late.text.includes('This card is finished and in the archive') && late.text.includes('Supplier scorecard for Q3') && late.n === 4, 'a helper that writes to an archived card is told so by name, and nothing changes', late.text.slice(0, 300));
   await page.keyboard.press('Escape'); await sleep(300);
   await page.reload(); await page.waitForSelector('.card');

@@ -109,7 +109,7 @@ function cleanHours(o){
 }
 
 /* ---------- storage: this browser only ---------- */
-const KEY={cards:'wk-cards-v1',cfg:'wk-config-v1',sound:'wk-sound',seeded:'wk-seeded',token:'wk-ai-token',packets:'wk-packets-v1',held:'wk-held-v1',act:'wk-activity-v1',seen:'wk-seen-v1',theme:'wk-theme',prompts:'wk-prompts-v1',tests:'wk-tests-v1',testrun:'wk-testrun-v1',helpers:'wk-helpers-v1',look:'wk-look',pack:'wk-sfx',lv:'wk-sfx-lv',stamp:'wk-stamp-v1',ledger:'wk-ledger-v1',spc:'wk-spc-v1'};
+const KEY={cards:'wk-cards-v1',cfg:'wk-config-v1',sound:'wk-sound',seeded:'wk-seeded',token:'wk-ai-token',packets:'wk-packets-v1',held:'wk-held-v1',act:'wk-activity-v1',seen:'wk-seen-v1',theme:'wk-theme',prompts:'wk-prompts-v1',tests:'wk-tests-v1',testrun:'wk-testrun-v1',helpers:'wk-helpers-v1',look:'wk-look',pack:'wk-sfx',lv:'wk-sfx-lv',stamp:'wk-stamp-v1',ledger:'wk-ledger-v1',spc:'wk-spc-v1',style:'wk-style-v1'};
 /* Theme: 'system' follows the computer, 'light' or 'dark' pins it. The choice lives in this browser only.
    A one-line script in the head applies it before the first paint, so a reload never flashes the wrong colours. */
 const THEME={
@@ -167,9 +167,11 @@ function applyLookVars(){
 }
 applyLookVars();
 const mem=Object.create(null);
-/* DATA_V is the version of what the board stores. It goes up only when a card gains a field that an older board
-   would drop on its next save. Every save stamps the stored cards with it. A board that finds a higher number than
-   its own shows the data and does not save, so older code never writes over newer data. */
+/* DATA_V is the version of what the board stores. Every save stamps the stored cards with it. A board that finds a
+   higher number than its own shows the data and does not save, so older code never writes over newer data. It goes
+   up only when an older board saving would lose something the guard in 02i-vault.js cannot put back. The tidy record
+   of 2.2 did not need it: 2.0 and 2.1 drop it, and this version puts it back from its own copy. So 2.1 stays usable
+   after 2.2, which keeps the way back a file swap. */
 const DATA_V=2;
 const store={
   ok:true,ro:false,
@@ -209,6 +211,9 @@ function loadCfg(){
     v:o.v===2?2:1,guard:o.guard==='hold'?'hold':'refuse',
     /* days a Done card stays on the board before it moves to the archive. 0 keeps every card on the board. */
     keepDays:[0,14,30,60,90].includes(o.keepDays)?o.keepDays:30,
+    /* tidy: may a helper put a card it was handed into the standard shape. on: it lands by itself. ask: it waits
+       for the person. off: never. styleShare: helpers are told how the person lays out steps. */
+    tidy:o.tidy==='ask'||o.tidy==='off'?o.tidy:'on',styleShare:o.styleShare!==false,
     ai:{mode:s(ai.mode,24,'team'),label:s(ai.label,24,'Assistant'),url:s(ai.url,500,''),model:s(ai.model,80,''),notes:ai.notes!==false,votes:ai.votes===3?3:1,
       profile:pf?{fmt:pf.fmt==='lines'?'lines':'json',guard:!!pf.guard,small:!!pf.small,score:Math.max(0,Math.min(7,Math.floor(+pf.score)||0)),total:7,at:s(pf.at,40,'')}:null}
   };
@@ -253,7 +258,41 @@ function norm(id,d){
     createdAt:str(d.createdAt,40),updatedAt:str(d.updatedAt,40),by:d.by==='ai'?'ai':'you',mesh:normMesh(d.mesh),
     who:str(d.who,60).replace(/^[@\s]+/,'').trim().slice(0,40),sample:!!d.sample,ext:normExt(d.ext),
     agent:normAgent(d.agent),folder:cleanPath(d.folder),files:normFiles(d.files),sources:normSources(d.sources),noteWas:str(d.noteWas),
-    context:normContext(d.context),blockers:normBlockers(d.blockers),team:normTeam(d.team),track:normTrack(d.track),...backOf(d.back)};
+    context:normContext(d.context),blockers:normBlockers(d.blockers),team:normTeam(d.team),track:normTrack(d.track),tidy:normTidy(d.tidy),...backOf(d.back)};
+}
+/* Tidy: a helper put the card into the standard shape. The record holds the other version of the card, so one
+   click swaps them. st done: the card shows the tidy version and the record holds the person's own words.
+   st kept: the person put their words back and the record holds the tidy version. st try: a tidy was sent and
+   did not meet the standard. st skip: it failed twice and the board stopped asking. "sent" is the step layout
+   the helper proposed, kept to learn from what the person changes. Every card has the key, null when unused:
+   a card without it was written by a board from before 2.2. */
+const TIDY_ST={done:1,kept:1,try:1,skip:1};
+/* The standard a tidy is held to. tries: how many times a helper may miss it before the board stops asking. */
+const TIDY={titleChars:80,goalWords:40,noteChars:1500,stepsMax:15,stepChars:140,listMax:12,tries:2};
+const TIDY_RULES=[
+  ['T1','The title is there: a verb first, then what the work is about.'],
+  ['T2','The title has '+TIDY.titleChars+' characters at most.'],
+  ['T3','The title is a sentence, not capitals. No period at the end.'],
+  ['D1','The goal says what the card must achieve, in one sentence of '+TIDY.goalWords+' words at most.'],
+  ['D2','"doneWhen" holds at least one check that shows the work is done.'],
+  ['D3','"context" and "doneWhen" hold '+TIDY.listMax+' lines each at most, one fact or one check on each.'],
+  ['D4','The whole description is '+TIDY.noteChars+' characters at most.'],
+  ['S1','There are 1 to '+TIDY.stepsMax+' steps.'],
+  ['S2','Each step is one action, a verb first, '+TIDY.stepChars+' characters at most.'],
+  ['K1','Every number, name, date, link and code the person wrote is still there, exactly as written.']
+];
+function normTidy(v){
+  if(!v||typeof v!=='object'||!TIDY_ST[v.st])return null;
+  const s=(x,m)=>typeof x==='string'?x.replace(/[\u0000-\u0008\u000b-\u001f]/g,'').slice(0,m):'';
+  const o={st:v.st,by:s(v.by,40).trim(),at:s(v.at,40)};
+  if(v.st==='done'||v.st==='kept'){
+    o.title=s(v.title,300).trim();o.note=s(v.note,4000);
+    o.steps=Array.isArray(v.steps)?v.steps.slice(0,40).map(normStep).filter(x=>x.t):[];
+    o.sent=Array.isArray(v.sent)?v.sent.slice(0,40).map(x=>s(x,300).trim()).filter(Boolean):[];
+    if(s(v.end,40))o.end=s(v.end,40);
+  }
+  const n=Math.floor(+v.tries);if(n>0)o.tries=Math.min(9,n);
+  return o;
 }
 /* Hand back: a helper gave the card back to the person, because it needs something from them or its work is done.
    The record stays after the person acts on it, so the helper can read what they answered. */

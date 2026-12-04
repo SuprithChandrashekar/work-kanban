@@ -72,7 +72,7 @@ The board writes its instructions in four places, so a helper meets them whateve
 "forHelpers": {
   "readFirst": "You are a helper on this board. Follow \"steps\" in order and obey \"rules\". AGENTS.md in this folder says the same in more words.",
   "steps": ["1. Read board.json. Read \"forHelpers\" first. It is at the top.", "2. Use one name for yourself, every time. ..."],
-  "contract": { "rev": 4, "board": "2.1.0", "hash": "ffa231cf", "stamp": "Put \"contract\": 4 in every file you send. The templates already have it.", "full": "AGENTS.md and contract.json in this folder say all of it. ..." },
+  "contract": { "rev": 5, "board": "2.2.0", "hash": "d9585632", "stamp": "Put \"contract\": 5 in every file you send. The templates already have it.", "full": "AGENTS.md and contract.json in this folder say all of it. ..." },
   "rules": ["Change only your own cards and the one card you take. A card whose \"owner\" is \"you\" belongs to the person. ...", "..."],
   "whereToWrite": "Write each file into the \"inbox\" folder next to board.json. Read the answer in the \"results\" folder.",
   "test": { "token": "WK-7Q2MXA", "answerBy": "2026-12-01T15:09:05.000Z", "packet": "WK PACKET WK-7Q2MXA ...", "template": { "from": "YOUR NAME", "testAnswers": [ { "token": "WK-7Q2MXA", "a": "THE WORD" } ] } },
@@ -119,7 +119,7 @@ The board writes its instructions in four places, so a helper meets them whateve
 Rules:
 
 - Change only your own cards and the one card you take. A card whose "owner" is "you" belongs to the person. The board refuses every change to it.
-- Never change "title", "note", "owner" or "context" on a card. "note" is the person's description. To report, add your own agent note with the template named "note". To give a card back to the person, send "handBack".
+- Never send "title", "note", "owner" or "context". "note" is the person's description. The one way to reword a title and a description is the "tidy" template, once, when "do" says "tidy". To report, add your own agent note with the template named "note". To give a card back to the person, send "handBack".
 - Hand a card back to the person when you need them and when your work on it is done. The question, blocked and finish templates do it for you with "handBack". A card you handed back is theirs until they hand it back to you.
 - "context" on a card holds the person's own notes and links for you. Read them before you start, and again when you are blocked.
 - Never delete cards. Never edit board.json or AGENTS.md.
@@ -141,13 +141,14 @@ Every card a helper may work on carries `do`, a one-line `say`, and `use`, the t
 | `answer` | The person asked something about this card. Answer first. | `answer` |
 | `take` | Nobody holds the card, or the person gave it to you and you have not started. Take it. | `take` |
 | `wait` | You are blocked, or the person parked the card. Send nothing for the card. Read it again later. | None. Send nothing for the card. |
+| `tidy` | Put the card into the standard shape before any work: its title, its description and its steps. Once. | `tidy` |
 | `brief` | Say back the goal and how you will know the card is done. | `brief` |
 | `packet` | Answer one step of the card's pathway. Read "packet" on the card. | `stepAnswer` |
 | `work` | Do the next step on the checklist. | `working`, then `stepDone` and `note` |
 | `finish` | Every step is done. Report the outcome with evidence. The card goes back to the person. | `finish` |
 | `none` | The helper handed the card back. Send nothing for it until the person hands it back. | None |
 
-The order is the order of good work: answer the person, take the card, read it back, think it through on the pathway, do the steps, then close. A card a helper handed back gets `none`, with a `say` that names who handed it back and why, until the person hands it back. A helper with an open blocker gets `wait` until the person adds a note or a prompt, edits the card, or the helper reports work again. A card the person moves to Inbox, Waiting on or Later is parked: its move is `wait` until it is back in Up next or In progress, because the lane is the person's signal. A card the person names for a helper while it is still in Up next gets `take` first, so the card moves to In progress and the person sees that work began. Results carry the same move for the card a file was about, under `nextMove`.
+The order is the order of good work: answer the person, take the card, put it in the standard shape, read it back, think it through on the pathway, do the steps, then close. A card a helper handed back gets `none`, with a `say` that names who handed it back and why, until the person hands it back. A helper with an open blocker gets `wait` until the person adds a note or a prompt, edits the card, or the helper reports work again. A card the person moves to Inbox, Waiting on or Later is parked: its move is `wait` until it is back in Up next or In progress, because the lane is the person's signal. A card the person names for a helper while it is still in Up next gets `take` first, so the card moves to In progress and the person sees that work began. Results carry the same move for the card a file was about, under `nextMove`.
 
 ### On each card
 
@@ -179,6 +180,7 @@ The order is the order of good work: answer the person, take the card, read it b
 | Template | When a helper sends it | What it changes |
 | --- | --- | --- |
 | `take` | It starts on a card nobody holds | `who` and `status: doing`, and reports `working` |
+| `tidy` | `do` is `tidy`. Only while the board asks for it | The title, the description and the steps, in the standard shape. The person's own words stay on the card under `tidy`. See "Tidying a card" |
 | `working` | It starts a step | Activity only |
 | `stepDone` | It finishes the next step. Only on cards with an unticked step | Ticks that step and reports `step-done` |
 | `brief` | Before any work on a card | Adds a Brief, with a source record to fill in |
@@ -241,6 +243,7 @@ A manual export from Settings has the same shape with `"kind": "export"` and no 
 | `agent` | list of `{ "t": time, "by": name, "text": text, "shape": shape, "flags": [rule ids] }` | Agent notes, oldest first, up to 50. Read only. `shape` and `flags` are set on notes since 1.6. See "Agent notes" and "The work code". |
 | `sources` | list of source records | The records behind the markers in agent notes. Read only. See "Sources". |
 | `noteWas` | text | Your description before you clicked Use as description. Empty after Restore my wording. |
+| `tidy` | `{ "st", "by", "at", "title", "note", "steps", "sent", "tries" }` or null | Since 2.2. The other version of a tidied card. `st` is `done` (the card shows the tidy, the record holds the person's words), `kept` (the person put their words back, the record holds the tidy), `try` (a tidy missed the standard) or `skip` (it missed twice and the board stopped asking). `sent` is the step layout the helper sent. Read only. Every card carries the key, null when it was never tidied. |
 | `folder` | text, up to 500 | Full path of the folder that holds this card's files, such as `C:\Users\sam\Documents\Quality\Root cause`. |
 | `files` | list of `{ "name": text, "at": time }` | The files in that folder, as the helper reported them. Up to 50. |
 | `status` | `inbox`, `next`, `doing`, `waiting`, `later`, `done` | The lane. See "Lanes". |
@@ -351,7 +354,7 @@ Write the file under another name first, such as `20261201-1504-ada.tmp`, and re
 | `replies` | Answers to step packets, as framed text. See "Step packets". |
 | `stepAnswers` | Answers to step packets, as JSON: `{ "token": "WK-K4D7TR", "summary": "...", "items": [ { "text": "...", "why": "..." } ], "unknown": [ "..." ] }`. See "Step packets". |
 | `answers` | Answers to the person's prompts: `{ "prompt": "P3", "reply": "...", "steps": [ "..." ] }`. See "Prompts from the person". |
-| `checkAnswers` | Answers to the one-time check: `{ "rev": 4, "answers": ["b", "b", "a", "..."] }`, one letter for each question. See "The helper contract". |
+| `checkAnswers` | Answers to the one-time check: `{ "rev": 5, "answers": ["b", "b", "a", "..."] }`, one letter for each question. See "The helper contract". |
 | `contract` | Not a list. The version of the instructions the file was written from, a number, next to `from`. Every template carries it. |
 | `testAnswers` | Answers to a running speed test: `{ "token": "WK-7Q2MXA", "a": "...", "b": [ ], "c": "...", "d": [ ], "e": "..." }`. See "The speed test". |
 
@@ -693,6 +696,57 @@ Records travel with the note that cites them:
 
 The open card lists its sources below the agent notes, each with its class, who recorded it and how many notes cite it. A marker in a note shows as a chip colored by class and jumps to its record. A marker with no record shows red.
 
+### Tidying a card
+
+When a card's `do` is `tidy`, the helper's first file for it puts the card into the standard shape. It copies the `tidy` template. It sends the parts, and the board writes the description from them:
+
+```json
+{ "from": "Atlas", "contract": 5, "cards": [ { "id": "c1a2b3", "base": "2026-12-04T15:04:05.000Z", "tidy": {
+  "title": "Find the cause of the seal leaks on line 2",
+  "goal": "Find why 56 seals leaked on line 2 in November and stop it.",
+  "context": ["56 seals leaked on line 2 in Nov", "Sam has the torque tool", "Reference FN-2231"],
+  "doneWhen": ["The cause is named with data"],
+  "steps": ["Pull the 30-day defect log", "Chart leaks by cause", "Check the torque tool with Sam"] } } ] }
+```
+
+The board writes the description as `Goal:`, then `Context:` with one `- ` line per fact, then `Done when:` with one line per check. Weak models' names are read too: `rewrite`, `objective`, `facts`, `acceptance`, `checklist` and others, numbered or bulleted lines, step objects, and a whole description in one labeled text.
+
+| Rule | The standard |
+| --- | --- |
+| T1 | The title is there: a verb first, then what the work is about. |
+| T2 | The title has 80 characters at most. |
+| T3 | The title is a sentence, not capitals. No period at the end. |
+| D1 | The goal says what the card must achieve, in one sentence of 40 words at most. |
+| D2 | "doneWhen" holds at least one check that shows the work is done. |
+| D3 | "context" and "doneWhen" hold 12 lines each at most, one fact or one check on each. |
+| D4 | The whole description is 1500 characters at most. |
+| S1 | There are 1 to 15 steps. |
+| S2 | Each step is one action, a verb first, 140 characters at most. |
+| K1 | Every number, name, date, link and code the person wrote is still there, exactly as written. |
+
+- K1 reads numbers, dates, codes such as FN-2231, links, mail addresses, words in capitals and names from the person's title, description and steps, and looks for each in the tidy. A number matches whatever its commas, leading zeros or unit. A name matches in any case.
+- A tidy that breaks a rule changes nothing. Its result has one note per rule, such as `K1: Your tidy lost these from the person's words: "56", "FN-2231". Put each one back exactly as written.`, and `next` says to send the template once more. After two misses `tidy.st` is `skip`, the move goes on to `brief`, and a third tidy is not taken.
+- A tidy that passes lands with outcome `applied`. It waits for the person instead when they chose Ask me first, when they changed the card after the helper read it, or when they chose Hold for my review for a card they own. The result says which.
+- A tidy that lands may carry advice: `S4` when its number of steps is far from the person's, and `S5` when its steps are much longer. The tidy still lands.
+- Only the holder tidies, and only once. A ticked step stays ticked, with who ticked it, and a ticked step the tidy does not name stays at the front.
+- The card keeps the other version under `tidy`. When the person puts their words back, `tidy.st` is `kept`, and no helper tidies that card again.
+
+`forHelpers.stepStyle`, at the top of `board.json` while tidy is on and the person shares it, says how the person lays out steps:
+
+```json
+"stepStyle": {
+  "why": "How the person lays out steps, learned from their own cards and from what they changed in layouts helpers wrote. Lay out steps the same way when you tidy a card.",
+  "learnedFrom": { "cards": 6, "changes": 4 },
+  "say": ["The person writes 3 to 4 steps on a card, about 4 words each.", "Their steps often start with: Check, Send, Pull."],
+  "steps": { "from": 3, "to": 4, "wordsEach": 4 },
+  "startsWith": ["Check", "Send", "Pull"],
+  "lessons": ["The person removed the step \"Schedule a meeting with the team\"."],
+  "examples": [ { "title": "Audit prep for line 2", "steps": ["Pull the open findings", "Check each owner", "Send the summary to QA"] } ]
+}
+```
+
+A card whose move is `tidy` also carries `forHelpers.stepsLike`: up to three of the person's layouts closest to that card, by type, area and shared words in the title. A layout the person corrected ranks above one they wrote from scratch.
+
 ### The brief
 
 A note in the `brief` shape is shown in its own box above the other agent notes. Only the newest brief is shown there. Use as description copies its text into the card's description and keeps the old wording in `noteWas`. Restore my wording puts it back. Both are the person's edits, like typing.
@@ -874,7 +928,7 @@ Everything a helper must know to drive the board is one table in the board's cod
 
 ### Versions
 
-Every template carries `"contract": 4` after `from`, so each file says which instructions it was written from. Nothing depends on it: a file with no number, or an old one, is applied the same way.
+Every template carries `"contract": 5` after `from`, so each file says which instructions it was written from. Nothing depends on it: a file with no number, or an old one, is applied the same way.
 
 - The board keeps, for each helper, the last version it sent, when it was last seen, and how its files fared.
 - A file from an older version gets `contract.changed` in its result: what is different since that version, one sentence each. A file with no number gets every list since version 1, since it may come from a helper built for any older board. The helper is told once for each version.
@@ -884,10 +938,10 @@ A helper built for an older board therefore keeps working after the board is rep
 
 ### The one-time check
 
-Once for each version, the board asks every helper what it would do in 13 cases, such as a card the person owns that names the helper, a held change, a parked card, a missing fact, a card whose owner changed mid-work, or a decision only the person can make. `forHelpers.check` holds the questions, the names that answered, and a template:
+Once for each version, the board asks every helper what it would do in 15 cases, such as a card the person owns that names the helper, a held change, a parked card, a missing fact, a card whose owner changed mid-work, or a decision only the person can make. `forHelpers.check` holds the questions, the names that answered, and a template:
 
 ```json
-{ "from": "Atlas", "contract": 4, "checkAnswers": [ { "rev": 4, "answers": ["b", "b", "a", "b", "c", "b", "c", "a", "b", "b", "a", "b", "b"] } ] }
+{ "from": "Atlas", "contract": 5, "checkAnswers": [ { "rev": 5, "answers": ["b", "b", "a", "b", "c", "b", "c", "a", "b", "b", "a", "b", "b", "b", "c"] } ] }
 ```
 
 - The result gives the score, and for each miss the right letter and the rule behind it.
@@ -927,6 +981,8 @@ A file named `connector.local.js` next to `index.html` runs inside the board pag
 | `WorkKanban.registerConnector(def)` | Adds an assistant connection. See `connector.example.js`. |
 | `WorkKanban.spc()` | Returns the names of the helpers with chart data. `WorkKanban.spc('Atlas')` returns that helper's three control charts as numbers: `files`, `notes` and `cycle`, each with its centre line `cl`, its points `pts` with `v`, `ucl`, `lcl` and `sig`, and the count of `signals`. |
 | `WorkKanban.spcMath` | The two chart calculations. `p(rows)` takes `[{label, n, x}]`, x good out of n, and returns a p chart. `x(rows)` takes `[{label, v}]` and returns an individuals chart on the median and the median moving range. |
+| `WorkKanban.tidy` | Tidy for an add-on or a test. `rules` is the ten rules, `limits` the numbers behind them. `lost(was, now)` returns the numbers, names, dates, links and codes a rewrite dropped. `check(id, tidy)` says whether a tidy for that card would be taken, with each rule it breaks, and changes nothing. |
+| `WorkKanban.stepStyle()` | What the board has learned about how the person lays out steps: the numbers, the summary in their words, the layouts, every change with a sentence for it, and how many tidied cards reached Done with their steps unchanged. |
 | `WorkKanban.look()` | Returns the look in use: `classic`, `glass`, `pane` or `arcade`. `WorkKanban.look('glass')` sets it. An unknown name changes nothing. |
 | `WorkKanban.version` | `4` since 2.0. Page code written for `3` keeps working on cards the person hands over. |
 
@@ -942,7 +998,7 @@ Page code can also hand a file to the board's Import button. A file that arrives
 
 A model behind an MCP client does not write files, so the server says the board's instructions again in tool calls:
 
-- `how_to_work` returns eleven numbered steps and nine rules that name a tool for every action, who may work on a card by its owner, what each next move means, the cards this helper holds, up to five open cards in the board's order, and one line saying what to do now. With `file_guide` it also returns `AGENTS.md`, marked as the guide for helpers that write files.
+- `how_to_work` returns twelve numbered steps and nine rules that name a tool for every action, who may work on a card by its owner, what each next move means, the cards this helper holds, up to five open cards in the board's order, and one line saying what to do now. With `file_guide` it also returns `AGENTS.md`, marked as the guide for helpers that write files.
 - The server's MCP instructions tell the client to call `how_to_work` first and never to write into the folder itself. `board_status` starts with the same pointer.
 - `get_card` adds `for_you`, the card's `state` from `board.json`, its `next_step`, `do` and `say`, the card's next move in tool terms, `packet` when the move is a pathway step, and `what_to_do`, one sentence such as "Nobody holds the card. Call take_card." It returns `context`, `links`, open `blockers`, `team` and the person's open `prompts` about the card, and leaves out the file templates.
 - `board_status` lists `open` cards with their next move, the person's `prompts`, and a running `test`, with a line on how to answer each.
@@ -959,6 +1015,7 @@ A model behind an MCP client does not write files, so the server says the board'
 - `update_card` takes `add_note` as labeled text or as an object such as `{"shape":"update","result":"...","evidence":"...","next":"..."}`, an optional `shape`, and `sources`, one record per marker. It refuses a source with an unknown `kind` or `cls`, a date not written `YYYY-MM-DD`, and sources sent without a note.
 - `update_card` runs the board's checks before it writes and returns them as `checks`, for example `["W7: Leave out: crucial.", "C2: Start with the fact..."]`. The note is still sent. A client can fix its next note in the same turn instead of waiting for the result file.
 - `get_card` returns `sources`, each agent note's `shape` and `flags`, and `brief`, the text of the newest brief.
+- `tidy_card` sends a tidy: `title`, `goal`, `context`, `done_when` and `steps`. It checks the shape before it writes, with the rule ids the board uses, and refuses a card that is done, held by another helper, owned by the person, or already tidied. The board then runs the fact check. While `do` is `tidy`, `get_card` adds `step_style` and `steps_like`. On a tidied card it shows `tidy` with `the_persons_words`. `how_to_work` returns `tidy` with the ten rules word for word. An older copy of the server has no `tidy_card`, and its helpers skip the tidy by sending their brief.
 
 | Option | Meaning |
 | --- | --- |
@@ -992,6 +1049,7 @@ The build needs Python 3.9 or later and nothing else. It joins the parts in the 
 | `02h-skins.js` | Overdrive and the skins locker |
 | `02i-vault.js` | The stamp and the guard on stored data, backups, the storage meter and the archive |
 | `02j-spc.js` | Control charts: the arithmetic, the data and the drawing |
+| `02k-tidy.js` | Tidy: the standard, the fact check, applying and swapping back, and the step style the board learns |
 | `03-ui.js` | The card editor, Settings, live work, the saved-time panel, review, page hooks and start-up |
 | `looks/` | The Glass, Pane and Arcade style sheets, and `mklooks.py`, which scopes them to their look |
 | `fonts/` | The six font files stored inside `index.html` |
@@ -1007,7 +1065,8 @@ After a change in `src/`, run `python3 build.py`, then `npm test`. The first thi
 | `wk-stamp-v1` | The data version, and a signature of the cards as last saved: their length and a hash | 2.1 |
 | `wk-ledger-v1` | One short line for each archived card: id, title, done date, type, area, XP, value, helper counts and cycle time | 2.1 |
 | `wk-spc-v1` | For each helper and day, how many files it sent and how many went through clean. 120 days are kept | 2.1 |
-| `work-kanban-vault`, an IndexedDB database | Backups, archived cards in full, and a copy of the fields a 1.x board drops | 2.1 |
+| `wk-style-v1` | How the person lays out steps: up to 40 layouts, up to 40 changes to helpers' layouts, and how many tidied cards reached Done with their steps unchanged | 2.2 |
+| `work-kanban-vault`, an IndexedDB database | Backups, archived cards in full, a copy of the fields a 1.x board drops, and since 2.2 a copy of every tidy record | 2.1 |
 | `work-kanban`, an IndexedDB database | The handle of the linked folder | 1.2 |
 
 Other keys hold the activity log, prompts, speed tests, what is known about each helper, the look and the sounds. They keep their names from release to release.
@@ -1017,8 +1076,10 @@ Other keys hold the activity log, prompts, speed tests, what is known about each
 `DATA_V` in `02-core.js` is the version of the stored data, `2` since 2.0. Every save writes it into the stamp.
 
 - A board that finds a stamp with a higher number than its own shows the cards and writes nothing. That is how an older file is kept from saving over data it does not understand.
-- Raise `DATA_V` only when an older board saving the data would lose something. A new field that older boards carry along does not need it.
+- Raise `DATA_V` only when an older board saving the data would lose something the guard cannot put back. A new field that older boards carry along does not need it, and neither does one the guard restores. The tidy record of 2.2 is such a field, so 2.1 still opens and saves the board, and going back stays a file swap.
 - A save with no stamp came from a board older than 2.1. The board then looks at each stored card. One with no `links` list was written by 1.x, and only those cards are repaired. Every board from 2.0 on writes `links` on every card, so its saves are left alone.
+- A card with `links` and no `tidy` key was written by 2.0 or 2.1. Its tidy record is put back from the board's own copy, kept under `shadow3` in the vault, which only 2.2 and later write. Nothing else on such a card is touched.
+- A stamp from an older version, such as 2.1 in another tab, does not vouch for its save. That save is checked like an unstamped one. On the first open after an older stamped version saved, the board keeps the stored text as a backup named "before the upgrade" and runs the same check.
 - The repair puts back only what 1.x is known to drop: links after the first, `context`, `blockers`, `team`, `sources`, `back`, missing `track` times, and the `by` and `at` on ticked steps. Each test matches the mark 1.x leaves, such as a whole list gone.
 
 ### The archive, for helpers
@@ -1043,6 +1104,9 @@ An archived card is gone from `board.json`, the same as a card the person delete
 - 2.1 changes nothing a helper reads or writes. The instructions stay at version 4.
 - In 2.1 Done cards older than the age set in Settings, 30 days by default, leave `board.json` for the archive. To a helper that is the same as a deleted card. An export and the files in `backups/` still hold them.
 - 2.1 adds the storage keys `wk-stamp-v1`, `wk-ledger-v1` and `wk-spc-v1`, and the IndexedDB database `work-kanban-vault`. It reads everything 2.0 wrote, and 2.0 reads the cards 2.1 writes.
+- In 2.2 the instructions go to version 5. A helper on version 4 keeps working. Its next result lists what changed, and its cards ask it to tidy first.
+- In 2.2 a helper may change a title and a description, once, through `tidy`. A file that sends a new `title` with a new `note` is read as a tidy and held to the same standard. A `title` or `note` sent any other way is still left out.
+- 2.2 adds the card field `tidy`, the storage key `wk-style-v1`, and `forHelpers.stepStyle` at the top of `board.json`. The data version stays 2. 2.1 and 2.0 drop the tidy record when they save, and 2.2 puts it back.
 - In 2.0 the default connection in Settings is the agent team. A board set to the paste bridge, the 1.x default, moves to the agent team once. The paste bridge is still there as "Chat app, copy and paste".
 
 ## Troubleshooting
@@ -1057,6 +1121,9 @@ An archived card is gone from `board.json`, the same as a card the person delete
 | A helper's changes come back `refused` | The card's owner is `you`. Hand the card over on the board, or set Owner to the assistant or Both. |
 | A helper keeps sending files with no `contract`, or an old number | It builds its files by hand, or from a copy of a template it kept. It still works. Point it at the templates in `board.json`, which carry the number. |
 | Test the assistant shows a helper as "check not answered" | The helper skips `forHelpers.check`. Add one line to its own prompt: answer `forHelpers.check` once when your name is not in `answeredBy`. |
+| A helper's tidy keeps coming back with K1 | It dropped or reworded a number, a name, a code or a link. The result names each one as the person wrote it. A helper that copies them across as written passes. After two misses the board stops asking. |
+| A helper never tidies, and goes straight to its brief | Its copy of the MCP server is older than the board, or the person chose Leave my words. Replace `mcp/work_kanban_mcp.py`, or check Settings, Tidy and steps. |
+| A card shows `tidy.st` `kept` | The person put their own words back. No helper tidies that card again. |
 | A helper stopped working on a card it holds | The card is in Inbox, Waiting on or Later, so its move is `wait`. Move it to Up next or In progress. |
 | A helper never takes a card you handed over | Folder sync is on and the helper reads `board.json`. The card is in Up next or In progress, and `who` is empty or the helper's name. Run Test the assistant to see whether the helper answers. |
 | A helper's finish did not move the card to Done | The card's owner is Both. Review it under What next, or in Review, and move it to Done. |

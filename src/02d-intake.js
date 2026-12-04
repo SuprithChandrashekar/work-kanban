@@ -19,7 +19,7 @@ const GUIDE_STEPS=[
 ];
 const GUIDE_RULES=[
   'Change only your own cards and the one card you take. A card whose "owner" is "you" belongs to the person. The board refuses every change to it.',
-  'Never change "title", "note", "owner" or "context" on a card. "note" is the person\'s description. To report, add your own agent note with the template named "note". To give a card back to the person, send "handBack".',
+  'Never send "title", "note", "owner" or "context". "note" is the person\'s description. The one way to reword a title and a description is the "tidy" template, once, when "do" says "tidy". To report, add your own agent note with the template named "note". To give a card back to the person, send "handBack".',
   'Hand a card back to the person when you need them and when your work on it is done. The question, blocked and finish templates do it for you with "handBack". A card you handed back is theirs until they hand it back to you.',
   '"context" on a card holds the person\'s own notes and links for you. Read them before you start, and again when you are blocked.',
   'Never delete cards. Never edit board.json or AGENTS.md.',
@@ -36,6 +36,7 @@ const DO_HELP=[
   ['answer','The person asked something about this card. Answer first.','answer'],
   ['take','Nobody holds the card, or the person gave it to you and you have not started. Take it.','take'],
   ['wait','You are blocked, or the person parked the card. Send nothing for the card. Read it again later.','none'],
+  ['tidy','Put the card into the standard shape before any work: its title, its description and its steps. Once.','tidy'],
   ['brief','Say back the goal and how you will know the card is done.','brief'],
   ['packet','Answer one step of the card\'s pathway. Read "packet" on the card.','stepAnswer'],
   ['work','Do the next step on the checklist.','working, then stepDone and note'],
@@ -93,6 +94,7 @@ function nextMove0(c){
   const holder=c.who.toLowerCase(),bl=openBlockers(c).filter(b=>b.by.toLowerCase()===holder);
   if(bl.length){const b=bl[bl.length-1];
     if(!personSince(c,b.t))return{do:'wait',use:'',say:'You are blocked ('+b.id+': '+clipW(b.need||b.text,140)+'). Wait for the person. Read the card again later.'};}
+  if(tidyWanted(c))return{do:'tidy',use:'tidy',say:tidySay()};
   if(!c.agent.some(x=>x.shape==='brief'&&x.by.toLowerCase()===holder))
     return{do:'brief',use:'brief',say:'Send your brief before any work: the goal in one sentence and how you will know the card is done.'};
   const st=stageOpen(c);
@@ -110,7 +112,7 @@ function todayKey(){const d=new Date();return d.getFullYear()+'-'+String(d.getMo
 function nextStepOf(c){const s=c.steps.find(x=>!x.d);return s?s.t:'';}
 /* The ready files for one card. Only the words in capitals change. */
 const SRC_T=()=>({id:'S1',kind:'KIND',who:'WHO',when:'YYYY-MM-DD',where:'WHERE',what:'WHAT IT SAYS, 25 WORDS AT MOST',cls:'CLASS'});
-function cardTemplates(c){
+function cardTemplates(c,all){
   const id=c.id,base=c.updatedAt,nx=nextStepOf(c);
   const t={
     take:{from:ME,cards:[{id,base,who:ME,status:'doing'}],activity:[{card:id,state:'working',step:nx||'Reading the card'}]},
@@ -131,6 +133,8 @@ function cardTemplates(c){
   if(st){const cell=CELLS[st];
     t.stepAnswer={from:ME,stepAnswers:[{token:'WK-'+tokenFor('cell',id,st),summary:cell.sum.toUpperCase(),items:[{text:cell.items.toUpperCase(),why:cell.why.toUpperCase()}],unknown:['A FACT YOU NEEDED AND WERE NOT GIVEN']}]};}
   t.team={from:ME,cards:[{id,team:[{name:'AGENT NAME',did:'WHAT IT DID FOR THIS CARD, IN ONE SENTENCE'}]}]};
+  /* Only while the board asks for it: a template that is always there invites a tidy nobody wants. */
+  if(all||nextMove0(c).do==='tidy')t.tidy=tidyTemplate(c);
   for(const k of Object.keys(t))if(!('contract' in t[k]))t[k]=stamp(t[k]);
   return t;
 }
@@ -141,7 +145,7 @@ function helperBrief(){
   const held={};for(const c of cards)if(c.who&&c.status!=='done'&&c.owner!=='you')(held[c.who]=held[c.who]||[]).push(brief(c));
   const pr=openPrompts().slice(0,10).map(p=>{const c=p.card?S.cards.get(p.card):null;
     return{prompt:p.id,card:c?c.id:'',title:c?c.title:'',asked:p.text,at:p.t,about:c?'this card':'the whole board',template:answerTemplate(p.id)};});
-  const chk=checkBrief();
+  const chk=checkBrief(),sty=styleBrief();
   const hb=cards.filter(backOpen).sort((a,b)=>(b.back.at||'').localeCompare(a.back.at||'')).slice(0,20).map(c=>({id:c.id,title:c.title,by:c.back.by,why:c.back.why,ask:c.back.ask,at:c.back.at}));
   return{readFirst:'You are a helper on this board. Follow "steps" in order and obey "rules". AGENTS.md in this folder says the same in more words.',
     contract:contractBrief(),
@@ -155,6 +159,7 @@ function helperBrief(){
     ...(pr.length?{prompts:pr}:{}),
     ...(hb.length?{handedBack:{why:'These cards are back with the person. Send nothing for them. When the person hands one back to you, it shows under your name in "held", with their answer in "back.reply" and in "context".',cards:hb}}:{}),
     moves:Object.fromEntries(DO_HELP.map(([k,m,t])=>[k,m+' Template: '+t+'.'])),
+    ...(sty?{stepStyle:sty}:{}),
     open:open.slice(0,20).map(brief),held,
     lanes:LANE_HELP,areas:guideAreas(),
     exampleFileName:stampName('atlas','take')};
@@ -169,6 +174,7 @@ function cardsForHelpers(){
     if(backOpen(c)){const mv=nextMove(c);h.do=mv.do;h.say=mv.say;}
     if(withT.has(c.id)){const mv=nextMove(c);h.do=mv.do;h.say=mv.say;if(mv.use)h.use=mv.use;
       if(mv.do==='packet'){const pk=cellPacket(c,mv.stage,'',true);h.packet={token:'WK-'+pk.tok,step:CELLS[mv.stage].name,text:pk.text};}
+      if(mv.do==='tidy'){const like=styleFor(c);if(like.length)h.stepsLike=like;}
       h.templates=cardTemplates(c);}
     return{...c,forHelpers:h};});
 }
@@ -198,8 +204,29 @@ function helperGuide(){
     '## Your next move','',
     'Every card you may work on has `forHelpers.do`, a one-line `forHelpers.say`, and `forHelpers.use`, the template to copy.','',
     '| do | Meaning | Template |','| --- | --- | --- |');
-  for(const [k,m,t] of DO_HELP)L.push('| `'+k+'` | '+m+' | '+(t==='none'?'none, send nothing for the card':t.replace(/\b(take|answer|brief|stepAnswer|working|stepDone|note|finish)\b/g,'`$1`'))+' |');
-  L.push('','The board works out the move from the card: answer the person, take it, brief, answer each pathway step, do the checklist, then finish.','',
+  for(const [k,m,t] of DO_HELP)L.push('| `'+k+'` | '+m+' | '+(t==='none'?'none, send nothing for the card':t.replace(/\b(take|answer|tidy|brief|stepAnswer|working|stepDone|note|finish)\b/g,'`$1`'))+' |');
+  L.push('','The board works out the move from the card: answer the person, take it, tidy it, brief, answer each pathway step, do the checklist, then finish.','',
+    '## Tidying a card','',
+    'The person writes fast. When `do` is `tidy`, your first file for the card puts it into the standard shape. Copy the `tidy` template. You send the parts, and the board writes the description from them.','',
+    '| Part | What to write |','| --- | --- |',
+    '| `title` | A verb first, then what the work is about. '+TIDY.titleChars+' characters at most. No period at the end. |',
+    '| `goal` | What the card must achieve, in one sentence of '+TIDY.goalWords+' words at most. |',
+    '| `context` | The facts in the person\'s words, one on each line: what, where, who, how many, by when. |',
+    '| `doneWhen` | The checks that show the work is done. At least one. |',
+    '| `steps` | The work as short steps, a verb first in each. '+TIDY.stepsMax+' at most. |','',
+    '- Keep every number, name, date, link and code the person wrote, exactly as written. The board compares them. A tidy that lost one is not taken, and your result names what is missing.',
+    '- Add nothing the person did not say. What is missing goes under Gaps in your brief, not onto the card.',
+    '- Lay out the steps the way the person does. `forHelpers.stepStyle` at the top of board.json says how many steps they write, how long each is and how they start, with their own cards as examples. `forHelpers.stepsLike` on the card holds their closest cards.',
+    '- `stepStyle.lessons` lists what the person changed in layouts helpers wrote before: a step removed, added, reworded or moved. Follow those first.',
+    '- Your result may name S4 or S5. Your layout was then far from the person\'s, in how many steps it has or how long they are. The tidy still landed. Match `stepStyle` on the next card.',
+    '- Send `tidy` once for a card. If your result says the tidy did not meet the standard, fix each rule it names, a T, a D, S1, S2 or K1, and send the template once more. After '+TIDY.tries+' misses the board stops asking, and you carry on with `do`.',
+    '- The person\'s own words stay on the card under `tidy`. If the person puts them back, `tidy.st` is `kept`. Never tidy that card again.',
+    '- `tidy` is the only way to change a title or a description. "title" and "note" in a file are left out.','',
+    '| Rule | The standard |','| --- | --- |',...TIDY_RULES.map(([id,t])=>'| '+id+' | '+t+' |'),'',
+    'Example:','',
+    j({from:'Atlas',contract:CONTRACT_REV,cards:[{id:ex.id,base:ex.updatedAt,tidy:{title:'Find the cause of the seal leaks on line 2',goal:'Find why 56 seals leaked on line 2 in November and stop it.',
+      context:['56 leaks from 2026-11-01 to 2026-11-30','Sam owns the torque tool'],doneWhen:['The cause is named with data','Containment is in place on line 2'],
+      steps:['Pull the 30-day defect log','Chart leaks by cause','Check the torque tool with Sam','Write up the cause and the containment']}}]}),'',
     '## Pathways','',
     'A card can be on a pathway: Solve a problem, Plan a task, Make a decision or Draft a message. Each pathway is a short list of thinking steps. When `do` is `packet`, `forHelpers.packet` holds the step: what to do, the card, the results so far and the rules. Answer with the `stepAnswer` template. Keep its token exactly. A list of checks or fixes you send becomes steps on the card.','',
     'You can also save the reply frame from the packet, from the ACK line to the END line, as a .txt file in inbox.','',
@@ -228,7 +255,7 @@ function helperGuide(){
   L.push('','## The templates','',
     'Every card you may work on has a "forHelpers" part in board.json. It holds these ready files with the id and base of that card filled in. Copy the one you need. Change only YOUR NAME and the words in CAPITALS.','',
     '| Template | When |','| --- | --- |',
-    '| `take` | You start on a card nobody holds. |','| `brief` | Before any work. Say back the goal and how you will know it is done. |',
+    '| `take` | You start on a card nobody holds. |','| `tidy` | `do` is `tidy`. You put the card into the standard shape, once. |','| `brief` | Before any work. Say back the goal and how you will know it is done. |',
     '| `stepAnswer` | `do` is `packet`. You answer one pathway step. |','| `working` | You start a step. |','| `stepDone` | You finish a step. |',
     '| `note` | You have something to report. An update: Result, Evidence, Next. |','| `files` | You saved files for the card. |','| `question` | A decision belongs to the person. |','| `blocked` | You are stuck. |',
     '| `handBackNeed` | You need the person and have no question or blocked note to send. |','| `handBackDone` | Your part is done and the person should check it. |',
@@ -309,7 +336,7 @@ function shapeUpdate(o,fixed){
 const PH_RE=/^\s*(?:<[^>]*>|\[[^\]]*\]|\{[^}]*\}|your[\s_-]*(?:helper[\s_-]*|real[\s_-]*|own[\s_-]*)?name|(?:helper|agent|bot)[\s_-]*name|name[\s_-]*here|insert[\s_-]*name|card[\s_-]*id|card[\s_-]*updatedat|x{3,}|tbd|null|undefined|what you .*|full folder path|file name)\s*$/i;
 function isPlaceholder(v){return typeof v==='string'&&PH_RE.test(v);}
 const nk=k=>String(k).toLowerCase().replace(/[^a-z]/g,'');
-const CARD_KEYS=['handBack','id','base','updatedAt','title','note','status','area','type','owner','who','due','value','steps','url','src','mesh','doneAt','xp','queue','folder','files','addNote','noteBy','addSteps','tickSteps','agent','createdAt','order','sample','ext','by','forHelpers','done','sources','noteShape','noteWas','links','addLinks','context','team','unblock','blockers','track'];
+const CARD_KEYS=['handBack','id','base','updatedAt','title','note','status','area','type','owner','who','due','value','steps','url','src','mesh','doneAt','xp','queue','folder','files','addNote','noteBy','addSteps','tickSteps','agent','createdAt','order','sample','ext','by','forHelpers','done','sources','noteShape','noteWas','links','addLinks','context','team','unblock','blockers','track','tidy'];
 /* The words a helper may use for why it hands a card back. */
 const BACK_WHY=(()=>{const m=Object.create(null);
   for(const k of ['need','needs','needyou','needsyou','needperson','question','ask','asking','blocked','stuck','input','decision','decide','approval','approve','help','info','information','access','data','waiting','clarify','clarification','true','yes'])m[k]='need';
@@ -341,6 +368,7 @@ const KEY_ALIAS={
   addLinks:['newlinks','addlink','addurls','addurl','morelinks'],
   team:['agents','subagents','calledagents','helpers','crew','contributors'],
   unblock:['unblocked','clearblocker','clearblockers','resolved','resolveblocker'],
+  tidy:['tidyup','tidycard','cleanup','standardize','standardise','standardized','standardised','rewrite','rewritecard','reword','rephrase'],
   handBack:['handback','giveback','givebackcard','returntoperson','backtoperson','returntohuman','backtohuman','handtoperson','handbacktoperson','returncard','yourturn','overtoyou','escalate','escalation'],
   done:['completed','complete','finished','isdone','iscomplete']
 };
@@ -455,6 +483,7 @@ function cleanCardIn(raw,ctx){
       .filter(x=>x&&x.name&&!isPlaceholder(x.name)&&!tplWords(x.name)).map(x=>({name:x.name.slice(0,40),did:tplWords(x.did)?'':x.did.slice(0,300)}));
     if(!out.team.length)delete out.team;}
   if(d.unblock!=null)out.unblock=d.unblock;
+  if(d.tidy!=null&&d.tidy!==false&&d.tidy!=='')out.tidy=d.tidy;
   if(d.handBack!=null&&d.handBack!==false&&d.handBack!==''){
     const v=d.handBack,o=v&&typeof v==='object'&&!Array.isArray(v)?v:{why:v};
     const w=[o.why,o.reason,o.kind,o.type,o.because].find(x=>x!=null);
@@ -506,7 +535,11 @@ function resultOf(name,plan,res,rejected){
   plan.conf.forEach(u=>held.push({card:u.title,id:u.id,why:u.why||'The person changed this card after your copy of board.json. They will choose. Do not send it again.'}));
   (plan.anotes||[]).forEach(n=>n.ok?applied.push({card:n.title,id:n.id,change:'added your agent note'}):
     held.push({card:n.title,id:n.id,why:n.why?n.why:'Agent notes on this card come only from '+(S.cards.get(n.id)&&S.cards.get(n.id).who?S.cards.get(n.id).who:'the helper that takes it')+'. Your note was signed "'+n.by+'". Take the card first, or set "noteBy" to the name in "who".'}));
-  (plan.rewrites||[]).forEach(w=>held.push({card:w.title,id:w.id,why:'You changed the note. The note belongs to the person. Report with the "note" template instead.'}));
+  (plan.rewrites||[]).forEach(w=>held.push({card:w.title,id:w.id,why:'You changed the note. The note is the person\'s description. It changes only through "tidy", when "do" says so. To report, use the "note" template.'}));
+  const tdBad=(plan.tidies||[]).filter(t=>t.bad);
+  (plan.tidies||[]).forEach(t=>{if(t.bad)return;const c=S.cards.get(t.id),on=c&&c.tidy&&c.tidy.st==='done'&&c.title===t.to.title;
+    if(on)applied.push({card:c.title,id:t.id,change:'tidied the card: its title, its description and '+t.to.steps.length+(t.to.steps.length===1?' step':' steps')+'. The person\'s own words are kept on the card.'});
+    else held.push({card:t.title,id:t.id,why:t.why||'The person looks at each tidy before it lands. Do not send it again.'});});
   plan.replies.forEach(x=>(x.ok?applied:held).push(x.ok?{card:x.title,id:x.id,change:'filed your step answer'}:{card:x.title,id:x.id,why:'Your answer has no ACK line or no END line, so it may be cut off. The person will check it.'}));
   if((plan.acts||[]).length)applied.push({change:plan.acts.length+(plan.acts.length===1?' activity update':' activity updates')+' for the live view'});
   (plan.answers||[]).forEach(a=>applied.push({change:'answered '+a.pid+'. The person sees it under the prompt.'}));
@@ -530,10 +563,12 @@ function resultOf(name,plan,res,rejected){
   r.applied=applied;r.held=held;r.notes=notes;r.repaired=plan.fixed||[];
   if(refused.length){r.refused=refused;r.summary+=(r.summary==='Your file changed nothing.'?' ':', ')+refused.length+(refused.length===1?' card':' cards')+' refused because the person owns '+(refused.length===1?'it':'them');}
   /* The one next move on the card this file was about, from the same conductor that fills forHelpers.do. */
-  const touched=[...plan.upd,...plan.conf,...(plan.anotes||[]),...plan.replies].map(x=>x.id).find(id=>{const c=S.cards.get(id);return c&&c.owner!=='you'&&c.status!=='done';});
+  const touched=[...plan.upd,...plan.conf,...(plan.anotes||[]),...plan.replies,...(plan.tidies||[])].map(x=>x.id).find(id=>{const c=S.cards.get(id);return c&&c.owner!=='you'&&c.status!=='done';});
   const mv=touched?nextMove(S.cards.get(touched)):null;
   r.next=refused.length&&!applied.length&&!held.length?'Leave that card. It belongs to the person. Read board.json and work on a card in forHelpers.open or one you hold.'
     :held.length?'Do not send the held part again. The person decides. Read board.json, then carry on with your next step.'
+    :tdBad.length&&!applied.length?(tdBad.some(t=>{const c=S.cards.get(t.id);return c&&c.tidy&&c.tidy.st==='skip';})?'Your tidy did not meet the standard, and the board has stopped asking for it on this card. Leave the title and the description as they are.'
+      :'Your tidy did not meet the standard, so nothing was changed. Fix each rule that "notes" names, then send the tidy template once more.')
     :r.outcome==='nothing changed'?'Your file changed nothing. Check that "id" was copied from board.json and that you changed a field. Then try again with a new file name.'
     :backs.length&&!touchedOpen(plan)?'The card is with the person now. Send nothing more for it. When they hand it back, it is under your name in forHelpers.held, with their answer. Read board.json and carry on with another card.'
     :notes.length?'It worked, but read "notes" and fix those things in your next file. Read board.json before your next change.'

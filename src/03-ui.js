@@ -10,14 +10,17 @@ function openSheet(id,defaults){
   let draft;
   if(c)draft={...c,steps:c.steps.map(s=>({...s}))};
   else{draft=norm('',{status:'inbox',area:S.filter.kind==='area'?S.filter.area:AREAS[0].key,type:'action',owner:'you',...(defaults||{})});draft.title='';}
-  ed={id:c?id:null,isNew:!c,draft};openedAt=performance.now();
+  ed={id:c?id:null,isNew:!c,draft,steps0:JSON.stringify(draft.steps.map(s=>s.t)),touched:false};openedAt=performance.now();
   paintSheet();if(c&&filesNew(c)){markSeen(c);render();}
   scrim.classList.add('open');sheet.classList.add('open');sheet.setAttribute('aria-hidden','false');sfx.sheet(true);
   requestAnimationFrame(()=>{sbody.scrollTop=0;sbody.querySelectorAll('textarea').forEach(grow);});
   if(ed.isNew)setTimeout(()=>{const t=$('#f-title');if(t&&ed)t.focus();},380);
 }
 function closeSheet(silent){
-  if(!ed)return;if(!silent)flushText();clearTimeout(textTimer);ed=null;
+  if(!ed)return;if(!silent)flushText();clearTimeout(textTimer);
+  /* The person changed the steps of this card: that is how they lay work out, and the board learns from it. */
+  if(!ed.isNew&&ed.touched)styleEdit(ed.id,ed.steps0);
+  ed=null;
   if(document.activeElement&&sheet.contains(document.activeElement))document.activeElement.blur();
   scrim.classList.remove('open');sheet.classList.remove('open');sheet.setAttribute('aria-hidden','true');sfx.sheet(false);
 }
@@ -67,9 +70,60 @@ function paintSteps(){
       else sfx.unstep();
       paintSteps();
     }});
-    ul.append(h('li',{class:'step'+(s.d?' done':'')},tick,h('span',null,s.t,s.d&&s.by?h('small',{class:'by',text:' · '+s.by}):null),
-      h('button',{class:'rm',type:'button','aria-label':'Remove step: '+s.t,html:svg(I.x,15),onclick:()=>{const steps=d.steps.map(x=>({...x}));steps.splice(i,1);commit({steps});sfx.unstep();paintSteps();}})));
+    /* The grip moves a step: drag it with a mouse, a finger or a pen, or press the up and down arrow keys on it. */
+    const grip=h('button',{class:'grip',type:'button','aria-label':'Move step '+(i+1)+' of '+d.steps.length+': '+s.t+'. Drag it, or press the up or down arrow key.',title:'Drag to reorder',html:svg(GRIP,14)});
+    grip.addEventListener('keydown',e=>{const to=e.key==='ArrowUp'?i-1:e.key==='ArrowDown'?i+1:-1;if(to<0||to>=d.steps.length)return;e.preventDefault();moveStep(i,to);});
+    /* A click on the words rewords the step in place. */
+    const text=h('span',{class:'st-t',title:'Click to reword'},s.t,s.d&&s.by?h('small',{class:'by',text:' · '+s.by}):null);
+    const li=h('li',{class:'step'+(s.d?' done':'')},grip,tick,text,
+      h('button',{class:'rm',type:'button','aria-label':'Remove step: '+s.t,html:svg(I.x,15),onclick:()=>{const steps=d.steps.map(x=>({...x}));steps.splice(i,1);ed.touched=true;commit({steps});sfx.unstep();paintSteps();}}));
+    text.addEventListener('click',()=>editStep(i,li,text));
+    grip.addEventListener('pointerdown',e=>dragStep(e,i,li,grip));
+    ul.append(li);
   });
+}
+const GRIP='<circle cx="9" cy="6" r="1.2"/><circle cx="15" cy="6" r="1.2"/><circle cx="9" cy="12" r="1.2"/><circle cx="15" cy="12" r="1.2"/><circle cx="9" cy="18" r="1.2"/><circle cx="15" cy="18" r="1.2"/>';
+function moveStep(i,to){
+  if(!ed||i===to)return;const d=ed.draft,steps=d.steps.map(x=>({...x}));
+  if(!steps[i]||to<0||to>=steps.length)return;
+  const [s]=steps.splice(i,1);steps.splice(to,0,s);ed.touched=true;commit({steps});sfx.tap();haptic(8);paintSteps();
+  const g=$('#steps').children[to];if(g&&g.firstChild)g.firstChild.focus();
+}
+function editStep(i,li,text){
+  if(!ed||li.querySelector('.st-in'))return;const d=ed.draft,was=d.steps[i]?d.steps[i].t:'';
+  const inp=h('input',{class:'f-in st-in',type:'text',maxlength:'300','aria-label':'Step '+(i+1)});inp.value=was;
+  let over=false;
+  const end=keep=>{if(over)return;over=true;const v=inp.value.replace(/\s+/g,' ').trim();
+    if(keep&&v&&v!==was&&ed&&ed.draft.steps[i]&&ed.draft.steps[i].t===was){const steps=d.steps.map(x=>({...x}));steps[i].t=v.slice(0,300);ed.touched=true;commit({steps});sfx.tap();}
+    if(ed)paintSteps();};
+  inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();end(true);}else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();end(false);}});
+  inp.addEventListener('blur',()=>end(true));
+  text.replaceWith(inp);inp.focus();inp.select();
+}
+function dragStep(e,i,li,grip){
+  if(e.button!=null&&e.button!==0)return;
+  const ul=li.parentNode,items=[...ul.children];if(items.length<2)return;
+  e.preventDefault();
+  const rects=items.map(x=>x.getBoundingClientRect()),r0=rects[i],gap=items.length>1?Math.max(0,rects[1].top-rects[0].bottom):5,y0=e.clientY,body=sbody;
+  const s0=body.scrollTop;let to=i,moved=false;
+  try{grip.setPointerCapture(e.pointerId);}catch(x){}
+  li.classList.add('dragging');ul.classList.add('sorting');
+  const place=ev=>{
+    const dy=ev.clientY-y0+(body.scrollTop-s0);if(Math.abs(dy)>3)moved=true;
+    li.style.transform='translateY('+dy+'px)';
+    const mid=r0.top+r0.height/2+dy;let n=0;
+    items.forEach((x,k)=>{if(k!==i&&mid>rects[k].top+rects[k].height/2)n++;});to=n;
+    items.forEach((x,k)=>{if(k===i)return;const sh=k<i&&k>=to?r0.height+gap:k>i&&k<=to?-(r0.height+gap):0;x.style.transform=sh?'translateY('+sh+'px)':'';});
+    /* near the top or bottom edge of the dialog, scroll it */
+    const br=body.getBoundingClientRect();if(ev.clientY<br.top+36)body.scrollTop-=12;else if(ev.clientY>br.bottom-36)body.scrollTop+=12;
+  };
+  const stop=drop=>{
+    grip.removeEventListener('pointermove',place);grip.removeEventListener('pointerup',up);grip.removeEventListener('pointercancel',cancel);
+    try{grip.releasePointerCapture(e.pointerId);}catch(x){}
+    if(drop&&moved&&to!==i)moveStep(i,to);else if(ed)paintSteps();
+  };
+  const up=()=>stop(true),cancel=()=>stop(false);
+  grip.addEventListener('pointermove',place);grip.addEventListener('pointerup',up);grip.addEventListener('pointercancel',cancel);
 }
 function paintOwner(){
   const box=$('#own');if(!box)return;box.textContent='';const d=ed.draft;
@@ -166,6 +220,7 @@ function createCard(){
   if(d.status==='done'){data.doneAt=now;data.xp=xpFor(d);}
   closeSheet(true);sfx.add();haptic(16);
   save(id,data,true);
+  {const nc=S.cards.get(id);if(nc&&nc.steps.length>=2){styleSample(nc,'own');saveStyle();}}
   requestAnimationFrame(()=>{const el=els.get(id);if(el&&el.isConnected){el.scrollIntoView({block:'nearest',inline:'center',behavior:RM?'auto':'smooth'});setTimeout(()=>{const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;if(K.own)fx.ripple(x,y,'#2853d9');else if(SKIN==='arcade')fx.sparks(x,y,16);else{fx.ripple(x,y,'#0a84ff');settle(el);}},420);}});
 }
 function paintSheet(){
@@ -175,7 +230,7 @@ function paintSheet(){
   [title,note].forEach(t=>{t.addEventListener('input',()=>{grow(t);clearTimeout(textTimer);textTimer=setTimeout(()=>flushText(true),900);});t.addEventListener('blur',()=>flushText(true));});
   title.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();note.focus();}});
   const stepIn=h('input',{class:'f-in',id:'f-step',type:'text',placeholder:'Add a step','aria-label':'New step',maxlength:'300'});
-  const addStep=()=>{const v=stepIn.value.trim();if(!v)return;const steps=d.steps.map(x=>({...x}));if(steps.length>=40){toast('40 steps is the limit for one card');return;}steps.push({t:v,d:false});commit({steps});stepIn.value='';sfx.tap();paintSteps();};
+  const addStep=()=>{const v=stepIn.value.trim();if(!v)return;const steps=d.steps.map(x=>({...x}));if(steps.length>=40){toast('40 steps is the limit for one card');return;}steps.push({t:v,d:false});ed.touched=true;commit({steps});stepIn.value='';sfx.tap();paintSteps();};
   stepIn.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addStep();}});
   const area=h('select',{class:'f-in',id:'f-area'},AREAS.map(a=>h('option',{value:a.key,text:a.name})));area.value=d.area;
   area.addEventListener('change',()=>{commit({area:area.value});sfx.tap();paintHead();});
@@ -213,6 +268,7 @@ function paintSheet(){
   const names=h('datalist',{id:'who-list'},[...new Set([...S.cards.values()].map(c=>c.who).filter(Boolean).concat(liveHelpers()))].sort().slice(0,60).map(n=>h('option',{value:n})));
   sbody.append(
     title,note,
+    ed.isNew?null:h('div',{class:'sec tidy',id:'tidy-sec',hidden:true}),
     ed.isNew?null:h('div',{class:'sec',id:'back-sec',hidden:true}),
     ed.isNew?null:h('div',{class:'sec',id:'agent-sec'}),
     h('div',{class:'sec'},h('h4',{text:ed.isNew?'Start it in':'Move to'}),h('div',{class:'moves',id:'moves'})),
@@ -230,7 +286,7 @@ function paintSheet(){
     h('div',{class:'fld'},h('span',{class:'lab',text:'Owner'}),h('div',{class:'own',id:'own'}),h('p',{class:'hint',id:'own-hint'})),
     !ed.isNew&&aiMode()!=='off'?h('div',{class:'sec'},h('h4',{text:'Pathway with '+CFG.ai.label}),h('div',{id:'path'})):null,
     h('div',{class:'acts',id:'acts'}));
-  paintMoves();paintSteps();paintOwner();paintPath();paintActs();paintAgent();paintFolder();paintLinks();paintCtx();paintBack();
+  paintMoves();paintSteps();paintOwner();paintPath();paintActs();paintAgent();paintFolder();paintLinks();paintCtx();paintBack();paintTidy();
 }
 /* A card a helper handed back: what it needs, or that its work is done, and one click to answer and give it back. */
 function paintBack(){
@@ -367,6 +423,13 @@ function syncSheet(){
   if(aNew){d.agent=c.agent;d.blockers=c.blockers;paintAgent();}
   if(JSON.stringify(c.links)!==JSON.stringify(d.links)){d.links=c.links;paintLinks();}
   if(JSON.stringify(c.context)!==JSON.stringify(d.context)){d.context=c.context;paintCtx();}
+  /* A tidy landed, or the two versions were swapped: the title and the description changed under the open card. */
+  if(JSON.stringify(c.tidy||null)!==JSON.stringify(d.tidy||null)){
+    d.tidy=c.tidy;const t=$('#f-title'),n=$('#f-note');
+    if(c.title!==d.title){d.title=c.title;if(t&&document.activeElement!==t){t.value=c.title;grow(t);}}
+    if(c.note!==d.note){d.note=c.note;if(n&&document.activeElement!==n){n.value=c.note;grow(n);}}
+    ed.steps0=JSON.stringify(c.steps.map(s=>s.t));ed.touched=false;paintTidy();paintHead();
+  }
   if(JSON.stringify(c.steps)!==JSON.stringify(d.steps)){d.steps=c.steps;paintSteps();}
   if(c.owner!==d.owner||c.status!==d.status||c.who!==d.who){d.owner=c.owner;d.status=c.status;d.who=c.who;paintOwner();paintActs();paintMoves();const w=$('#f-who');if(w&&document.activeElement!==w)w.value=c.who;}
   if(JSON.stringify(c.back||null)!==JSON.stringify(d.back||null)){d.back=c.back;if(!d.back)delete d.back;const r=$('#f-reply');if(!(r&&document.activeElement===r&&backOpen(c)))paintBack();}
@@ -449,6 +512,16 @@ window.WorkKanban={version:4,protocol:PROTOCOL,
      spcMath holds the two chart calculations, for anyone who wants to check them or chart something else. */
   spc(name){return typeof name==='string'?spcFor(name):spcNames();},
   spcMath:{p:rows=>pChart(rows),x:rows=>xmrChart(rows)},
+  /* Tidy, for an add-on or a test. rules and limits are the standard. lost(was, now) names the numbers, names,
+     dates, links and codes a rewrite dropped. check(id, tidy) says whether a tidy for that card would be taken,
+     and changes nothing. */
+  tidy:{rules:TIDY_RULES.map(([id,rule])=>({id,rule})),limits:{...TIDY},
+    lost(was,now){return factsLost(String(was==null?'':was),String(now==null?'':now));},
+    check(id,v){const c=S.cards.get(id);if(!c)return null;const p=tidyIn(v,[]);
+      if(!p)return{ok:false,fails:[{id:'T1',msg:'"tidy" must hold "title", "goal", "context", "doneWhen" and "steps".'}]};
+      const fails=tidyCheck(c,p);return{ok:!fails.length,fails,title:p.title,note:p.goal?tidyNote(p):'',steps:p.steps};}},
+  /* What the board has learned about how the person lays out steps: the numbers, the layouts and the changes. */
+  stepStyle(){return JSON.parse(JSON.stringify({numbers:styleNums(),say:styleNums()?styleLines(styleNums(),true):[],layouts:STYLE.own,changes:STYLE.fix.map(l=>({...l,say:lessonSay(l,true)})),tidied:{done:STYLE.n,changedByYou:STYLE.fixed}}));},
   /* For an add-on running in this page: send changes through the same checks as the inbox. Conflicts wait for the owner. */
   applyUpdate(o){
     let fixed=[];
@@ -829,6 +902,7 @@ function paintSettings(){
       pre,h('div',{class:'acts'},h('button',{class:'btn plain',type:'button',id:'set-guide-copy',onclick:()=>{sfx.tap();copyText(helperGuide(),'Instructions copied');}},ico(I.copy),'Copy the instructions'))));}
   paintSyncSettings();
 
+  pbody.append(tidySettings());paintStyle();
   pbody.append(vaultSettings());
 
   /* board file */
@@ -1001,6 +1075,7 @@ function openReview(plan,opt){
   for(const r of plan.replies)if(!r.ok)pn.choices.set('r:'+r.id+':'+r.st,'skip');
   (plan.anotes||[]).forEach((n,i)=>{if(!n.ok)pn.choices.set('n:'+i,'skip');});
   (plan.rewrites||[]).forEach((w,i)=>pn.choices.set('w:'+i,'mine'));
+  (plan.tidies||[]).forEach(t=>{if(t.hold&&!t.bad)pn.choices.set('t:'+t.id,'mine');});
   paintReview();
 }
 function paintReview(){
@@ -1023,6 +1098,7 @@ function paintReview(){
     line(okN,okN===1?'agent note is added':'agent notes are added');
     line(an.length-okN,(an.length-okN===1?'agent note comes':'agent notes come')+' from a helper that does not hold the card. You choose below','warn');
     line(rw,(rw===1?'helper wants':'helpers want')+' to rewrite a description. You choose below','warn');
+    const td=(plan.tidies||[]).filter(t=>t.hold&&!t.bad).length;line(td,(td===1?'card was':'cards were')+' put into the standard shape by a helper. You choose below','warn');
     line(plan.areas.length,(plan.areas.length===1?'new area: ':'new areas: ')+plan.areas.map(a=>a.name).join(', '));
     line((plan.acts||[]).length,(plan.acts||[]).length===1?'activity update for the live view':'activity updates for the live view','dim');
     line(plan.skip,plan.skip===1?'card is skipped because your copy is newer':'cards are skipped because your copy is newer','dim');
@@ -1031,7 +1107,7 @@ function paintReview(){
   line(plan.lost,(plan.lost===1?'card names an area':'cards name an area')+' this board has no room for. '+(plan.lost===1?'It goes':'They go')+' to '+(plan.replace?(plan.areas[0]||AREAS[0]).name:AREAS[0].name),'warn');
   line(plan.gone,plan.gone===1?'update is for a card no longer on this board and is left out':'updates are for cards no longer on this board and are left out','dim');
   line(plan.bad,plan.bad===1?'entry could not be read and is left out':'entries could not be read and are left out','dim');
-  const nothing=!plan.replace&&!plan.add.length&&!plan.upd.length&&!plan.conf.length&&!plan.replies.length&&!plan.areas.length&&!(plan.acts||[]).length&&!(plan.anotes||[]).length&&!(plan.rewrites||[]).length;
+  const nothing=!plan.replace&&!plan.add.length&&!plan.upd.length&&!plan.conf.length&&!plan.replies.length&&!plan.areas.length&&!(plan.acts||[]).length&&!(plan.anotes||[]).length&&!(plan.rewrites||[]).length&&!(plan.tidies||[]).some(t=>!t.bad);
   pbody.append(h('div',{class:'sec'},h('h4',{text:'What changes'}),nothing?h('p',{class:'hint',text:'Nothing in this file changes the board.'}):null,h('ul',{class:'rv-list',id:'rv-list'},rows)));
   const list=(head,items)=>{if(!items.length)return;const ul=h('ul',{class:'out-l'});items.slice(0,40).forEach(t=>ul.append(h('li',null,h('span',{text:t[0]}),t[1]?h('small',{text:t[1]}):null)));
     if(items.length>40)ul.append(h('li',null,h('small',{text:'and '+(items.length-40)+' more'})));pbody.append(h('details',{class:'outwrap'},h('summary',{text:head}),ul));};
@@ -1059,6 +1135,14 @@ function paintReview(){
     plan.rewrites.forEach((w,i)=>box.append(choiceRow(w.title,'New description: '+(w.note.length>140?w.note.slice(0,140)+'\u2026':w.note),'w:'+i,[['mine','Keep mine'],['theirs','Take theirs']])));
     pbody.append(box);
   }
+  const tds=(plan.tidies||[]).filter(t=>t.hold&&!t.bad);
+  if(tds.length){
+    const box=h('div',{class:'sec',id:'rv-tidy'},h('h4',{text:'Tidied cards'}),h('p',{class:'hint',text:'A helper rewrote the title and the description in the standard shape and laid out the steps. Your words stay on the card either way, and you can swap later.'}));
+    tds.forEach(t=>{const c=S.cards.get(t.id);
+      box.append(choiceRow(c?c.title:t.title,(t.why?t.why+' ':'')+'New title: '+t.to.title,'t:'+t.id,[['mine','Keep mine'],['theirs','Take the tidy']]),
+        h('details',{class:'tidy-d'},h('summary',{text:'See the tidy version'}),h('div',{class:'tidy-o'},h('b',{text:t.to.title}),h('p',{text:t.to.note}),h('ol',null,t.to.steps.map(s=>h('li',{text:s}))))));});
+    pbody.append(box);
+  }
   const loose=plan.replies.filter(r=>!r.ok);
   if(loose.length){
     const box=h('div',{class:'sec'},h('h4',{text:'Step results without a handshake'}),h('p',{class:'hint',text:'These are missing their ACK or END line, so they may be cut off.'}));
@@ -1083,7 +1167,7 @@ function applyReview(){
   closePanel(true);
   const said=[];
   if(plan.replace)said.push(res.added+(res.added===1?' card loaded':' cards loaded'));
-  else{if(res.added)said.push(res.added+' added');if(res.updated)said.push(res.updated+' updated');if(res.kept)said.push(res.kept+' kept as yours');if(res.filed)said.push(res.filed+(res.filed===1?' step result filed':' step results filed'));if(res.notes)said.push(res.notes+(res.notes===1?' agent note added':' agent notes added'));}
+  else{if(res.added)said.push(res.added+' added');if(res.updated)said.push(res.updated+' updated');if(res.kept)said.push(res.kept+' kept as yours');if(res.filed)said.push(res.filed+(res.filed===1?' step result filed':' step results filed'));if(res.notes)said.push(res.notes+(res.notes===1?' agent note added':' agent notes added'));if(res.tidied)said.push(res.tidied+(res.tidied===1?' card tidied':' cards tidied'));}
   if(said.length){sfx.add();toast(said.join(', '));}
   if(opt.onApply)opt.onApply(res);
 }
@@ -1168,6 +1252,7 @@ function wire(){
     if(e.key===KEY.look){LOOK.apply();return;}
     if(e.key===KEY.stamp){stampHeard(e.newValue);return;}
     if(e.key===KEY.ledger){loadLedger();render();if(pn&&pn.kind==='arch')paintArchive();return;}
+    if(e.key===KEY.style){loadStyle();if(pn&&pn.kind==='set')paintStyle();return;}
     if(e.key===KEY.cards){
       guardBefore();guardAfter(e.newValue!=null?e.newValue:store.raw(KEY.cards));
       if(!mergeIn(readStored()))return;
@@ -1193,7 +1278,7 @@ function init(){
   /* The stored cards and their stamp, as they are before this page writes anything. */
   const raw0=store.raw(KEY.cards),st0=stampOf();
   nameOwners();mountShell();buildChips();wire();paintLabels();paintXp(0);
-  loadLedger();loadCards();loadPackets();loadHeld();loadAct();loadPrompts();loadTests();loadHelpers();{const sf=store.read(KEY.seen);S.seenF=sf&&typeof sf==='object'&&!Array.isArray(sf)?sf:{};}
+  loadLedger();loadCards();loadStyle();styleSeed();loadPackets();loadHeld();loadAct();loadPrompts();loadTests();loadHelpers();{const sf=store.read(KEY.seen);S.seenF=sf&&typeof sf==='object'&&!Array.isArray(sf)?sf:{};}
   if(!S.cards.size&&!store.read(KEY.seeded))seed();
   store.write(KEY.seeded,1);flush();
   if(!store.ok){notes.conn='This browser is not saving the board. Export a backup from Settings before you close the tab.';paintNotice();}

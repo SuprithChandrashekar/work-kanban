@@ -56,7 +56,7 @@ async function run(label, cards, cfg, waitSweep) {
     const times = [];
     for (let i = 0; i < 5; i++) {
       const cur = WorkKanban.board().cards.find(x => x.id === c.id), t = performance.now();
-      WorkKanban.applyUpdate({ from: cur.who, contract: 4, cards: [{ id: cur.id, base: cur.updatedAt, addSteps: ['Extra step ' + i] }] });
+      WorkKanban.applyUpdate({ from: cur.who, contract: 5, cards: [{ id: cur.id, base: cur.updatedAt, addSteps: ['Extra step ' + i] }] });
       await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
       times.push(performance.now() - t); await new Promise(r => setTimeout(r, 250));
     }
@@ -67,7 +67,7 @@ async function run(label, cards, cfg, waitSweep) {
     const tb = performance.now();
     for (const id of ids) {
       const cur = WorkKanban.board().cards.find(x => x.id === id);
-      WorkKanban.applyUpdate({ from: cur.who, contract: 4, cards: [{ id, base: cur.updatedAt, status: cur.status === 'doing' ? 'next' : 'doing', addSteps: ['Burst step'] }] });
+      WorkKanban.applyUpdate({ from: cur.who, contract: 5, cards: [{ id, base: cur.updatedAt, status: cur.status === 'doing' ? 'next' : 'doing', addSteps: ['Burst step'] }] });
     }
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
     const burstMs = Math.round(performance.now() - tb), burstOk = WorkKanban.board().cards.filter(x => ids.includes(x.id) && x.steps.some(s => s.t === 'Burst step')).length;

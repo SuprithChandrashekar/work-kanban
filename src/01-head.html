@@ -539,6 +539,33 @@ table.perf td:nth-child(n+3):not(:last-child){font-variant-numeric:tabular-nums}
 .spc-svg{display:block;width:100%;height:auto;overflow:visible}
 .spc .hint{margin-top:6px}
 .spc-now{margin:0 0 10px;padding:8px 10px;border-radius:calc(8px*var(--rs));background:var(--crit-soft);color:var(--crit);font:600 12.5px/1.4 var(--body)}
+/* A sideways swipe on a touchpad scrolls the board, wherever the pointer is. A lane still keeps an up and down
+   scroll to itself. The selector is its own, so it holds in every look. */
+.board .col-list{overscroll-behavior:auto contain}
+/* steps: a grip to drag, words to click */
+.step .grip{flex:none;width:20px;height:28px;margin:0 -4px 0 -4px;border:0;background:none;color:var(--ink-3);display:grid;place-items:center;cursor:grab;touch-action:none;border-radius:calc(6px*var(--rs));opacity:.55}
+.step .grip svg{fill:currentColor;stroke:none}
+.step:hover .grip,.step .grip:focus-visible{opacity:1}
+.step .grip:active{cursor:grabbing}
+.step .st-t{cursor:text}
+.step .st-in{flex:1;min-width:0;height:28px;padding:2px 8px;font:400 14px/1.35 var(--body)}
+.steps.sorting .step{transition:transform .14s ease}
+.steps.sorting .step.dragging{transition:none;position:relative;z-index:3;box-shadow:0 8px 22px -8px rgba(0,0,0,.45);border-color:var(--accent,var(--line-2))}
+.steps.sorting{user-select:none}
+/* tidy: who rewrote the card, the other version, the swap */
+.sec.tidy{padding:10px 12px;border:1px solid var(--line);border-radius:calc(8px*var(--rs));background:var(--surface)}
+.tidy-h{display:flex;align-items:flex-start;gap:8px;font:500 13px/1.4 var(--body);color:var(--ink)}
+.tidy-i{flex:none;display:grid;place-items:center;width:20px;height:20px;color:var(--accent-ink,var(--ink-2))}
+.tidy-d{margin-top:8px}
+.tidy-d summary{cursor:pointer;font:500 12px/1.4 var(--body);color:var(--ink-2)}
+.tidy-o{margin-top:6px;padding:8px 10px;border-left:2px solid var(--line-2);font:400 13px/1.45 var(--body);color:var(--ink-2);overflow-wrap:anywhere}
+.tidy-o b{display:block;color:var(--ink);font-weight:600}
+.tidy-o p{margin:4px 0 0;white-space:pre-wrap}
+.tidy-o ol{margin:6px 0 0;padding-left:20px}
+.sec.tidy .acts{margin-top:8px}
+.style-l{margin:6px 0 0;padding-left:18px;font:400 13px/1.5 var(--body);color:var(--ink-2)}
+#set-tidy-sec .fld{margin-top:14px}#set-tidy-sec .acts{margin-top:8px}
+#rv-tidy .tidy-d{margin:0 0 10px}
 </style>
 <!--LOOKS-->
 </head>

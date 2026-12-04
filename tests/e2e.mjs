@@ -1104,8 +1104,8 @@ try {
   ok(ct.changes[0].rev === ct.rev && ct.changes.every((c, i, a) => c.changed.length >= 1 && (!i || c.rev === a[i - 1].rev - 1)), 'every version has a change note written for helpers');
   ok(ct.board === JSON.parse(fs.readFileSync(path.join(here, '..', 'package.json'), 'utf8')).version, 'the contract names the board version in package.json');
   ok(new RegExp('^CONTRACT_REV = ' + ct.rev + '$', 'm').test(fs.readFileSync(path.join(here, '..', 'mcp', 'work_kanban_mcp.py'), 'utf8')), 'the MCP server carries the same version');
-  ok(ct.steps.length === 11 && ct.rules.length === 11 && ct.moves.length === 7 && ct.outcomes.length === 6 && ct.outcomes.some(o => o.outcome === 'refused'), 'the contract holds the steps, the rules, the moves and every result outcome');
-  ok(ct.withThePerson.length === 10 && ct.whenTheCardChanges.length === 9 && !!ct.handBack && ct.cardFields.some(f => f.field === 'back') && ct.never.includes('back') && ct.withOtherAgents.length === 7 && ct.beforeYouSave.length === 6 && ct.timing.seconds.resultWait === 20 && ct.timing.seconds.quietAfter === 1800, 'and working with the person, a card that changes, other agents, the check before saving and timing');
+  ok(ct.steps.length === 11 && ct.rules.length === 11 && ct.moves.length === 8 && ct.moves.some(m => m.do === 'tidy' && m.template === 'tidy') && ct.outcomes.length === 6 && ct.outcomes.some(o => o.outcome === 'refused'), 'the contract holds the steps, the rules, the moves and every result outcome');
+  ok(ct.withThePerson.length === 10 && ct.whenTheCardChanges.length === 10 && !!ct.handBack && ct.tidy.standard.length === 10 && ct.cardFields.some(f => f.field === 'back') && ct.never.includes('back') && ct.withOtherAgents.length === 7 && ct.beforeYouSave.length === 6 && ct.timing.seconds.resultWait === 20 && ct.timing.seconds.quietAfter === 1800, 'and working with the person, a card that changes, other agents, the check before saving and timing');
   ok(ct.cardFields.find(f => f.field === 'owner').writtenBy === 'the person' && ct.never.includes('title') && ct.limits.linksPerCard === 20 && Object.keys(ct.lists).length === 7 && ct.templates.take.contract === ct.rev, 'it says who writes each field, the limits, the lists and the shape of every ready file');
   ok(/^[\x20-\x7e]*$/.test(JSON.stringify(ct)), 'in plain ASCII, so a weak model can copy it exactly');
   await own(page, [WEEK, ROOT], 'ai');
@@ -1116,29 +1116,29 @@ try {
     'AGENTS.md has the new sections, with the steps first and the change list last');
   // a helper that learned older instructions
   let r = await apply({ from: 'Atlas', cards: [{ id: root.id, base: root.updatedAt, who: 'Atlas', status: 'doing' }] });
-  ok(r.report.outcome === 'applied' && r.report.contract.yours === null && r.report.contract.current === ct.rev && r.report.contract.changed.some(t => t.startsWith('Version 2: ')) && r.report.contract.changed.some(t => t.startsWith('Version 3: ')) && r.report.contract.changed.some(t => t.startsWith('Version 4: ')) && r.report.notes.some(n => n.includes('Put "contract": ' + ct.rev)) && r.report.next.startsWith('First read "contract.changed"'),
+  ok(r.report.outcome === 'applied' && r.report.contract.yours === null && r.report.contract.current === ct.rev && r.report.contract.changed.some(t => t.startsWith('Version 2: ')) && r.report.contract.changed.some(t => t.startsWith('Version 3: ')) && r.report.contract.changed.some(t => t.startsWith('Version 4: ')) && r.report.contract.changed.some(t => t.startsWith('Version 5: ')) && r.report.notes.some(n => n.includes('Put "contract": ' + ct.rev)) && r.report.next.startsWith('First read "contract.changed"'),
     'a file with no version still applies, and its result says what changed since the first version');
   r = await apply({ from: 'Atlas', activity: [{ state: 'working', card: root.id, step: 'Reading the card' }] });
   ok(!r.report.contract.changed && r.report.notes.length === 0 && !r.report.next.startsWith('First read'), 'it is told once, not with every file');
   r = await apply({ from: 'Vega', contract: 2, activity: [{ state: 'idle' }] });
-  ok(r.report.contract.yours === 2 && r.report.contract.changed.length >= 5 && r.report.contract.changed.every(t => /^Version [34]: /.test(t)) && r.report.contract.changed.some(t => t.startsWith('Version 4: ')), 'a helper on version 2 gets only what changed since');
+  ok(r.report.contract.yours === 2 && r.report.contract.changed.length >= 5 && r.report.contract.changed.every(t => /^Version [345]: /.test(t)) && r.report.contract.changed.some(t => t.startsWith('Version 5: ')), 'a helper on version 2 gets only what changed since');
   r = await apply({ from: 'Orion', contract: 1, activity: [{ state: 'idle' }] });
-  ok(['2', '3', '4'].every(v => r.report.contract.changed.some(t => t.startsWith('Version ' + v + ': '))), 'a helper on version 1 gets every list since');
+  ok(['2', '3', '4', '5'].every(v => r.report.contract.changed.some(t => t.startsWith('Version ' + v + ': '))), 'a helper on version 1 gets every list since');
   bd = await board();
-  ok(['Atlas', 'Vega', 'Orion'].every(n => bd.forHelpers.contract.behind.includes(n)) && bd.forHelpers.contract.changed.length >= 5 && bd.forHelpers.check.questions.length === 13 && bd.forHelpers.check.answeredBy.length === 0,
+  ok(['Atlas', 'Vega', 'Orion'].every(n => bd.forHelpers.contract.behind.includes(n)) && bd.forHelpers.contract.changed.length >= 5 && bd.forHelpers.check.questions.length === 15 && bd.forHelpers.check.answeredBy.length === 0,
     'while helpers are behind, board.json carries the change list and the check');
   r = await apply({ from: 'Atlas', contract: ct.rev, activity: [{ state: 'working', card: root.id, step: 'Reading the card' }] });
   bd = await board();
   ok(!bd.forHelpers.contract.behind.includes('Atlas') && bd.forHelpers.contract.behind.includes('Vega'), 'a file with the current version takes that helper off the list');
   // the check
-  const tpl = bd.forHelpers.check.template, good = ['b', 'b', 'a', 'b', 'c', 'b', 'c', 'a', 'b', 'b', 'a', 'b', 'b'];
+  const tpl = bd.forHelpers.check.template, good = ['b', 'b', 'a', 'b', 'c', 'b', 'c', 'a', 'b', 'b', 'a', 'b', 'b', 'b', 'c'];
   r = await apply(tpl);
   ok(r.checked === 0 && r.report.notes.some(n => n.includes('Your check answers have no name')), 'the check template sent back as it is counts for nobody');
   r = await apply({ ...tpl, from: 'Vega', checkAnswers: [{ rev: ct.rev, answers: good.map((x, i) => i === 3 ? 'a' : i === 9 ? 'LETTER FOR QUESTION 10' : i === 8 ? 'B) my name and my words' : x) }] });
-  ok(r.checked === 1 && /11 of 13 right/.test(r.report.applied[0].change) && r.report.notes.length === 2 && r.report.notes[0].startsWith('Check question 4: you answered a. The answer is b. Answer one pathway step at a time')
+  ok(r.checked === 1 && /13 of 15 right/.test(r.report.applied[0].change) && r.report.notes.length === 2 && r.report.notes[0].startsWith('Check question 4: you answered a. The answer is b. Answer one pathway step at a time')
     && r.report.notes[1].startsWith('Check question 10: you gave no letter. The answer is b.'), 'the check is scored, and each miss is answered with its rule');
-  r = await apply({ from: 'Atlas', contract: ct.rev, check: { answers: 'b b a b c b c a b b a b b' } });
-  ok(/13 of 13 right/.test(r.report.applied[0].change) && r.report.notes.length === 0 && r.report.repaired.some(x => x.includes('"check" as "checkAnswers"')), 'letters in one line under the name "check" are read too');
+  r = await apply({ from: 'Atlas', contract: ct.rev, check: { answers: 'b b a b c b c a b b a b b b c' } });
+  ok(/15 of 15 right/.test(r.report.applied[0].change) && r.report.notes.length === 0 && r.report.repaired.some(x => x.includes('"check" as "checkAnswers"')), 'letters in one line under the name "check" are read too');
   r = await apply({ from: 'Orion', contract: ct.rev, checkAnswers: [{ rev: 1, answers: good }] });
   ok(r.checked === 0 && r.report.notes.some(n => n.includes('That check was for version 1')), 'answers to an older check are not counted');
   bd = await board();
@@ -1156,17 +1156,17 @@ try {
   ok(wk.forHelpers.do === 'take' && wk.forHelpers.say.includes('The person gave this card to Vega'), 'a card named for a helper and still in Up next asks to be taken first');
   r = await apply(JSON.parse(JSON.stringify(wk.forHelpers.templates.take).replaceAll('YOUR NAME', 'Vega')));
   wk = await cardOf(WEEK);
-  ok(wk.status === 'doing' && wk.forHelpers.do === 'brief' && !!wk.track.k, 'taking it moves it to In progress and starts the clock');
+  ok(wk.status === 'doing' && wk.forHelpers.do === 'tidy' && !!wk.forHelpers.templates.tidy && !!wk.track.k, 'taking it moves it to In progress, starts the clock, and asks for a tidy before the brief');
   for (const lane of ['later', 'waiting', 'inbox']) {
     await patch(WEEK, { status: lane }); await page.waitForTimeout(120); wk = await cardOf(WEEK);
     ok(wk.forHelpers.do === 'wait' && wk.forHelpers.say.includes('parked') && (await board()).forHelpers.held.Vega[0].do === 'wait', 'a card the person parks in ' + lane + ' tells its helper to wait');
   }
   await patch(WEEK, { status: 'doing' }); await page.waitForTimeout(120);
-  ok((await cardOf(WEEK)).forHelpers.do === 'brief', 'moved back to In progress, the work goes on where it was');
+  ok((await cardOf(WEEK)).forHelpers.do === 'tidy', 'moved back to In progress, the work goes on where it was');
   // the one place it shows on screen
   await page.click('#ai-btn'); await page.waitForSelector('#panel.open'); await page.click('#ai-jobs .mv[data-job="hello"]'); await page.waitForTimeout(200);
   const rows = await page.locator('#ai-contract').textContent();
-  ok(rows.includes('Vega') && rows.includes('On version ' + ct.rev) && rows.includes('check 11 of 13') && rows.includes('Missed: Answer one pathway step at a time') && rows.includes('Atlas') && rows.includes('check 13 of 13'),
+  ok(rows.includes('Vega') && rows.includes('On version ' + ct.rev) && rows.includes('check 13 of 15') && rows.includes('Missed: Answer one pathway step at a time') && rows.includes('Atlas') && rows.includes('check 15 of 15'),
     'Test the assistant shows each helper\'s version, its check and the rules it missed');
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
   // a link typed without Enter is left alone until the person acts
@@ -1190,7 +1190,7 @@ try {
   const fill = (o, name) => JSON.parse(JSON.stringify(o).replaceAll('YOUR NAME', name));
   let bd = await board();
   ok(Object.keys(bd)[0] === 'forHelpers' && bd.forHelpers.steps.length >= 10 && bd.forHelpers.rules.length >= 8, 'board.json starts with the steps and rules for helpers');
-  ok(bd.forHelpers.steps[0].startsWith('1. Read board.json') && bd.forHelpers.rules.some(r => r.includes('Never change "title", "note", "owner" or "context"')), 'in short numbered sentences');
+  ok(bd.forHelpers.steps[0].startsWith('1. Read board.json') && bd.forHelpers.rules.some(r => r.includes('Never send "title", "note", "owner" or "context"') && r.includes('"tidy" template')), 'in short numbered sentences');
   ok(Array.isArray(bd.forHelpers.open) && bd.forHelpers.areas.length === 8 && bd.forHelpers.lanes.doing, 'it lists the open cards, the areas and the lanes');
   const root = bd.cards.find(c => c.title === ROOT);
   ok(root.forHelpers && typeof root.forHelpers.state === 'string', 'every card says what a helper may do with it');
@@ -1638,7 +1638,7 @@ try {
   wk = await cardOf(WEEK);
   r = await apply(JSON.parse(JSON.stringify(wk.forHelpers.templates.take).replaceAll('YOUR NAME', 'Vega')));
   wk = await cardOf(WEEK);
-  ok(wk.status === 'doing' && wk.forHelpers.do === 'brief' && !!wk.track.k && r.report.contract.yours === r.report.contract.current, 'the take template moves the card to In progress, and its file carries the instructions version');
+  ok(wk.status === 'doing' && wk.forHelpers.do === 'tidy' && !!wk.track.k && r.report.contract.yours === r.report.contract.current, 'the take template moves the card to In progress, and its file carries the instructions version');
   r = await apply({ from: 'Vega', cards: [{ id: wk.id, noteBy: 'Vega', addNote: 'Goal: Send the weekly status report to the team by 2026-12-04.\nDone when:\n- The report is sent\n- Every area has a line' }] });
   wk = await cardOf(WEEK);
   ok(wk.forHelpers.do === 'packet' && wk.forHelpers.packet.step === 'Define done' && wk.forHelpers.templates.stepAnswer.stepAnswers[0].token === wk.forHelpers.packet.token && !!wk.track.b, 'after the brief, Vega gets the first pathway step with a ready template');
@@ -2014,7 +2014,7 @@ try {
   const fill = t => JSON.parse(JSON.stringify(t).replaceAll('YOUR NAME', 'Atlas'));
   let a = await card('hbatlas01');
   const T = a.fh.templates;
-  ok(T.question.cards[0].handBack === 'need' && T.blocked.cards[0].handBack === 'need' && T.finish.cards[0].handBack === 'done' && T.handBackNeed.cards[0].handBack.why === 'need' && T.handBackDone.cards[0].handBack.why === 'done' && T.handBackNeed.contract === 4,
+  ok(T.question.cards[0].handBack === 'need' && T.blocked.cards[0].handBack === 'need' && T.finish.cards[0].handBack === 'done' && T.handBackNeed.cards[0].handBack.why === 'need' && T.handBackDone.cards[0].handBack.why === 'done' && T.handBackNeed.contract === 5,
     'the question, blocked and finish templates hand the card back, and two new templates do it alone');
   // a question with handBack
   const q = fill(T.question); q.cards[0].addNote = 'Question: Test lot A or lot B first?\nOptions:\n- Lot A\n- Lot B\nRecommendation: Lot A, it failed more.\nDefault: Lot A on 2026-12-05.';

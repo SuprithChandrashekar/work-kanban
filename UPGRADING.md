@@ -1,6 +1,6 @@
 # Upgrading
 
-From 2.0, the move to 2.1 is one file and takes a minute. [From 2.0 to 2.1](#from-20-to-21) covers it.
+From 2.0 or 2.1, the move to 2.2 is one file and takes a minute. [From 2.1 to 2.2](#from-21-to-22) covers it. From 2.0, read [From 2.0 to 2.1](#from-20-to-21) too: one file swap does both.
 
 The rest of this guide moves a board from any 1.x release to 2.x without losing a card. Its steps name 2.0, and they are the same for 2.1. It takes about ten minutes. Every step below was run on real boards: each release from 1.1.0 to 1.5.0, and the 1.6 build, was filled with cards in Chrome and then replaced by 2.0. Every card, step, agent note, folder, file list, due date, value and owner came through, with no script errors. "How this guide was tested" at the end has the details.
 
@@ -9,6 +9,7 @@ The rest of this guide moves a board from any 1.x release to 2.x without losing 
 ## Contents
 
 - [The short version](#the-short-version)
+- [From 2.1 to 2.2](#from-21-to-22)
 - [From 2.0 to 2.1](#from-20-to-21)
 - [Which version you have](#which-version-you-have)
 - [What carries over](#what-carries-over)
@@ -31,6 +32,29 @@ The rest of this guide moves a board from any 1.x release to 2.x without losing 
 6. Replace `mcp/work_kanban_mcp.py` too, if you use it, and restart the client.
 
 The rest of this page explains each step and what to do when something does not match.
+
+## From 2.1 to 2.2
+
+This one is a file swap too.
+
+1. Close every tab of the board.
+2. Put the 2.2 `index.html` where the old one was. If you use the MCP server, replace `mcp/work_kanban_mcp.py` too and restart the client.
+3. Open it in the same browser.
+
+What changes:
+
+- Helpers' instructions go to version 5. A helper on version 4 keeps working. Its next answer lists what changed, and the cards it takes ask it to tidy first.
+- The board saves the cards exactly as 2.1 left them, as a backup named "before the upgrade".
+- On first open it reads the cards you wrote with two steps or more, to learn how you lay out steps. Settings, Tidy and steps, shows what it learned.
+- Tidy is on. To see each tidy before it lands, choose Ask me first in Settings, Tidy and steps. To keep helpers off your words, choose Leave my words.
+- Cards already in progress, briefed or with a ticked step are not tidied. Only cards a helper starts after the upgrade are.
+- Until you replace the MCP server, its helpers skip the tidy and go straight to their brief.
+
+### Going back to 2.1
+
+Put the 2.1 `index.html` back and open it. Every card is there, tidied cards with their tidied words. 2.1 does not know the tidy record, so it shows no See my words, and its first save drops the record. Your work in 2.1 is kept as normal.
+
+Back in 2.2 in the same browser, the board puts each record back from its own copy and a notice says how many. The cards as 2.1 left them are kept as a backup first.
 
 ## From 2.0 to 2.1
 
@@ -67,8 +91,9 @@ A 1.x board does not print its version. Look for these signs, newest first.
 
 | You see | Version |
 | --- | --- |
-| A section named "Backups and storage" in Settings | 2.1. Nothing to do. |
-| A gem button in the top bar, and no "Backups and storage" in Settings | 2.0. See [From 2.0 to 2.1](#from-20-to-21). |
+| A section named "Tidy and steps" in Settings | 2.2. Nothing to do. |
+| A section named "Backups and storage" in Settings, and no "Tidy and steps" | 2.1. See [From 2.1 to 2.2](#from-21-to-22). |
+| A gem button in the top bar, and no "Backups and storage" in Settings | 2.0. See [From 2.1 to 2.2](#from-21-to-22) and [From 2.0 to 2.1](#from-20-to-21). |
 | A moon and sun button in the top bar, no gem button | 1.6 |
 | "Instructions for helpers" in Settings, no moon and sun button | 1.5 |
 | An "Agent notes" box when you open a card, nothing called "Instructions for helpers" | 1.4 |
@@ -213,10 +238,10 @@ A helper written for 1.x keeps working. Nobody has to rewrite it on the day you 
 
 - Its next result in `results/` lists what changed since the version it was written for, one sentence each. It is told once.
 - `board.json` carries the same list at the top while any helper seen in the last 7 days is behind.
-- Once, the board asks it 13 short questions about the new rules. Each wrong answer comes back with the rule. Work never waits on the check.
+- Once, the board asks it 15 short questions about the new rules. Each wrong answer comes back with the rule. Work never waits on the check.
 - A change to a card you own is refused, and the result says why. Hand the card over and the next change goes through.
 - A question, blocked or finish note now hands the card back to you. The helper's result tells it to send nothing more for that card until you hand it back.
-- The ready templates in `board.json` carry `"contract": 4`. A helper that copies them needs no other change.
+- The ready templates in `board.json` carry `"contract": 5`. A helper that copies them needs no other change.
 
 Two lines are worth adding to each helper's own instructions, so it keeps up with later versions on its own:
 
@@ -233,7 +258,7 @@ Test the assistant shows, for each helper, the version it writes from, its check
 | --- | --- |
 | The board is empty, or shows only the sample cards | The page opened in another browser, another profile, or from another web address than before. Close it without adding cards. Open the file the way you opened the old one. If the cards still do not show, use Import and merge with your export. |
 | The cards are there but a recent change is missing | An old tab was still open and saved over it. Close every old tab. 2.1 puts back the fields a 1.x board drops. For anything else, open Settings, Backups and storage, and restore the newest backup from before the change. |
-| A notice says an older copy of the board saved over some cards | A 1.x tab or file saved the cards. The board has already put back what it dropped, and kept the cards as the old board left them as a backup. Close the old tab and press Got it. |
+| A notice says an older copy of the board saved over some cards | A 1.x tab or file saved the cards, or a 2.0 or 2.1 one saved over tidied cards. The board has already put back what it dropped, and kept the cards as the old board left them as a backup. Close the old tab and press Got it. |
 | A notice says a newer version of the board saved this data | The file you opened is older than the one that last saved. It shows the cards and saves nothing, so nothing is written over. Open the newer `index.html`. |
 | Old cards are missing from the Done lane | The lane draws its newest 30. Press "Show more" under them. Cards done more than 30 days ago are in the archive, one row lower. |
 | A notice says changes from outside need your decision | Those were waiting in the old board too. Open Review and decide each one. The hand-over notice comes after. |
@@ -288,5 +313,6 @@ The export does not carry Settings, the look, sounds, the activity log, the by-h
 - For 2.1, `tests/safety.mjs` runs the real 1.5.0 board against the current one in the same browser profile, once after a close and once side by side. Every field 1.5 dropped came back, the change 1.5 made on purpose stayed, and the notice showed.
 - The same suite runs the real 2.0.0 board the same two ways, with two links removed and the notes for the assistant cleared in 2.0. The current build put nothing back and showed no notice.
 - A 2.1 export with archived cards was imported into 2.0.0 in a new profile. Every card arrived.
+- For 2.2, the same suite runs the 2.1 board from its commit in the repo, and the real 2.0.0 board, over a tidied card: once after a close and once side by side. Each saved the card without its tidy record. The current build put the record back, kept the card each old board added, and showed the notice. An ordinary upgrade from 2.1 was quiet.
 
 Things not tested here: Firefox and Safari, a folder picked by a person in a visible browser, and helpers built by other people. The README's Limits section covers the browsers the board supports.

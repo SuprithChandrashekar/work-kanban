@@ -3,10 +3,10 @@
    Every outside change takes one path: a manual import, a file in the linked folder's inbox, or an add-on calling
    WorkKanban.applyUpdate(). planUpdate() works out what would change without touching the board. applyPlan() applies it.
    A change to a card you edited after the outside copy was made is a conflict. It is never applied without you. */
-const PATCH_FIELDS=['title','note','status','area','type','owner','who','due','value','steps','url','src','links','context','mesh','doneAt','xp','queue','folder','files'];
-const FIELD_NAMES={folder:'folder',files:'files',title:'title',note:'description',status:'lane',area:'area',type:'type',owner:'owner',who:'next step with',due:'due date',value:'value',steps:'steps',url:'links',links:'links',context:'notes for the assistant',mesh:'pathway results'};
+const PATCH_FIELDS=['title','note','status','area','type','owner','who','due','value','steps','url','src','links','context','mesh','doneAt','xp','queue','folder','files','tidy'];
+const FIELD_NAMES={folder:'folder',files:'files',title:'title',note:'description',status:'lane',area:'area',type:'type',owner:'owner',who:'next step with',due:'due date',value:'value',steps:'steps',url:'links',links:'links',context:'notes for the assistant',mesh:'pathway results',tidy:'tidy record'};
 /* Fields only the person changes. A helper's value for one of these is left out and named in its result. */
-const PERSON_ONLY={owner:'Only the person sets the owner.',title:'Only the person changes a title.',context:'Notes for the assistant are the person\'s. Read them, never write them.'};
+const PERSON_ONLY={owner:'Only the person sets the owner.',title:'A title changes only through "tidy", once, when "do" says so.',context:'Notes for the assistant are the person\'s. Read them, never write them.'};
 function fieldNames(keys){const out=[...new Set(keys.map(k=>FIELD_NAMES[k]).filter(Boolean))];return out.length?out.join(', '):'details';}
 const ACT_STATES={'working':'working','step-done':'step','blocked':'blocked','idle':'idle'};
 function okTime(v){const t=typeof v==='string'?Date.parse(v):NaN;return!isNaN(t)&&t<Date.now()+300000?new Date(t).toISOString():new Date().toISOString();}
@@ -22,7 +22,7 @@ function planUpdate(o,opt){
   if(from&&isPlaceholder(from)){warns.push({card:'',text:'"from" says "'+from+'". Write your own name there.'});from='';}
   const plan={src:opt.src||'import',label:String(opt.label||'').slice(0,120),from,replace:!!opt.replace,unit:'',
     areas:[],add:[],upd:[],conf:[],skip:0,same:0,lost:0,bad:0,drop:0,gone:0,stale:0,replies:[],acts:[],anotes:[],rewrites:[],srcs:[],
-    refused:[],answers:[],teams:[],unblocks:[],links:[],tests:[],checks:[],backs:[],warn:warns,fixed,copy,contract:null};
+    refused:[],answers:[],teams:[],unblocks:[],links:[],tests:[],checks:[],backs:[],tidies:[],warn:warns,fixed,copy,contract:null};
   /* Which instructions the helper worked from: the number its template carried. A copy of board.json carries its own. */
   {const cv=o.contract!=null?(typeof o.contract==='object'?o.contract.rev:o.contract):copy&&o.forHelpers&&o.forHelpers.contract?o.forHelpers.contract.rev:null;
     if(cv!=null&&Number.isFinite(+cv)&&+cv>=0&&+cv<1e6)plan.contract=Math.floor(+cv);}
@@ -88,7 +88,7 @@ function planUpdate(o,opt){
       if(Array.isArray(data.steps))data.steps=data.steps.map(s=>({t:s.t,d:!!s.d}));
       if(Array.isArray(d.addLinks))data.links=[...(Array.isArray(d.links)?d.links:typeof d.url==='string'&&d.url?[d.url]:[]),...d.addLinks];
       if(Array.isArray(d.team))data.team=d.team.map(x=>({...x,by:nameOf(d.noteBy)||by,t:now}));
-      if(helper){delete data.context;delete data.blockers;delete data.track;
+      if(helper){delete data.context;delete data.blockers;delete data.track;delete data.tidy;
         if(!has(d,'owner')&&typeof d.who==='string'&&d.who)data.owner='ai';}
       delete data.forHelpers;delete data.noteShape;delete data.addLinks;delete data.unblock;if(helper&&!data.agent)delete data.sources;
       plan.add.push({id:id||newId(),data});
@@ -98,6 +98,16 @@ function planUpdate(o,opt){
        or with the "hold" setting they wait for the person. Nothing a helper sends sets the owner. */
     const gateMode=helper&&cur.owner==='you'?(CFG.guard==='hold'?'hold':'refuse'):'',gateBy=nameOf(d.noteBy)||by||'A helper';
     const gate=gateMode==='hold'?gateBy+' sent a change to a card you own. You decide.':'';let tried=false;
+    /* Tidy: the one way a helper rewords a title and a description. It is taken out here and held to the standard below. */
+    /* A helper that sends a new title together with a new description means a tidy, even when it did not say so.
+       It is read as one, with the steps it sent or the steps the card has, and held to the same standard. */
+    if(helper&&d.tidy==null&&CFG.tidy!=='off'&&cur.owner!=='you'&&!(cur.tidy&&cur.tidy.st!=='try')&&typeof d.title==='string'&&d.title.trim()&&d.title.trim()!==cur.title
+      &&typeof d.note==='string'&&d.note.trim()&&d.note.trim()!==cur.note.trim()&&!d.note.trim().startsWith(cur.note.trim()||'\u0000')){
+      d.tidy={title:d.title,description:d.note,steps:Array.isArray(d.steps)?d.steps.map(s=>s.t):[...cur.steps.map(s=>s.t),...(Array.isArray(d.addSteps)?d.addSteps:[])]};
+      delete d.title;delete d.note;delete d.steps;delete d.addSteps;
+      fixed.push('read your new title and description as a tidy. Use the tidy template for that');
+    }
+    let tidyV=null;if(helper&&d.tidy!=null){tidyV=d.tidy;tried=true;}if(helper)delete d.tidy;
     if(helper){
       for(const k in PERSON_ONLY)if(has(d,k)){if(k==='context'||String(d[k])!==String(cur[k]))warn(cur.title,PERSON_ONLY[k]+' "'+k+'" was left out.');delete d[k];}
       delete d.blockers;delete d.track;
@@ -171,12 +181,13 @@ function planUpdate(o,opt){
       continue;
     }
     for(const x of notes)plan.anotes.push({id,title:cur.title,by:x.by,text:x.text,t:x.t,ok:gate?false:x.ok,shape:x.shape,flags:x.flags,srcs:x.srcs,...(gate?{why:gate}:{})});
+    if(tidyV!=null)tidyPlan(plan,cur,tidyV,{by:nb,from:by,warn,fixed,base:typeof d.base==='string'?d.base:null,inAt:typeof d.updatedAt==='string'?d.updatedAt.slice(0,40):'',gate});
     if(!helper&&Array.isArray(d.sources)&&d.sources.length){const add=d.sources.filter(s=>!(cur.sources||[]).some(y=>y.id===s.id));if(add.length)plan.srcs.push({id,recs:add});}
     if(!helper){dd={...dd};delete dd.sources;delete dd.noteWas;}
     if(rewrite)plan.rewrites.push(rewrite);
     delete dd.forHelpers;
     const patch=patchOf(dd,cur,mapArea,helper?(nameOf(d.noteBy)||by||'Helper'):by,helper);
-    if(!Object.keys(patch).length){if(!notes.length&&!rewrite)plan.same++;continue;}
+    if(!Object.keys(patch).length){if(!notes.length&&!rewrite&&tidyV==null)plan.same++;continue;}
     const base=typeof d.base==='string'?d.base:null,inAt=typeof d.updatedAt==='string'?d.updatedAt.slice(0,40):'',mine=cur.updatedAt||'';
     /* A stale card in a copy of board.json shows the person's newer edits as differences. It is left out, not held. */
     if(copy&&base===null&&inAt&&inAt<mine&&!(cur.ext&&cur.ext.at===mine&&sameName(cur.ext.by,by))){plan.stale++;keepBack();continue;}
@@ -341,6 +352,7 @@ function trackMoves(b,a){
     else if(a.status==='doing'&&b.status!=='doing'&&!tk.k&&a.owner!=='you')tk.k=now;
   }
   if(a.status==='done'&&b.status!=='done'&&(tk.h||tk.k))tk.f=now;
+  if(a.status==='done'&&b.status!=='done')styleDone(a);
   if(JSON.stringify(tk)!==JSON.stringify(a.track))S.cards.set(a.id,{...S.cards.get(a.id),track:tk});
   /* A finished card, or one the person took back, has no open blockers left. */
   if(a.status==='done'&&b.status!=='done')clearBlockers(a.id,'','card finished',['all']);
@@ -362,7 +374,7 @@ function keepMine(u){
 }
 function applyPlan(plan,opt){
   opt=opt||{};
-  const by=plan.src==='import'?'':(plan.from||'helper'),choice=opt.choices||new Map(),res={added:0,updated:0,held:0,filed:0,kept:0,notes:0,refused:(plan.refused||[]).length,answered:0,tested:0,checked:0};
+  const by=plan.src==='import'?'':(plan.from||'helper'),choice=opt.choices||new Map(),res={added:0,updated:0,held:0,filed:0,kept:0,notes:0,refused:(plan.refused||[]).length,answered:0,tested:0,checked:0,tidied:0};
   const live=plan.src!=='import';
   const areasBefore=CFG.areas.length;
   if(plan.replace){
@@ -420,9 +432,17 @@ function applyPlan(plan,opt){
     if(opt.auto&&!ch){hold.push({k:'rewrite',id:w.id,title:w.title,note:w.note,inAt:w.inAt,from:by,at});return;}
     if(ch==='theirs'){if(takePatch({id:w.id,patch:{note:w.note},inAt:w.inAt,live},by))res.updated++;}else res.kept++;
   });
+  /* Tidies last: a take in the same file has set the holder by now. One that must wait goes to Review. */
+  for(const t of plan.tidies||[]){
+    if(t.bad){if(live)tidyMiss(t.id,t.by);continue;}
+    const ch=choice.get('t:'+t.id);
+    if(t.hold&&opt.auto&&!ch){hold.push({k:'tidy',id:t.id,title:t.title,to:t.to,inAt:t.inAt,by:t.by,why:t.why||'',from:by,at});continue;}
+    if(t.hold&&ch!=='theirs'){tidyDecline(t);res.kept++;continue;}
+    if(applyTidy(t,live||plan.src==='held'))res.tidied++;
+  }
   for(const x of plan.acts||[]){logAct(x.k,x.id?S.cards.get(x.id):null,x.text,x.by,x.at);if(x.id&&(x.k==='working'||x.k==='step'))clearBlockers(x.id,x.by,'work resumed');}
   /* The same file fed twice must not ask twice. */
-  const same=(x,y)=>x.k===y.k&&x.id===y.id&&(x.k==='conf'?JSON.stringify(x.patch)===JSON.stringify(y.patch):x.k==='anote'?x.text===y.text&&x.by===y.by:x.k==='rewrite'?x.note===y.note:x.text===y.text);
+  const same=(x,y)=>x.k===y.k&&x.id===y.id&&(x.k==='conf'?JSON.stringify(x.patch)===JSON.stringify(y.patch):x.k==='anote'?x.text===y.text&&x.by===y.by:x.k==='rewrite'?x.note===y.note:x.k==='tidy'?JSON.stringify(x.to)===JSON.stringify(y.to):x.text===y.text);
   const fresh=hold.filter(x=>!S.held.some(y=>same(x,y)));
   if(fresh.length){S.held=[...S.held,...fresh].slice(-100);saveHeld();}
   res.held=hold.length;
@@ -467,7 +487,7 @@ function addAgent(id,e,srcs){
 function saveHeld(){store.write(KEY.held,S.held);paintHeld();}
 function loadHeld(){
   const raw=store.read(KEY.held);
-  S.held=Array.isArray(raw)?raw.filter(x=>x&&typeof x==='object'&&['conf','reply','anote','rewrite'].includes(x.k)&&okId(x.id)).slice(-100):[];
+  S.held=Array.isArray(raw)?raw.filter(x=>x&&typeof x==='object'&&['conf','reply','anote','rewrite','tidy'].includes(x.k)&&okId(x.id)&&(x.k!=='tidy'||(x.to&&typeof x.to==='object'&&Array.isArray(x.to.steps)))).slice(-100):[];
   paintHeld();
 }
 function paintHeld(){
@@ -477,11 +497,13 @@ function paintHeld(){
 }
 /* Held items reuse the review panel. Their conflict is checked again against the card as it is now. */
 function reviewHeld(){
-  const plan={src:'held',label:'',from:'',replace:false,areas:[],add:[],upd:[],conf:[],backs:[],skip:0,same:0,lost:0,bad:0,drop:0,gone:0,stale:0,replies:[],anotes:[],rewrites:[],srcs:[],warn:[],fixed:[]};
+  const plan={src:'held',label:'',from:'',replace:false,areas:[],add:[],upd:[],conf:[],backs:[],skip:0,same:0,lost:0,bad:0,drop:0,gone:0,stale:0,replies:[],anotes:[],rewrites:[],srcs:[],tidies:[],warn:[],fixed:[]};
   for(const x of S.held){
     const c=S.cards.get(x.id);if(!c)continue;
     if(x.k==='anote')plan.anotes.push({id:x.id,title:c.title,by:String(x.by||'Helper'),text:String(x.text||''),t:String(x.t||''),ok:false,shape:x.shape,flags:Array.isArray(x.flags)?x.flags:undefined,srcs:Array.isArray(x.srcs)?x.srcs:[],...(typeof x.why==='string'?{why:x.why}:{})});
     else if(x.k==='rewrite')plan.rewrites.push({id:x.id,title:c.title,note:String(x.note||''),inAt:String(x.inAt||'')});
+    else if(x.k==='tidy')plan.tidies.push({id:x.id,title:c.title,by:String(x.by||x.from||'Helper').slice(0,40),inAt:String(x.inAt||''),hold:true,why:typeof x.why==='string'?x.why:'',
+      to:{title:String(x.to.title||'').slice(0,300),note:String(x.to.note||'').slice(0,4000),steps:x.to.steps.filter(t=>typeof t==='string'&&t.trim()).map(t=>t.slice(0,300)).slice(0,40)}});
     else if(x.k==='conf')plan.conf.push({id:x.id,title:c.title,patch:x.patch,inAt:x.inAt,fields:typeof x.fields==='string'?x.fields:fieldNames(Object.keys(x.patch||{})),why:typeof x.why==='string'?x.why:'',from:x.from,...(x.fin?{fin:true}:{})});
     else plan.replies.push({id:x.id,st:x.st,title:c.title,text:x.text,ok:false,from:x.from});
   }
@@ -724,6 +746,8 @@ async function readInbox(){
       toast((x.by||plan.from||'A helper')+' needs you on "'+clip(x.title,50)+'"'+(need.length>1?' and '+(need.length-1)+' more':'')+'. It is back with you.',{label:'Open',fn:()=>{if(S.cards.has(x.id))openSheet(x.id);}});}
     else if(fin.length){sfx.done(0);toast('From '+(plan.from||'the inbox')+': finished "'+clip(fin[0].title,60)+'"'+(fin.length>1?' and '+(fin.length-1)+' more':'')+'. It is back with you.');}
     else if((plan.backs||[]).some(x=>backOpen(S.cards.get(x.id)))){const x=plan.backs[0];sfx.add();toast((x.by||plan.from||'A helper')+' is done with "'+clip(x.title,50)+'". It is back with you to check.',{label:'Open',fn:()=>{if(S.cards.has(x.id))openSheet(x.id);}});}
+    else if(res.tidied){const t=(plan.tidies||[]).find(x=>!x.bad&&!x.hold)||plan.tidies[0];sfx.add();
+      toast((t.by||plan.from||'A helper')+' tidied "'+clip(t.title,44)+'"'+(res.tidied>1?' and '+(res.tidied-1)+' more':'')+'. Your own words are kept.',{label:'Open',id:'toast-tidy',fn:()=>{if(S.cards.has(t.id))openSheet(t.id);}});}
     else if(said.length){sfx.add();toast('From '+(plan.from||'the inbox')+': '+said.join(', '));}
   }
   const before=SY.pending.join('|');SY.pending=waiting;
@@ -822,7 +846,7 @@ const LIVE_MS=30*60000;
 let actTimer=0;
 function normAct(e){
   if(!e||typeof e!=='object')return null;
-  const k=typeof e.k==='string'&&/^(claim|start|working|step|stage|done|blocked|idle|note|move|new|hand)$/.test(e.k)?e.k:'';
+  const k=typeof e.k==='string'&&/^(claim|start|working|step|stage|done|blocked|idle|note|move|new|hand|tidy)$/.test(e.k)?e.k:'';
   const t=typeof e.t==='string'?Date.parse(e.t):NaN;
   if(!k||isNaN(t))return null;
   const s=(v,m)=>typeof v==='string'?v.slice(0,m):'';
@@ -860,10 +884,10 @@ function ago(t){
   return s<45?'just now':s<3600?Math.round(s/60)+'m ago':s<86400?Math.round(s/3600)+'h ago':fmtDate(new Date(t));
 }
 function liveShort(e){
-  return{claim:'took it',start:'started',working:e.text||'working',step:'step done',stage:'step done',note:'reported',blocked:'blocked',new:'added it'}[e.k]||'active';
+  return{claim:'took it',start:'started',working:e.text||'working',step:'step done',stage:'step done',note:'reported',blocked:'blocked',new:'added it',tidy:'tidied it'}[e.k]||'active';
 }
 function actLine(e){
   const t=e.text;
   return{claim:'took the card',start:'started',working:t?'is on: '+t:'is working',step:'finished the step: '+t,stage:'finished the pathway step: '+t,
-    done:'finished the card',blocked:'is blocked'+(t?': '+t:''),idle:'is free',note:'reported: '+t,move:'moved it to '+t,new:'added the card',hand:t?'handed the card to '+t:'took the card back',back:t==='done'?'handed the card back, work done':'handed the card back: '+t}[e.k]||e.k;
+    done:'finished the card',blocked:'is blocked'+(t?': '+t:''),idle:'is free',note:'reported: '+t,move:'moved it to '+t,new:'added the card',tidy:'tidied the card: title, description and steps',hand:t?'handed the card to '+t:'took the card back',back:t==='done'?'handed the card back, work done':'handed the card back: '+t}[e.k]||e.k;
 }

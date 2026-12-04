@@ -18,10 +18,10 @@ import os
 import re
 import sys
 
-VERSION = "2.1.0"
+VERSION = "2.2.0"
 # The version of the board's instructions these tools were written for. The board carries the same number as
 # forHelpers.contract.rev in board.json. Raise both together.
-CONTRACT_REV = 4
+CONTRACT_REV = 5
 PROTOCOLS = ["2025-06-18", "2025-03-26", "2024-11-05"]
 STATUSES = ["inbox", "next", "doing", "waiting", "later", "done"]
 LANES = {"inbox": "Inbox", "next": "Up next", "doing": "In progress", "waiting": "Waiting on", "later": "Later", "done": "Done"}
@@ -37,7 +37,8 @@ INSTRUCTIONS = (
     "Changes are applied by the board within about 15 seconds while a board tab is open. A change to a card the person "
     "edited after you read it is held for them to decide, so read again instead of repeating it. Report back on a card "
     "with add_note: it goes to the card's agent notes, which people read but never edit. Only the helper holding the "
-    "card can add one straight away. The card's description belongs to the person, so these tools never change it. "
+    "card can add one straight away. The card's title and description belong to the person. One tool rewords them, "
+    "tidy_card, once, when the card's 'do' is 'tidy', and the board keeps the person's own words. "
     "Never write files into the board folder yourself. These tools write them for you. "
     "Write every note in one shape with labeled lines (brief, update, blocked, question, finish), in professional engineering English, "
     "with a source marker such as [S1] after every number and the matching record in sources. how_to_work lists the rules. "
@@ -54,6 +55,7 @@ TOOL_STEPS = [
     "Call board_status. If it shows 'test', answer it first with answer_test. If it shows 'check', answer it once with answer_check. If it shows 'prompts', answer each one with answer_prompt.",
     "Look at 'yours'. Those are the cards you hold. If you hold none, call take_card with the id of the first card in 'open'. Work on one card at a time.",
     "Call get_card with that id. Read 'context': the person's own notes and links for you. Then read 'do': the one thing to do now. If do is 'take', call take_card with that id.",
+    "If do is 'tidy', call tidy_card once: a title with a verb first, the goal in one sentence, the facts in the person's words as context, the checks as done_when, and the steps. Keep every number, name, date, link and code the person wrote. Lay out the steps the way 'step_style' and 'steps_like' on the card show.",
     "If do is 'brief', call update_card with add_note as a brief: Goal, Done when, Facts, Gaps, Out of scope, each label on its own line.",
     "If do is 'packet', read 'packet' and call answer_step with its token, a summary, items and unknown.",
     "If do is 'work', call report_activity with state 'working' and the step. When it is done, call update_card with tick_steps set to that step's text and add_note as an update: Result, Evidence, Next. Put [S1] after every number and pass the record in sources.",
@@ -65,7 +67,7 @@ TOOL_STEPS = [
 ]
 TOOL_RULES = [
     "Work only on the cards you hold and the one card you take. A card whose owner is 'you' belongs to the person: these tools refuse to change it.",
-    "Never change a card's title, its note or its owner. The note and 'context' are the person's. Report with add_note.",
+    "Never change a card's owner or its 'context'. Reword its title and its note only with tidy_card, once, when do is 'tidy'. Report with add_note.",
     "Never write, edit or delete files in the board folder yourself. These tools write them for you.",
     "Copy ids and tokens exactly from board_status, list_cards or get_card. Do not make up ids.",
     "Lanes for status are only: inbox, next, doing, waiting, later, done.",
@@ -75,6 +77,7 @@ TOOL_RULES = [
     "Hand a card back with hand_back the moment you need the person, and when your work on it is done. Say in ask, in one sentence, what you need or what they should check.",
 ]
 MOVES = {"take": "Nobody holds the card, or the person gave it to you and it is still in Up next. Call take_card.", "answer": "The person asked about this card. Call answer_prompt first.",
+         "tidy": "Put the card into the standard shape before any work. Call tidy_card once with a title, a goal, context, done_when and steps. Keep every number, name, date, link and code the person wrote.",
          "brief": "Call update_card with add_note as a brief.", "packet": "Read 'packet', then call answer_step.",
          "work": "Do the next step on the checklist, then tick it with update_card and report with add_note.",
          "finish": "Every step is done. Call update_card with status 'done' and add_note as a finish. It hands the card back to the person.",
@@ -204,6 +207,10 @@ class Board:
                 nx = str(r.get("next") or "")
                 if r.get("outcome") == "rejected":
                     nx = "Nothing was changed. Read the summary, then call the tool again with the id copied exactly from get_card."
+                elif r.get("outcome") == "nothing changed" and "stopped asking" in nx:
+                    nx = "Your tidy did not meet the standard, and the board has stopped asking for it on this card. Call get_card and do what 'do' says."
+                elif r.get("outcome") == "nothing changed" and "tidy did not meet the standard" in nx:
+                    nx = "Your tidy did not meet the standard, so nothing was changed. Fix each rule that 'notes' names, then call tidy_card once more."
                 elif r.get("outcome") == "nothing changed":
                     nx = "Your change did nothing. Call get_card to check the id and the card as it is now, then pass a field that changes it."
                 elif "in your next file" in nx:
@@ -661,6 +668,21 @@ def t_get_card(b, a):
             c["say"] = MOVES.get(fh.get("do"), "") + " " + str(fh.get("say") or "")
         if isinstance(fh.get("packet"), dict):
             c["packet"] = fh.get("packet")
+        if fh.get("do") == "tidy":
+            # How the person lays out steps, for the layout this helper is about to write.
+            st = (d.get("forHelpers") or {}).get("stepStyle") if isinstance(d.get("forHelpers"), dict) else None
+            if isinstance(st, dict):
+                c["step_style"] = {k: st[k] for k in ("say", "steps", "startsWith", "lessons") if st.get(k)}
+            if isinstance(fh.get("stepsLike"), list) and fh.get("stepsLike"):
+                c["steps_like"] = fh.get("stepsLike")
+            elif isinstance(st, dict) and st.get("examples"):
+                c["steps_like"] = st.get("examples")
+    td = c.pop("tidy", None)
+    if isinstance(td, dict) and td.get("st") == "done":
+        c["tidy"] = {"state": "done", "by": td.get("by", ""), "note": "This card is tidied. 'the_persons_words' is what they wrote before.",
+                     "the_persons_words": {"title": td.get("title", ""), "note": td.get("note", ""), "steps": [x.get("t") for x in (td.get("steps") or []) if isinstance(x, dict)]}}
+    elif isinstance(td, dict) and td.get("st") == "kept":
+        c["tidy"] = {"state": "kept", "note": "The person put their own words back. Do not tidy this card again."}
     who = str(c.get("who") or "")
     bk = c.get("back") if isinstance(c.get("back"), dict) else None
     if back_open(c):
@@ -695,6 +717,12 @@ def t_how_to_work(b, a):
            "hand_back": {"need": "You need something from the person: an answer, a decision, data, access or a check.", "done": "Your work on the card is done, or your part of it is.",
                          "then": "The card becomes the person's. Change nothing on it. When they hand it back, get_card shows their answer in 'answer', 'back' and 'context'."},
            "moves": MOVES,
+           "tidy": {"when": "A card's do is 'tidy': after you take it and before your brief. Once for a card.",
+                    "call": "tidy_card with id, title, goal, context, done_when and steps. The board writes the description from them.",
+                    "standard": ["%s. %s" % (k, v) for k, v in TIDY_RULES],
+                    "keep": "Every number, name, date, link and code the person wrote, exactly as written. The board compares them. A tidy that lost one is not taken, and check_updates names what is missing.",
+                    "steps": "Lay out steps the way the person does. get_card shows 'step_style' and 'steps_like' while do is 'tidy'. Follow 'lessons' first: they are what the person changed in earlier layouts.",
+                    "then": "The board keeps the person's own words on the card. If they put them back, the card shows tidy state 'kept'. Never tidy it again."},
            "how_to_write": {"first": CODE_TOP,
                             "shapes": {k: {"labels": ls, "must_have": need} for k, (ls, need) in SHAPES.items()},
                             "rules": {p + str(i + 1): r for p, lst in CODE.items() for i, r in enumerate(lst)},
@@ -760,6 +788,80 @@ def t_take_card(b, a):
     f = b.write({"cards": [{"id": c["id"], "base": c.get("updatedAt", ""), "who": b.name, "status": "doing"}],
                  "activity": [{"card": c["id"], "state": "working", "step": step}] if step else []})
     return sent(f, {"card": c["id"], "note": "The board marks the card as yours within about 15 seconds. Call get_card next to read it."})
+
+
+# The standard a tidy is held to. The board holds the same numbers and checks every tidy again, facts included.
+TIDY = {"title": 80, "goal_words": 40, "note": 1500, "steps": 15, "step": 140, "lines": 12}
+TIDY_RULES = [
+    ("T1", "The title is there: a verb first, then what the work is about."),
+    ("T2", "The title has %d characters at most." % TIDY["title"]),
+    ("T3", "The title is a sentence, not capitals. No period at the end."),
+    ("D1", "The goal says what the card must achieve, in one sentence of %d words at most." % TIDY["goal_words"]),
+    ("D2", "\"doneWhen\" holds at least one check that shows the work is done."),
+    ("D3", "\"context\" and \"doneWhen\" hold %d lines each at most, one fact or one check on each." % TIDY["lines"]),
+    ("D4", "The whole description is %d characters at most." % TIDY["note"]),
+    ("S1", "There are 1 to %d steps." % TIDY["steps"]),
+    ("S2", "Each step is one action, a verb first, %d characters at most." % TIDY["step"]),
+    ("K1", "Every number, name, date, link and code the person wrote is still there, exactly as written."),
+]
+
+
+def t_tidy_card(b, a):
+    d = b.load()
+    c = b.card(d, text(a.get("id"), 48))
+    refuse_person(c)
+    if c.get("status") == "done":
+        raise Fail("The card is done, so it is not tidied. Leave it.")
+    if c.get("who") and str(c.get("who")).lower() != b.name.lower():
+        raise Fail("%s holds this card. Only the helper in 'who' can tidy it. Leave it." % c.get("who"))
+    td = c.get("tidy") if isinstance(c.get("tidy"), dict) else {}
+    if td.get("st") == "done":
+        raise Fail("This card is already tidied. A card is tidied once only. Call get_card and do what 'do' says.")
+    if td.get("st") == "kept":
+        raise Fail("The person put their own words back on this card. Do not tidy it again. Call get_card and do what 'do' says.")
+    if td.get("st") == "skip":
+        raise Fail("The board no longer asks for a tidy on this card. Call get_card and do what 'do' says.")
+    one = lambda v, n: re.sub(r"\s+", " ", text(v, n))
+    title = re.sub(r"[.:;,]+$", "", one(a.get("title"), 300)).strip()
+    goal = one(a.get("goal"), 600)
+    context = [one(x, 300) for x in str_list(a.get("context"), 40, 300)]
+    done = [one(x, 300) for x in str_list(a.get("done_when"), 40, 300)]
+    steps = []
+    for x in str_list(a.get("steps"), 40, 300):
+        x = one(x, 300)
+        if x and x.lower() not in [y.lower() for y in steps]:
+            steps.append(x)
+    wrong = []
+    if not title:
+        wrong.append("T1: pass title, a verb first, then what the work is about.")
+    elif len(title) > TIDY["title"]:
+        wrong.append("T2: the title has %d characters. Write %d at most." % (len(title), TIDY["title"]))
+    letters = re.sub(r"[^A-Za-z]", "", title)
+    if len(letters) >= 8 and len(re.sub(r"[^A-Z]", "", letters)) / len(letters) > 0.7:
+        wrong.append("T3: the title is in capitals. Write it as a sentence.")
+    if not goal:
+        wrong.append("D1: pass goal, what the card must achieve, in one sentence.")
+    elif len(goal.split()) > TIDY["goal_words"]:
+        wrong.append("D1: the goal has %d words. Write one sentence of %d words at most." % (len(goal.split()), TIDY["goal_words"]))
+    if not done:
+        wrong.append("D2: pass done_when, at least one check that shows the work is done.")
+    if len(context) > TIDY["lines"] or len(done) > TIDY["lines"]:
+        wrong.append("D3: context and done_when take %d lines each at most." % TIDY["lines"])
+    if not steps:
+        wrong.append("S1: pass steps, the work as short steps, a verb first in each.")
+    elif len(steps) > TIDY["steps"]:
+        wrong.append("S1: you passed %d steps. Lay the work out in %d at most." % (len(steps), TIDY["steps"]))
+    if any(len(x) > TIDY["step"] for x in steps):
+        wrong.append("S2: a step is longer than %d characters. Write one action in each step." % TIDY["step"])
+    if wrong:
+        raise Fail("The tidy does not meet the standard, so nothing was written. " + " ".join(wrong))
+    if goal and goal[-1] not in ".!?":
+        goal += "."
+    f = b.write({"cards": [{"id": c["id"], "base": c.get("updatedAt", ""),
+                            "tidy": {"title": title, "goal": goal, "context": context, "doneWhen": done, "steps": steps}}]})
+    return sent(f, {"card": c["id"], "note": "The board checks the tidy within about 15 seconds: the shape, and that every number, name, date, link and code "
+                                             "the person wrote is still there. If check_updates names a rule such as K1, fix it and call tidy_card once more. "
+                                             "When it is taken, the person's own words stay on the card. Call get_card next: 'do' is then 'brief'."})
 
 
 UPDATE_FIELDS = {"status": 0, "who": 40, "due": 10, "area": 24, "type": 0}
@@ -1086,6 +1188,12 @@ TOOLS = [
              "hand_back": {"type": "string", "enum": ["need", "done"], "description": "Give the card back to the person: 'need' when you need them, 'done' when your work is done. A question, blocked or finish note does it too."},
              "ask": {"type": "string", "description": "With hand_back: one sentence, what you need or what the person should check."},
              "force": {"type": "boolean"}}, ["id"]), t_update_card, True),
+    ("tidy_card", "Put a card you hold into the standard shape, once, when its 'do' is 'tidy': a title with a verb first, the goal in one sentence, the facts as context, the checks as done_when, and the steps. Keep every number, name, date, link and code the person wrote. The board checks it and keeps the person's own words on the card.",
+     schema({"id": S, "title": {"type": "string", "description": "A verb first, then what the work is about. 80 characters at most. No period at the end."},
+             "goal": {"type": "string", "description": "What the card must achieve, in one sentence."},
+             "context": {"type": "array", "items": S, "description": "The facts in the person's words, one in each item, with their numbers and names."},
+             "done_when": {"type": "array", "items": S, "description": "The checks that show the work is done. At least one."},
+             "steps": {"type": "array", "items": S, "description": "The work as short steps, a verb first in each, laid out the way the person does."}}, ["id", "title", "goal", "done_when", "steps"]), t_tidy_card, True),
     ("hand_back", "Give a card back to the person: when you need something from them (why 'need'), or when your work on it is done (why 'done'). Say in ask, in one sentence, what you need or what they should check. The card is then theirs until they hand it back to you with their answer.",
      schema({"id": S, "why": {"type": "string", "enum": ["need", "done"]}, "ask": {"type": "string", "description": "One sentence."}}, ["id", "why", "ask"]), t_hand_back, True),
     ("add_card", "Add a new card. It lands at the top of its lane.",

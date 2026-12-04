@@ -4,6 +4,41 @@ Every release of Work Kanban, newest first. Each entry says what changed for the
 
 Since 2.0 the instructions helpers read carry a version of their own, the contract number. Any change to what a helper reads raises it, and a test fails the build if it does not. The board's own number and the contract number are listed together in each entry from 2.0 on.
 
+## 2.2.0, not yet released
+
+Helpers tidy a card before they start: your quick title and description come back in one standard shape, with the steps laid out the way you lay them out. It lands by itself. Steps can be dragged into any order, and a sideways swipe on a touchpad scrolls the board.
+
+Helper instructions: version 5.
+
+### For you
+
+- Tidy. When a helper takes a card, its first write puts the card into the standard shape: a title with a verb first, the goal, the facts, the checks and the steps. Before, a helper's rewrite of a description waited for you in Review, and you had to take it by hand. Now it lands by itself.
+- Nothing you wrote is lost. The board reads every number, date, code, link, mail address, word in capitals and name in your words, and takes a tidy only when all of them are still there. A tidy that lost one changes nothing, and the helper is told what it lost.
+- Your own words stay on the card. See my words shows them, and Put my words back restores them in one click.
+- Settings, Tidy and steps: Tidy it, Ask me first, or Leave my words.
+- The board learns how you lay out steps, from your own cards and from each change you make to a helper's steps, and tells the next helper. Settings shows what it learned, and how many tidied cards you kept as the helper wrote them.
+- Drag a step by its grip to reorder it, with a mouse, a finger or a pen, or press the up and down arrow keys on the grip. Click a step's words to reword it.
+- A sideways two-finger swipe on a touchpad scrolls the board, wherever the pointer is. Before, a swipe over a lane did nothing.
+
+### For helpers
+
+- A new move, `tidy`, after `take` and before `brief`, with its own template and ten rules, T1 to K1.
+- `forHelpers.stepStyle` at the top of `board.json`, and `forHelpers.stepsLike` on a card to tidy.
+- A file that sends a new `title` with a new `note` is read as a tidy and held to the same standard.
+- A one-time check of 15 questions, two of them new, about the tidy.
+- MCP server 2.2.0 with 17 tools. The new one is `tidy_card`.
+
+### For people who build on the board
+
+- `src/02k-tidy.js` holds the tidy, the fact check and the step style.
+- A new card field, `tidy`, and a new storage key, `wk-style-v1`. The data version stays 2: 2.0 and 2.1 drop the tidy record when they save, and 2.2 puts it back from its own copy.
+- Two page hooks: `WorkKanban.tidy` and `WorkKanban.stepStyle()`.
+- A new test suite, `tests/tidy.mjs`. Nine suites in all.
+
+### Upgrade notes
+
+Replace `index.html`, and `mcp/work_kanban_mcp.py` if you use it. Your cards, settings and linked folder carry over. Cards already in progress are not tidied. [UPGRADING.md](UPGRADING.md#from-21-to-22) has the details and the way back.
+
 ## 2.1.0, not yet released
 
 The board now looks after its own data. It keeps backups, moves old Done cards to an archive, and repairs cards that a 1.x board saved over. Each helper gets three control charts. The source that builds `index.html` is in the repo, and every push runs the tests.

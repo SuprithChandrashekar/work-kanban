@@ -67,28 +67,45 @@ function extOf(c){
   if(sb.length)e.sb=sb;
   if(c.back)e.back=c.back;
   if(Object.keys(c.track).length)e.track=c.track;
+  if(c.tidy)e.tidy=c.tidy;
   return Object.keys(e).length?e:null;
 }
 function extAll(){const m={};for(const c of S.cards.values()){const e=extOf(c);if(e)m[c.id]=e;}return m;}
 function shadowSave(){
   if(!VAULT_OK||store.ro)return;
-  vault.put('kv',{t:new Date().toISOString(),ext:extAll()},'shadow').catch(()=>{});
+  const t=new Date().toISOString(),ext=extAll(),tidy={};
+  for(const id of Object.keys(ext))if(ext[id].tidy)tidy[id]=ext[id].tidy;
+  vault.put('kv',{t,ext},'shadow').catch(()=>{});
+  /* 2.0 and 2.1 also write "shadow", and theirs has no tidy records. This one only 2.2 and later write. */
+  vault.put('kv',{t,tidy},'shadow3').catch(()=>{});
 }
-/* Which cards in a stored text were written by a 1.x board. Every board from 2.0 on stores a "links" list on each
-   card, empty or not, and no 1.x board does. A 2.0 board keeps every field this version has, so what it saved is
-   the person's own change and is never "repaired". */
+/* The copy to repair from: the fields an older board drops, with the tidy records from this version's own copy. */
+async function shadowGet(){
+  let sh=null,s3=null;try{sh=await vault.get('kv','shadow');s3=await vault.get('kv','shadow3');}catch(e){}
+  const ext={};
+  if(sh&&sh.ext&&typeof sh.ext==='object')for(const id of Object.keys(sh.ext))ext[id]={...sh.ext[id]};
+  if(s3&&s3.tidy&&typeof s3.tidy==='object')for(const id of Object.keys(s3.tidy))if(!(ext[id]&&ext[id].tidy))ext[id]={...(ext[id]||{}),tidy:s3.tidy[id]};
+  return ext;
+}
+/* Which cards in a stored text an older board wrote, and how old. Every board from 2.0 on stores a "links" list on
+   each card, empty or not, and no 1.x board does: those cards are generation 1. Every board from 2.2 on stores a
+   "tidy" key on each card, null or not: a card with "links" and without it is generation 2, written by 2.0 or 2.1.
+   A card with both was written by this generation and is never "repaired": what it holds is the person's own change. */
 function oldWrote(text){
-  const ids=new Set();
-  try{const a=JSON.parse(text);if(Array.isArray(a))for(const c of a)if(c&&typeof c==='object'&&typeof c.id==='string'&&!('links' in c))ids.add(c.id);}catch(e){}
+  const ids=new Map();
+  try{const a=JSON.parse(text);if(Array.isArray(a))for(const c of a)if(c&&typeof c==='object'&&typeof c.id==='string'){
+    if(!('links' in c))ids.set(c.id,1);else if(!('tidy' in c))ids.set(c.id,2);}}catch(e){}
   return ids;
 }
-/* Put back what a 1.x writer dropped, on the cards it wrote. Each test matches the mark such a writer leaves: the
-   whole list gone, or only the first link kept. */
+/* Put back what an older writer dropped, on the cards it wrote. Each test matches the mark such a writer leaves: the
+   whole list gone, or only the first link kept. A 2.0 or 2.1 board drops one thing only, the tidy record. */
 function repairFrom(ext,old){
   const undo=[];
   for(const id of Object.keys(ext||{})){
-    const c=S.cards.get(id),e=ext[id];if(!c||!e||!old||!old.has(id))continue;
+    const c=S.cards.get(id),e=ext[id],gen=old?old.get(id):0;if(!c||!e||!gen)continue;
     const fix={};
+    if(e.tidy&&!c.tidy)fix.tidy=e.tidy;
+    if(gen===2){if(!fix.tidy)continue;undo.push(c);S.cards.set(id,norm(id,{...c,...fix}));continue;}
     if(e.links&&c.links.length===1&&e.links[0]&&c.links[0].u===e.links[0].u)fix.links=e.links;
     if(e.context&&!c.context.length)fix.context=e.context;
     if(e.blockers&&!c.blockers.length)fix.blockers=e.blockers;
@@ -110,7 +127,7 @@ function guardTell(undo){
   if(!undo.length)return;
   const n=undo.length;
   persist();render();
-  notes.guard={text:'An older copy of the board saved over '+n+(n===1?' card':' cards')+'. The board put back what that copy dropped. Close the older tab, then carry on.',
+  notes.guard={text:'An older copy of the board saved over '+n+(n===1?' card':' cards')+'. The board put back what that copy dropped. If an older tab is open, close it.',
     act:{label:'Got it',fn:()=>{notes.guard=null;paintNotice();}}};
   paintNotice();logGuard(n);
 }
@@ -126,13 +143,22 @@ async function guardBoot(raw,st){
     if(!stampOf())stampNow();
     shadowSave();return;
   }
-  if(raw!=null&&st.sig!==sigOf(raw)&&VAULT_OK){
-    let sh=null;try{sh=await vault.get('kv','shadow');}catch(e){}
-    const undo=sh&&sh.ext?repairFrom(sh.ext,oldWrote(raw)):[];
+  const older=raw&&raw.length>2&&verLess(st.app,APP_VERSION);
+  if(raw!=null&&(st.sig!==sigOf(raw)||older)&&VAULT_OK){
+    /* Something else wrote the cards, or an older version that stamps its saves, such as 2.1, wrote them last.
+       Keep the text as it was left, then put back what that writer drops. On a first upgrade there is nothing in
+       this version's own copy yet, so nothing is put back and no notice shows. */
+    if(older)await snap('upgrade',raw);
+    const undo=repairFrom(await shadowGet(),oldWrote(raw));
     if(undo.length){await snap('before repair',raw);guardTell(undo);}
     else stampNow();
   }
   shadowSave();
+}
+function verLess(a,b){
+  const p=v=>String(v||'').split('.').map(x=>parseInt(x,10)||0),x=p(a),y=p(b);
+  for(let i=0;i<3;i++){if((x[i]||0)<(y[i]||0))return true;if((x[i]||0)>(y[i]||0))return false;}
+  return false;
 }
 /* While open: another writer saved. If it did not stamp its save, it is an older copy. The cards as they stood in
    this tab just before are the reference. */
@@ -141,7 +167,9 @@ let foreign=null,foreignTimer=0,foreignText='';const stampSeen=new Set(),foreign
 function stampHeard(text){
   let v=null;try{v=JSON.parse(text);}catch(e){}
   if(!v||typeof v!=='object')return;
-  if(typeof v.sig==='string'){stampSeen.add(v.sig);if(stampSeen.size>200)stampSeen.delete(stampSeen.values().next().value);}
+  /* A stamp from an older version, such as 2.1 open in another tab, does not vouch for its save: that writer drops the
+     tidy record, so its save is checked like an unstamped one. */
+  if(typeof v.sig==='string'&&!verLess(v.app,APP_VERSION)){stampSeen.add(v.sig);if(stampSeen.size>200)stampSeen.delete(stampSeen.values().next().value);}
   if(+v.v>DATA_V&&!store.ro){store.ro=true;notes.conn=RO_TEXT;paintNotice();}
 }
 function guardBefore(){if(!foreign)foreign=extAll();}

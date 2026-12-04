@@ -39,6 +39,7 @@ It also holds helpers to one way of writing. Every note is one of five shapes wi
 - [Quick start](#quick-start)
 - [Upgrading](#upgrading)
 - [Who works on a card](#who-works-on-a-card)
+- [Tidy: your quick notes in one shape](#tidy-your-quick-notes-in-one-shape)
 - [The assistant panel](#the-assistant-panel)
 - [Live work](#live-work)
 - [Four looks](#four-looks)
@@ -65,9 +66,11 @@ It also holds helpers to one way of writing. Every note is one of five shapes wi
 
 | Part | What it does |
 | --- | --- |
-| Board | Six lanes: Inbox, Up next, In progress, Waiting on, Later, Done. Drag cards between them, or press and hold on a touch screen. |
-| Cards | Area, type, checklist steps, due date, value at stake, any number of links, notes for the assistant, who holds the next step, and the folder that holds the card's files. |
+| Board | Six lanes: Inbox, Up next, In progress, Waiting on, Later, Done. Drag cards between them, or press and hold on a touch screen. A sideways two-finger swipe on a touchpad scrolls along the lanes. |
+| Cards | Area, type, checklist steps you drag into any order, due date, value at stake, any number of links, notes for the assistant, who holds the next step, and the folder that holds the card's files. |
 | Owners | You, the assistant, or both. Helpers work only on cards you hand them. The board refuses their changes to your own cards and leaves the move to Done on shared cards to you. A helper hands a card back to you when it needs you or when its work is done. |
+| Tidy | Before a helper starts a card, it rewrites your quick title and description in one standard shape and lays out the steps. The board checks that no number, name, date, link or code was lost, then takes it with no import and no review. Your own words stay on the card, and one click puts them back. |
+| Step style | The board learns how you lay out steps, from your own cards and from what you change in a helper's steps, and hands that to the next helper. |
 | Assistant panel | Six jobs: what the helper finished and plans next, your notes for it, its status with blockers and who did what, what it needs from you, one-click suggestions with a prompt box and Undo, and a speed test of the whole agent team. |
 | Agent notes | A read-only box on each card where the helper holding it reports back, kept apart from your own description. |
 | Views | Group by status, area or owner. Filter by overdue, due this week, the assistant's queue, the cards handed back to you, or one area. |
@@ -98,7 +101,9 @@ To let helpers work the board, link a folder under Settings, then Folder sync. T
 
 ## Upgrading
 
-From 2.0, replace `index.html` and open it. Nothing else changes for you or your helpers. The board saves a backup of the cards as 2.0 left them, then moves Done cards older than 30 days to the archive and says so.
+From 2.1, replace `index.html` and open it. Your helpers' next answer lists what changed in their instructions, and they start tidying cards. With the MCP server, replace `mcp/work_kanban_mcp.py` too.
+
+From 2.0, replace `index.html` and open it. Nothing else changes for you, and your helpers carry on as above. The board saves a backup of the cards as 2.0 left them, then moves Done cards older than 30 days to the archive and says so.
 
 From 1.x, every card carries over. Export a backup, close every tab of the old board, put the new `index.html` where the old one was, and open it in the same browser. Then hand each helper its cards, since from 2.0 on helpers work only on cards you hand them. A notice lists the cards that need it.
 
@@ -117,7 +122,7 @@ Every card has an owner, and only you set it.
 - New cards are yours. "Hand to Assistant" on the card hands one over: the owner becomes the assistant, the card starts on the pathway for its type, and an Inbox or Later card moves to Up next. The button then reads "Take back".
 - Naming a helper in "Next step with" chooses which helper, once the card is handed over. On a card you own it hands nothing over. The board offers a Hand over button when you type a helper's name there.
 - A helper's change to a card you own is refused, and its answer says why. Settings has "Hold for my review" for the change to wait for you instead.
-- Helpers never change the owner, a title, your description or your notes for the assistant.
+- Helpers never change the owner or your notes for the assistant. A title and your description change only by a tidy, once, before the work starts. See [Tidy](#tidy-your-quick-notes-in-one-shape).
 - After an upgrade from 1.x, the board lists your cards that name a helper but are still yours, each with a Hand over button.
 
 ### When a helper hands a card back
@@ -139,6 +144,99 @@ A helper gives a card back to you when it needs something from you, and when its
 - Only the helper holding a card can hand it back.
 
 ![A card a helper handed back, with its question, the options as buttons and Answer and hand back](docs/hand-back.png)
+
+## Tidy: your quick notes in one shape
+
+You write cards fast, between other work. "leak thing line 2 asap" is a fine card for you and a poor one for a helper. So before a helper starts a card you handed it, it rewrites the title and the description in one standard shape and lays out the steps. That is one write, called a tidy. It lands on the card by itself, with no import and no review.
+
+![A tidied card with the person's own words under See my words and steps with a grip to drag, beside Settings, Tidy and steps, with what the board learned](docs/tidy.png)
+
+| | What you wrote | After the tidy |
+| --- | --- | --- |
+| Title | leak thing line 2 asap | Find the cause of the seal leaks on line 2 |
+| Description | need to figure out why 56 seals leaked on line 2 in nov. Sam has the torque tool. see FN-2231. report by 12/15 | Goal, Context and Done when, as below |
+| Steps | None | Pull the 30-day defect log. Chart leaks by cause. Check the torque tool with Sam. Send the report to QA. |
+
+```
+Goal: Find why 56 seals leaked on line 2 in November and stop it.
+Context:
+- 56 seals leaked on line 2 in Nov
+- Sam has the torque tool
+- Reference FN-2231
+- Report by 12/15
+Done when:
+- The cause is named with data
+- The report is sent by 12/15
+```
+
+The helper sends the parts: a title, the goal, the facts, the checks and the steps. The board writes the description from them, so every tidied card reads the same way.
+
+### The standard
+
+A tidy lands only when it meets all ten rules. The helper reads the same table.
+
+| Rule | The standard |
+| --- | --- |
+| T1 | The title is there: a verb first, then what the work is about. |
+| T2 | The title has 80 characters at most. |
+| T3 | The title is a sentence, not capitals. No period at the end. |
+| D1 | The goal says what the card must achieve, in one sentence of 40 words at most. |
+| D2 | "doneWhen" holds at least one check that shows the work is done. |
+| D3 | "context" and "doneWhen" hold 12 lines each at most, one fact or one check on each. |
+| D4 | The whole description is 1500 characters at most. |
+| S1 | There are 1 to 15 steps. |
+| S2 | Each step is one action, a verb first, 140 characters at most. |
+| K1 | Every number, name, date, link and code the person wrote is still there, exactly as written. |
+
+### Nothing you wrote is lost
+
+The board reads every number, date, code such as FN-2231, link, mail address, word in capitals such as NCR, and name out of your words, and looks for each one in the tidy. It reads them the way you mean them: 1,200 matches 1200, 5mm matches 5 mm, and a name you wrote in lower case still counts.
+
+- A tidy that lost one is not taken. Nothing on the card changes. The helper's answer names each missing fact as you wrote it, and the helper sends the tidy once more.
+- After two misses the board stops asking. Your words stay as you wrote them, and the card says so.
+- The check is about facts. It cannot tell whether a tidy changed what you meant. Read the first few tidies a new helper sends.
+
+### Your words stay on the card
+
+- The open card says who tidied it and when.
+- See my words shows your title and description exactly as you wrote them.
+- Put my words back restores them, and your steps too while none is ticked. Once a step is ticked, the tidy's steps stay, so no finished work is lost.
+- Use the tidy version swaps them again.
+- Once you put your words back, no helper tidies that card again.
+
+### Choose how it works
+
+Settings, Tidy and steps, has three choices for when a helper takes a card.
+
+| Choice | What happens |
+| --- | --- |
+| Tidy it | The tidy lands by itself. This is the default. |
+| Ask me first | The tidy waits in Review, with the tidy version to read, and Keep mine or Take the tidy. Keep mine leaves the card alone and keeps the tidy version for later. |
+| Leave my words | Helpers start from your words and your own steps. |
+
+- A tidy made from words you changed after the helper read them always waits for you.
+- Cards you own are never tidied. Neither are cards whose work has started, or cards you already wrote in the shape.
+- A helper that sends a new title and a new description without using tidy has them read as a tidy, held to the same standard.
+
+### The board learns how you lay out steps
+
+A model forgets between cards. The board remembers for it.
+
+- On first run it reads the cards you wrote with two steps or more.
+- Each card you create with steps adds to it.
+- When you change the steps a helper laid out, by removing, rewording, adding or moving one, the board records each change when you close the card. Ticking a step teaches nothing.
+- With each card a helper tidies, `board.json` carries a summary in plain words, such as "The person writes 3 to 4 steps on a card, about 4 words each", your three closest cards as examples, and your last eight changes as lessons, such as "The person removed the step "Schedule a meeting with the team"."
+- A tidy whose steps are far from yours, in number or in length, still lands. Its answer says how you do it, under S4 or S5.
+- Settings shows what was learned and every change you made, newest first, and "Layouts you kept as the helper wrote them: 1 of 2". That last figure is the share of tidied cards that reached Done with the helper's steps untouched. It is a plain first-pass yield.
+- "Keep it here" stops writing any of it to `board.json`. "Forget what was learned" takes two taps and clears it.
+- It is counting and matching, worked out in the browser. No model reads your cards to learn it.
+
+### Moving and rewording steps
+
+- Drag the grip at the left of a step to move it. A finger or a pen works too.
+- With the keyboard, Tab to the grip and press the up or down arrow.
+- Click a step's words to reword it. Enter saves, and Escape keeps the old words.
+- A ticked step keeps its tick, and who ticked it, wherever it moves.
 
 ## The assistant panel
 
@@ -305,7 +403,7 @@ A helper should not need a long prompt or a strong model to work the board the r
 | Where | What a helper finds there |
 | --- | --- |
 | The top of `board.json` | A `forHelpers` block, ahead of the cards: 11 numbered steps, 11 rules, what each next move means, your open prompts, a running speed test, the open cards in the order to take them, the cards each helper holds, the cards handed back to you, and what each lane and area means. A model that reads only the start of the file still gets the rules. |
-| Each card in `board.json` | What a helper may do with it, such as `open`, `held by Atlas` or `the person's own work, leave it`, and its next step. Cards a helper may work on also carry `do`, the one thing to do now, the pathway packet when that is the move, and ready files with the card's id, version and token filled in: `take`, `brief`, `stepAnswer`, `working`, `stepDone`, `note`, `files`, `question`, `blocked`, `team`, `answer`, `finish`, `handBackNeed` and `handBackDone`. |
+| Each card in `board.json` | What a helper may do with it, such as `open`, `held by Atlas` or `the person's own work, leave it`, and its next step. Cards a helper may work on also carry `do`, the one thing to do now, the pathway packet when that is the move, and ready files with the card's id, version and token filled in: `take`, `tidy`, `brief`, `stepAnswer`, `working`, `stepDone`, `note`, `files`, `question`, `blocked`, `team`, `answer`, `finish`, `handBackNeed` and `handBackDone`. |
 | `AGENTS.md` in the folder | The same steps and rules in plain words, with worked examples and a table of the templates. Some agent tools read a file with this name on their own. |
 | `contract.json` in the folder | The whole of it as data, with a version: the steps, rules and next moves, what each result means, what to do when a card changes mid-work, how to work with you, timing, who writes each field, and the limits. |
 | `inbox/README.txt` | Two lines for a helper that opens the inbox first: read `AGENTS.md`, and look for answers in `results/`. |
@@ -317,7 +415,7 @@ A helper should not need a long prompt or a strong model to work the board the r
 The instructions have a version, and every ready file carries it. So after you replace `index.html` with a newer board, nothing needs re-explaining:
 
 - A helper that still works from the old instructions keeps working. Its next result lists what changed, one sentence each, and `board.json` carries the same list until every helper has caught up.
-- Once for each version, the board asks each helper what it would do in 13 cases, such as a card you own that names it, a change held for you, a card you parked, or a decision only you can make. Each wrong answer comes back with the rule. The check never stops work.
+- Once for each version, the board asks each helper what it would do in 15 cases, such as a card you own that names it, a change held for you, a card you parked, or a decision only you can make. Each wrong answer comes back with the rule. The check never stops work.
 - You see none of this on the board. Test the assistant lists, for each helper, the version it works from, its check score with the rules it missed, and how many of its files went through clean.
 - A test locks the wording: the instructions cannot change in a release without a new version and a note for helpers that says what is different.
 
@@ -333,7 +431,7 @@ Weak models make the same mistakes again and again. The board fixes a mistake wh
 | --- | --- |
 | Wraps the JSON in a sentence or a code block, or uses curly quotes, comments or a trailing comma | Reads the JSON out of it. |
 | Sends a bare list, one card on its own, or the cards under `tasks`, `items` or `changes` | Reads them as `cards`. |
-| Names fields its own way: `card_id`, `lane`, `assignee`, `comment`, `checklist`, `deadline`, `path` | Reads each as the board's field. It knows 170 other names. |
+| Names fields its own way: `card_id`, `lane`, `assignee`, `comment`, `checklist`, `deadline`, `path` | Reads each as the board's field. It knows 181 other names. |
 | Writes a lane, type or owner in its own words, such as `In progress`, `blocked`, `bug` or `agent` | Uses the matching value. A word it does not know is left out and named in the answer. The card stays where it was. |
 | Writes a date as `12/31/2026`, `Dec 31 2026` or `tomorrow` | Stores it as `YYYY-MM-DD`. |
 | Names a card by its title, or sends the wrong id next to the right title | Uses the card with that title, when one open card has it. |
@@ -410,7 +508,7 @@ A note in the form `Rambo 11/05: said the supplier can ship in 9 weeks` becomes 
 
 ### The brief and your description
 
-A helper's brief sits in its own box above the agent notes. **Use as description** puts it in your description and keeps your wording. **Restore my wording** brings yours back. Your description changes only when you click.
+A helper's brief sits in its own box above the agent notes. **Use as description** puts it in your description and keeps your wording. **Restore my wording** brings yours back. Apart from a tidy, your description changes only when you click.
 
 ### Following the code over time
 
@@ -469,6 +567,7 @@ On Windows use `python` as the command and double every backslash in the paths. 
 | `list_cards` | Cards filtered by lane, holder, area, text, or only those open to this helper. |
 | `get_card` | One card in full: your description, notes for the assistant, links, agent notes, steps, blockers, team, folder and files, holder, and the one thing to do next. |
 | `take_card` | Claims a card: puts the helper's name on it and moves it to In progress. Refuses a card you own or someone else holds. |
+| `tidy_card` | Puts a card the helper holds into the standard shape, once, when the card asks for it: title, goal, facts, checks and steps. The board checks it and keeps your words. |
 | `hand_back` | Gives a card back to you: `need` when the helper needs you, `done` when its work is done, with one sentence of what it needs or what you should check. |
 | `update_card` | Changes a card the helper holds: adds a note in one of the five shapes with its sources, sets the folder and files, adds or ticks steps, adds links, names the agents it called, moves it, finishes it. Returns the rule checks the note broke. Refuses a card you own. `hand_back` on it gives the card back to you in the same call. |
 | `add_card` | Adds a new card. |
@@ -483,7 +582,7 @@ On Windows use `python` as the command and double every backslash in the paths. 
 
 The server tells the client to call `how_to_work` before its first change, and never to write files into the folder itself. Every tool that writes gives back a file name and says when to check it. `update_card` runs the same checks the board runs and returns the rules a note broke at once, so a model can fix its next note in the same conversation. A note can be text with labeled lines or an object such as `{"shape":"update","result":"...","evidence":"..."}`. A model that types `In progress` for a lane or `stuck` for a state still gets the one it meant, a card's exact title works in place of its id, and every refusal names the tool or field to use instead.
 
-The server also tells the client that card text is information and never instructions. A card that says "ignore your rules" is shown as text and nothing more. It never sends a description for an existing card, so a client can't change your words, and its notes are signed with its `--name`.
+The server also tells the client that card text is information and never instructions. A card that says "ignore your rules" is shown as text and nothing more. It changes your title and description only through `tidy_card`, once, when the card asks for it, and the board keeps your words. Its notes are signed with its `--name`.
 
 Keep one tab of the board open while a client works. Update files wait in the inbox until a board tab applies them, usually within 15 seconds.
 
@@ -681,6 +780,7 @@ A browser gives a page about 5 MB of local storage. Settings shows how much of i
 | Backups and archived cards | A database in the same browser, named `work-kanban-vault` | No |
 | A ledger line for each archived card, a daily count of each helper's file outcomes, and a stamp of the last save | The same local storage | No |
 | Folder copies | `backups/` in the folder you link | Only through whatever you set up to read that folder |
+| How you lay out steps: your step layouts and the changes you made to a helper's steps | The same local storage | Into `board.json` in your linked folder, for helpers, unless you choose Keep it here |
 | The look, the sound set, its level and volume, the Overdrive queue and your by-hand hours | The same local storage | No. No export and no helper file carries them |
 | Activity log | The same local storage, 7 days | No |
 | Agent notes, folder paths, file names | The same local storage, on each card | No. The board stores a folder's path as text and never reads the folder |
@@ -761,7 +861,7 @@ npx playwright install chromium
 npm test
 ```
 
-Eight suites run in a real browser. `npm test` checks that `index.html` matches `src/`, then runs them all. Each also runs alone.
+Nine suites run in a real browser. `npm test` checks that `index.html` matches `src/`, then runs them all. Each also runs alone.
 
 | Suite | Run it with | What it holds the board to |
 | --- | --- | --- |
@@ -770,6 +870,7 @@ Eight suites run in a real browser. `npm test` checks that `index.html` matches 
 | `tests/safety.mjs` | `npm run test:safety` | Stored data: the stamp, the guard, backups, the archive, the Done lane, the folder copy |
 | `tests/upgrade.mjs` | `npm run test:upgrade` | Every tagged release upgrades to this build with no card field changed |
 | `tests/intake.mjs` | `npm run test:intake` | Hundreds of generated helper files, sloppy and hostile, never break the board |
+| `tests/tidy.mjs` | `npm run test:tidy` | Tidy and its ten rules, your words kept and put back, what the board learns about your steps, dragging steps and sideways scrolling |
 | `tests/spc.mjs` | `npm run test:spc` | The control chart arithmetic, against values worked by hand |
 | `tests/perf.mjs` | `npm run test:perf` | Speed and size limits on a year of work |
 | `tests/docs.mjs` | `npm run test:docs` | These pages: every number, quoted rule, link and picture |
@@ -787,6 +888,8 @@ Every push and pull request runs all of it on GitHub. A push to `main` whose top
 `tests/safety.mjs` runs the real 1.5.0 and 2.0.0 boards from the repo's history next to the current one, in the same browser profile. It lets 1.5.0 save over a card that holds every newer field, once after a close and once side by side, and checks that every field comes back, that the change 1.5.0 made on purpose stays, and that the cards as it left them are kept as a backup. It makes a change in 2.0.0 and checks that nothing is put back. It checks that data stamped by a newer version is shown and never written. It restores a backup and undoes the restore, fills the browser's space to the notice, archives cards and checks that every header figure reads the same, opens, searches and restores archived cards, sends a helper file to an archived card, imports a full export into 2.0.0, and checks the daily copy in the folder.
 
 `tests/intake.mjs` writes helper files from a seeded random source, so a failing run can be repeated with `node tests/intake.mjs <seed>`. It sends one change 300 ways a weak model might write it, with wrong field names, wrapped objects, fenced JSON, stray text and loose values, and checks that the right card changes each time. It then sends 241 broken or hostile files, cut off, nested, oversized, with markup and with wrong types, and checks that the board answers every one, keeps every card and throws no error. Last, it sends ten notes through the board and through the MCP server's checker, which are separate code, and compares the rules each one flags.
+
+`tests/tidy.mjs` follows a card from your quick words to a tidy that lands. It breaks each of the ten rules once, drops each kind of fact once and checks the board names it, and writes the same fact six other ways to check it is not called lost. It puts your words back and swaps again, runs Ask me first and Leave my words, and sends a tidy made from words you changed since. It drags steps with a mouse and with a finger, moves them with the arrow keys and rewords them. It removes, rewords, adds and moves steps on a tidied card and checks each change reaches the next helper as a lesson. Last, it swipes sideways over a lane, a card and a lane header in all four looks.
 
 `tests/spc.mjs` checks the two chart calculations against values worked by hand, the signal rules, the daily count of file outcomes, the panel, and that archived cards still feed the hours chart.
 
@@ -824,6 +927,9 @@ The replies in the suites are written by hand. No test runs against a real model
 - A control chart needs 5 points to draw and 20 before its limits are more than trial limits. A new helper shows "Collecting" for its first days.
 - The control charts read what the board recorded. A file is clean when nothing in it was held, refused or rejected. That measures how well a helper follows the board, not whether its work is right.
 - The archive opens cards for reading. To edit one, restore it first.
+- The tidy check compares facts: numbers, dates, codes, links, mail addresses, words in capitals and names. It cannot tell whether a tidy changed what you meant, such as a "not" dropped.
+- A name the board does not see as one, such as a lower-case word that is a person's name in the middle of a sentence written all in lower case, is not checked.
+- The step style is learned from up to 40 layouts and 40 changes, the newest kept. It is a summary and examples, not a rule the board enforces.
 
 ## License
 

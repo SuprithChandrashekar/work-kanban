@@ -41,6 +41,8 @@ jobs:
         run: node tests/upgrade.mjs
       - name: Helper files, generated
         run: node tests/intake.mjs
+      - name: Tidy, step style, step order and sideways scroll
+        run: node tests/tidy.mjs
       - name: Control charts
         run: node tests/spc.mjs
       - name: Speed and size limits
