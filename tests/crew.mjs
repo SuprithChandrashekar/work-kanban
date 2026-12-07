@@ -350,7 +350,7 @@ await section('Unticking a helper\'s step counts against it, and settings show t
   await seen(page, ['Atlas', 'Vega', 'Orion']);
   await openCard(page, 'h1'); await page.locator('#steps .step .tick').first().click(); await sleep(300); await closeCard(page);
   const rec = await record(page);
-  ok(rec.atlas.df === 1 && !(await cardOf(page, 'h1')).steps[0].d, 'the person unticks a step Atlas closed: one miss on Atlas\'s record', rec.atlas);
+  ok(rec.atlas.df === 1 && !(await cardOf(page, 'h1')).steps.find(s => s.t === 'Pull the open findings').d, 'the person unticks a step Atlas closed: one miss on Atlas\'s record', rec.atlas);
   await page.click('#set-btn');
   await page.waitForSelector('#set-crew-sec', { timeout: 4000 });
   ok(await page.locator('#set-draft button[aria-pressed="true"]').innerText() === 'Helpers draft the steps' && await page.locator('#set-votes button[aria-pressed="true"]').innerText() === 'Auto' && await page.locator('#set-inspect button[aria-pressed="true"]').innerText() === 'I review every card', 'settings start at: helpers draft, votes on auto, the person reviews every card');

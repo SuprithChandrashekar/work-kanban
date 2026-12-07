@@ -260,7 +260,7 @@ function crewApply(x,live){
    complete, and stop the card at a step that is the person's. */
 function crewSnap(plan){
   const ids=new Set();for(const k of ['upd','conf','tidies','crews','anotes','backs'])for(const x of plan[k]||[])if(x&&x.id)ids.add(x.id);
-  const m=new Map();for(const id of ids){const c=S.cards.get(id);m.set(id,c?new Set(c.steps.filter(s=>s.d&&s.by).map(s=>s.t+'\u0000'+s.by)):new Set());}
+  const m=new Map();for(const id of ids){const c=S.cards.get(id),was=c?new Set(c.steps.filter(s=>s.d&&s.by).map(s=>s.t+'\u0000'+s.by)):new Set();was.steps=c?c.steps.map(s=>({t:s.t,d:s.d})):[];m.set(id,was);}
   return m;
 }
 function crewAfter(snap,live){
@@ -271,6 +271,8 @@ function crewAfter(snap,live){
     if(c.crew&&c.crew.dfs&&c.crew.dfs.length&&(c.steps.length||c.crew.dfs.length>=crewN(c)))crewMergeNow(id,live);
     /* The first helper to take a card with open steps sets how many votes it gets. */
     const d=S.cards.get(id);if(d.owner!=='you'&&d.who&&!(d.crew&&d.crew.n)&&d.steps.length)S.cards.set(id,{...d,crew:normCrew({...(d.crew||{}),n:crewVotes().n})});
+    /* A step a helper ticked, added or had opened again finds its place. Then the board adds its own half-way check, which stays where it is put. */
+    {const e=S.cards.get(id);if(orderOn(e)){const st=orderSteps(was.steps,e.steps);if(!sameOrder(st,e.steps))S.cards.set(id,norm(id,{...e,steps:st}));}}
     crewTighten(id);crewGate(id,live);
   }
   if(ch)saveCrew();

@@ -74,6 +74,8 @@ function paintSteps(){
         if(K.own)fx.sparks(r.left+14,r.top+14,4,'#1fa878');else if(SKIN==='arcade')fx.sparks(r.left+15,r.top+15,7,'#2ee6a6');else fx.ripple(r.left+14,r.top+14,'#0a84ff',.42);
         if(n===steps.length&&d.status!=='done'){const b=$('#moves').lastChild;if(b){b.classList.remove('nudge');void b.offsetWidth;b.classList.add('nudge');}toast('All steps ticked. Move it to Done to bank the XP.');}}
       else sfx.unstep();
+      /* The ticked step joins the done steps. One opened again goes back to its place in the work. */
+      if(orderOn(ed.draft)){const now=ed.draft.steps,was=now.map((x,k)=>k===i?{t:x.t,d:!x.d}:x),st=orderSteps(was,now);if(!sameOrder(st,now))commit({steps:st});}
       paintSteps();
     }});
     /* The grip moves a step: drag it with a mouse, a finger or a pen, or press the up and down arrow keys on it. */
@@ -91,13 +93,15 @@ function paintSteps(){
     grip.addEventListener('pointerdown',e=>dragStep(e,i,li,grip));
     ul.append(li);
   });
-  paintDraft();paintCrew();
+  paintDraft();paintCrew();paintKit();
 }
 const GRIP='<circle cx="9" cy="6" r="1.2"/><circle cx="15" cy="6" r="1.2"/><circle cx="9" cy="12" r="1.2"/><circle cx="15" cy="12" r="1.2"/><circle cx="9" cy="18" r="1.2"/><circle cx="15" cy="18" r="1.2"/>';
 function moveStep(i,to){
   if(!ed||i===to)return;const d=ed.draft,steps=d.steps.map(x=>({...x}));
   if(!steps[i]||to<0||to>=steps.length)return;
-  const [s]=steps.splice(i,1);steps.splice(to,0,s);ed.touched=true;commit({steps});sfx.tap();haptic(8);paintSteps();
+  const [s]=steps.splice(i,1);steps.splice(to,0,s);ed.touched=true;
+  /* A step moved by hand: this card keeps the person's order from now on. */
+  commit({steps,...(CFG.order==='auto'?{crew:normCrew({...(d.crew||{}),so:1})}:{})});sfx.tap();haptic(8);paintSteps();
   const g=$('#steps').children[to];if(g&&g.firstChild)g.firstChild.focus();
 }
 function editStep(i,li,text){
@@ -241,7 +245,7 @@ function paintSheet(){
   [title,note].forEach(t=>{t.addEventListener('input',()=>{grow(t);clearTimeout(textTimer);textTimer=setTimeout(()=>flushText(true),900);});t.addEventListener('blur',()=>flushText(true));});
   title.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();note.focus();}});
   const stepIn=h('input',{class:'f-in',id:'f-step',type:'text',placeholder:'Add a step','aria-label':'New step',maxlength:'300'});
-  const addStep=()=>{const v=stepIn.value.trim();if(!v)return;const steps=d.steps.map(x=>({...x}));if(steps.length>=40){toast('40 steps is the limit for one card');return;}steps.push({t:v,d:false});ed.touched=true;commit({steps});stepIn.value='';sfx.tap();paintSteps();};
+  const addStep=()=>{const v=stepIn.value.trim();if(!v)return;const steps=d.steps.map(x=>({...x}));if(steps.length>=40){toast('40 steps is the limit for one card');return;}steps.push({t:v,d:false});ed.touched=true;commit({steps:orderOn(d)?orderSteps(d.steps,steps):steps});stepIn.value='';sfx.tap();paintSteps();};
   stepIn.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addStep();}});
   const area=h('select',{class:'f-in',id:'f-area'},AREAS.map(a=>h('option',{value:a.key,text:a.name})));area.value=d.area;
   area.addEventListener('change',()=>{commit({area:area.value});sfx.tap();paintHead();});
@@ -286,7 +290,8 @@ function paintSheet(){
     ed.isNew?null:h('div',{class:'sec',id:'agent-sec'}),
     h('div',{class:'sec'},h('h4',{text:ed.isNew?'Start it in':'Move to'}),h('div',{class:'moves',id:'moves'})),
     h('div',{class:'sec'},h('h4',{text:'Steps'}),h('div',{class:'draft-b',id:'draft-sec',hidden:true}),h('ul',{class:'steps',id:'steps'}),
-      h('div',{class:'addstep'},stepIn,h('button',{class:'btn plain',type:'button',style:K.addStyle,'aria-label':'Add step',html:svg(I.plus,K.iAdd),onclick:addStep}))),
+      h('div',{class:'addstep'},stepIn,h('button',{class:'btn plain',type:'button',style:K.addStyle,'aria-label':'Add step',html:svg(I.plus,K.iAdd),onclick:addStep})),
+      h('div',{class:'kit',id:'kit'})),
     h('div',{class:'grid2'},
       h('div',{class:'fld'},h('label',{for:'f-area',text:'Area'}),area),
       h('div',{class:'fld'},h('label',{for:'f-type',text:'Type'}),type),
@@ -299,6 +304,7 @@ function paintSheet(){
     h('div',{class:'fld'},h('span',{class:'lab',text:'Owner'}),h('div',{class:'own',id:'own'}),h('p',{class:'hint',id:'own-hint'})),
     !ed.isNew&&aiMode()!=='off'?h('div',{class:'sec'},h('h4',{text:'Pathway with '+CFG.ai.label}),h('div',{id:'path'})):null,
     h('div',{class:'acts',id:'acts'}));
+  kitDrop($('#steps'));
   paintMoves();paintSteps();paintOwner();paintPath();paintActs();paintAgent();paintFolder();paintLinks();paintCtx();paintBack();paintTidy();paintHr();
 }
 /* A card a helper handed back: what it needs, or that its work is done, and one click to answer and give it back. */
@@ -542,6 +548,10 @@ window.WorkKanban={version:4,protocol:PROTOCOL,
   /* For an add-on running in this page: send changes through the same checks as the inbox. Conflicts wait for the owner. */
   /* Net hours back: the figure, its band, its grade and every card behind it. A copy, so nothing here changes the board. */
   hours(){return JSON.parse(JSON.stringify(hoursCalc()));},
+  /* Step order and ready-made steps. phase(text): the stage of work a step belongs to, 0 to 7, or -1. sort(steps):
+     the whole list in order. place(before, after): only the steps that changed find their place. kit: the entries. */
+  steps:{phases:PH_NAME.slice(),phase(t){return stepPhase(t);},sort(a){return sortSteps(a);},place(p,a){return orderSteps(p,a);},
+    kit:STEP_KIT.map(([g,e])=>({group:g,entries:e.map(([name,s])=>({name,steps:s.map(x=>({t:x[0],you:!!x[1]}))}))}))},
   /* The crew. votes(): how many votes a card gets now and why. record(): each helper's steps, misses and review state.
      merge(drafts): the vote on step drafts, as the board takes it. wrong(n,e): the chance most of n helpers are wrong
      at once. tick(ms): what the half-minute timer does, at a time of your choosing. */
@@ -927,6 +937,7 @@ function paintSettings(){
   paintSyncSettings();
 
   pbody.append(tidySettings());paintStyle();
+  pbody.append(stepSettings());
   pbody.append(crewSettings());paintCrewStats();
   pbody.append(vaultSettings());
 

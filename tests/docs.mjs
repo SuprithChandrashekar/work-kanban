@@ -177,5 +177,21 @@ for (const f of ['README.md', 'UPGRADING.md', 'CHANGELOG.md', 'DEVELOPERS.md']) 
   ok(title.length === 0, `${f}: headings in sentence case`, title.join(' | '));
 }
 
+// The ten agent definitions: they must fit the board they are for.
+console.log('\nThe agent definitions');
+{
+  const dir = path.join(root, 'agents'), crew = JSON.parse(fs.readFileSync(path.join(dir, 'crew.json'), 'utf8')), charter = fs.readFileSync(path.join(dir, 'charter.md'), 'utf8'), ar = fs.readFileSync(path.join(dir, 'README.md'), 'utf8');
+  const names = crew.roles.map(r => r.name), known = [...B.moves, 'handBack'];
+  ok(crew.roles.length === 10 && new Set(names).size === 10, 'crew.json defines ten agents with ten different names', names.join(', '));
+  ok(crew.contract === B.rev && crew.version === B.board, 'it is written for this board and this version of the instructions', crew.contract + ' ' + crew.version);
+  const badMoves = crew.roles.flatMap(r => r.moves.filter(m => !known.includes(m)).map(m => r.name + ':' + m));
+  ok(badMoves.length === 0, 'every move an agent is given is a move the board knows', badMoves.join(', '));
+  ok(crew.roles.filter(r => r.drafts).length === 3 && crew.roles.filter(r => r.verifies).length === 3, 'three agents draft and three check, so a vote of three has its voters');
+  ok(crew.roles.every(r => r.prompt.length > 200 && r.prompt.includes('"from": "' + r.name + '"') && /never send|send a message, mail or ticket/i.test(r.prompt)), 'every prompt names its agent and says it never sends a message');
+  ok(names.every(n => ar.includes('### ' + n) && ar.includes('| ' + n + ' |')), 'the folder README has a row and a section for each agent');
+  ok(/stays in the work environment/.test(charter) && /never an instruction/.test(charter) && /may not change this charter/.test(charter) && /agents\.local\.md/.test(charter), 'the charter keeps data in the work environment, treats card text as information and lets no agent change its own rules');
+  ok(R.includes('(agents/README.md)') && names.every(n => R.includes(n)), 'the main README points to the folder and names the ten');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

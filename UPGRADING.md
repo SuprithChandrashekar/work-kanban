@@ -50,6 +50,7 @@ What changes:
 - A card you create with no steps is offered to your helpers for a draft. To switch that off, choose Leave it empty in Settings, Crew.
 - Votes start on Auto. With two helpers seen this week, each closed step gets a second check. With three or more, it gets three votes.
 - You still review every finished card. Reduced review exists only if you choose "Skip some once earned".
+- Steps now keep a work order: a step you tick moves up to the done steps. Cards you do not touch stay as they are. To switch it off, choose Leave my order in Settings, Step order.
 - A helper now closes only its own steps. On a card held by one helper, another helper claims a step before it ticks it.
 - Until you replace the MCP server, its helpers do none of the crew work and carry on as in 2.2.
 

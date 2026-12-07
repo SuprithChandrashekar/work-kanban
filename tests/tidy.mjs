@@ -331,6 +331,80 @@ await section('Steps move by drag and by key, and their words can be changed', a
 });
 
 // ---------------------------------------------------------------- what the board learns
+await section('Steps keep a work order, and ready-made steps drop in', async () => {
+  const S3 = [{ t: 'Pull the defect log' }, { t: 'Chart leaks by cause' }, { t: 'Send the report to QA' }];
+  const { ctx, page, errs } = await open([card('o1', { steps: S3 }), card('o2', { steps: S3 }), card('o3', { steps: S3, status: 'waiting' }),
+    card('o4', { owner: 'ai', who: 'Atlas', status: 'doing', note: 'Goal: Find the cause.\nDone when:\n- Named', tidy: null, steps: S3 }), card('o5', { type: 'decision' }), ...OWN]);
+  const ph = t => page.evaluate(t => WorkKanban.steps.phase(t), t);
+  ok(await ph('Pull the log') === 1 && await ph('Chart it') === 2 && await ph('Draft a follow-up email') === 3 && await ph('Get approval') === 4 && await ph('Send the report') === 5 && await ph('Check back if there is no reply') === 6 && await ph('File it') === 7 && await ph('Zzz') === -1,
+    'each step has a stage from its first words: gather, check, make, review, send, follow up, close');
+  const sorted = await page.evaluate(() => WorkKanban.steps.sort([{ t: 'Send it', d: false }, { t: 'Done late', d: true, at: '2026-12-02T10:00:00Z' }, { t: 'Pull it by 12/15', d: false }, { t: 'Pull it by 12/01', d: false }, { t: 'Done early', d: true, at: '2026-12-01T10:00:00Z' }]).map(s => s.t));
+  ok(sorted.join('|') === 'Done early|Done late|Pull it by 12/01|Pull it by 12/15|Send it', 'a full sort: done steps by when they were done, then open steps by stage, earlier dates first', sorted);
+  const kept = await page.evaluate(() => WorkKanban.steps.place([], [{ t: 'Send it' }, { t: 'Pull it' }, { t: 'Chart it' }, { t: 'File it' }]).map(s => s.t));
+  ok(kept.join('|') === 'Send it|Pull it|Chart it|File it', 'a whole new layout is left as it was laid out');
+  await openCard(page, 'o1');
+  await page.locator('#steps .step .tick').nth(1).click(); await sleep(350);
+  ok((await stepsIn(page)).join('|') === 'Chart leaks by cause|Pull the defect log|Send the report to QA', 'a ticked step moves up to the done steps', await stepsIn(page));
+  await page.locator('#steps .step .tick').nth(2).click(); await sleep(350);
+  ok((await stepsIn(page)).join('|') === 'Chart leaks by cause|Send the report to QA|Pull the defect log', 'the next one ticked goes below it: done steps read in the order they were done', await stepsIn(page));
+  await page.locator('#steps .step .tick').nth(0).click(); await sleep(350);
+  ok((await stepsIn(page)).join('|') === 'Send the report to QA|Pull the defect log|Chart leaks by cause', 'a step opened again goes back to its place in the work', await stepsIn(page));
+  await page.fill('.addstep input', 'Compare with last month'); await page.keyboard.press('Enter'); await sleep(300);
+  await page.fill('.addstep input', 'Zzz something odd'); await page.keyboard.press('Enter'); await sleep(300);
+  ok((await stepsIn(page)).join('|') === 'Send the report to QA|Pull the defect log|Chart leaks by cause|Compare with last month|Zzz something odd', 'a typed step goes after the last step of its stage, and one the board cannot place goes to the end', await stepsIn(page));
+  await closeCard(page);
+  // By hand
+  await openCard(page, 'o2');
+  ok(await page.locator('#steps-sort').count() === 0 && await page.locator('#kit-btn').isVisible(), 'a list already in order shows no Sort button');
+  await page.locator('#steps .step .grip').first().focus(); await page.keyboard.press('ArrowDown'); await sleep(300);
+  let c = await cardOf(page, 'o2');
+  ok(c.crew && c.crew.so === 1 && await page.locator('#steps-pin').isVisible() && await page.locator('#steps-sort').isVisible(), 'moving a step by hand pins the card to the person\'s order, and says so', c.crew);
+  await page.locator('#steps .step .tick').nth(2).click(); await sleep(350);
+  ok((await stepsIn(page)).join('|') === 'Chart leaks by cause|Pull the defect log|Send the report to QA', 'on a pinned card a ticked step stays where it is', await stepsIn(page));
+  await page.click('#steps-sort'); await sleep(350);
+  c = await cardOf(page, 'o2');
+  ok((await stepsIn(page)).join('|') === 'Send the report to QA|Pull the defect log|Chart leaks by cause' && !(c.crew && c.crew.so) && await page.locator('#steps-sort').count() === 0, 'Sort steps puts the list in order and lifts the pin', await stepsIn(page));
+  await closeCard(page);
+  // Ready-made steps
+  await openCard(page, 'o3');
+  await page.click('#kit-btn'); await sleep(250);
+  ok((await page.locator('#kit .kit-g .lab').first().innerText()) === 'Follow up' && await page.locator('#kit .kit-c').count() >= 18, 'ready-made steps open in groups, and a card that waits on someone starts with Follow up');
+  await page.locator('#kit .kit-c', { hasText: 'By email' }).click(); await sleep(350);
+  c = await cardOf(page, 'o3');
+  ok(c.steps.map(s => s.t).join('|') === 'Pull the defect log|Chart leaks by cause|Draft a follow-up email|Send the report to QA|Send the follow-up email' && !c.steps.some(s => s.w), 'one tap adds both steps, each in its place: the draft before the sending', c.steps.map(s => s.t));
+  await page.locator('#kit .kit-c', { hasText: 'By email' }).click(); await sleep(300);
+  ok((await cardOf(page, 'o3')).steps.length === 5, 'the same entry is not added twice');
+  // Headless Chrome does not start a native drag from a mouse it fakes, so the drag events are sent as the browser would.
+  const dropped = await page.evaluate(() => {
+    const chip = [...document.querySelectorAll('#kit .kit-c')].find(x => x.textContent === 'Lessons'), row = document.querySelectorAll('#steps .step')[1], r = row.getBoundingClientRect(), dt = new DataTransfer();
+    chip.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+    const over = new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: r.left + 40, clientY: r.top + 4 }); row.dispatchEvent(over);
+    row.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: r.left + 40, clientY: r.top + 4 }));
+    return [chip.draggable, over.defaultPrevented, dt.getData('text/plain')];
+  }); await sleep(400);
+  ok(dropped[0] === true && dropped[1] === true && (await stepsIn(page))[1] === 'Write down what was learned' && (await stepsIn(page)).length === 6, 'an entry dragged onto the list lands on the row it was dropped on', JSON.stringify([dropped, await stepsIn(page)]));
+  await closeCard(page);
+  await openCard(page, 'o4'); await page.click('#kit-btn'); await sleep(250);
+  await page.locator('#kit .kit-c', { hasText: 'Get approval' }).click(); await sleep(350);
+  c = await cardOf(page, 'o4');
+  ok(c.steps.find(s => s.t === 'Get approval').w === 'you' && !c.steps.find(s => s.t === 'Summarise what needs approval').w, 'on a helper\'s card the approval is the person\'s step and the summary is the helper\'s', c.steps);
+  await closeCard(page);
+  await openCard(page, 'o5'); await page.click('#kit-btn'); await sleep(250);
+  ok((await page.locator('#kit .kit-g .lab').first().innerText()) === 'Decide', 'a decision card starts with Decide');
+  await closeCard(page);
+  // A helper's tick settles too, and the setting turns it all off.
+  c = await cardOf(page, 'o4');
+  await send(page, { from: 'Atlas', contract: 6, cards: [{ id: 'o4', base: c.updatedAt, tickSteps: ['Chart leaks by cause'], noteBy: 'Atlas' }] });
+  c = await cardOf(page, 'o4');
+  ok(c.steps[0].t === 'Chart leaks by cause' && c.steps[0].d, 'a step a helper ticks moves up the same way', c.steps.map(s => s.t));
+  await page.click('#set-btn'); await page.waitForSelector('#set-steps-sec'); await page.locator('#set-order button', { hasText: 'Leave my order' }).click(); await sleep(250); await page.keyboard.press('Escape'); await sleep(400);
+  await openCard(page, 'o5'); await page.fill('.addstep input', 'Send it'); await page.keyboard.press('Enter'); await sleep(250); await page.fill('.addstep input', 'Pull it'); await page.keyboard.press('Enter'); await sleep(250);
+  await page.locator('#steps .step .tick').nth(1).click(); await sleep(300);
+  ok((await stepsIn(page)).join('|') === 'Send it|Pull it', 'with "Leave my order" nothing moves');
+  await closeCard(page);
+  ok(!errs.length, 'no script errors', errs.join(' | ')); await ctx.close();
+});
+
 await section('The board learns how the person lays out steps', async () => {
   const { ctx, page, errs } = await open([held('c1'), held('c2', { title: 'second leak card line 3', note: 'look at 12 leaks on line 3' }), ...OWN, card('one', { title: 'One step only', steps: [{ t: 'Do it' }] }),
     card('helpers', { title: 'A helper wrote these', by: 'ai', steps: [{ t: 'Step by a helper' }, { t: 'Another one' }] })]);

@@ -217,7 +217,7 @@ function loadCfg(){
     /* draft: helpers draft the steps of a card created with none. votes: how many helpers must agree on a step a
        helper closed, or auto from their record. inspect: the person reviews every finished card, or fewer once a
        helper has earned it. */
-    draft:o.draft==='off'?'off':'on',votes:[1,2,3,5].includes(+o.votes)?+o.votes:'auto',inspect:o.inspect==='earned'?'earned':'all',
+    order:o.order==='mine'?'mine':'auto',draft:o.draft==='off'?'off':'on',votes:[1,2,3,5].includes(+o.votes)?+o.votes:'auto',inspect:o.inspect==='earned'?'earned':'all',
     ai:{mode:s(ai.mode,24,'team'),label:s(ai.label,24,'Assistant'),url:s(ai.url,500,''),model:s(ai.model,80,''),notes:ai.notes!==false,votes:ai.votes===3?3:1,
       profile:pf?{fmt:pf.fmt==='lines'?'lines':'json',guard:!!pf.guard,small:!!pf.small,score:Math.max(0,Math.min(7,Math.floor(+pf.score)||0)),total:7,at:s(pf.at,40,'')}:null}
   };
@@ -285,7 +285,9 @@ function normCrew(v){
   const cut=(Array.isArray(v.cut)?v.cut:[]).map(x=>s(x,140)).filter(Boolean).slice(0,8);if(cut.length)o.cut=cut;
   const talk=(Array.isArray(v.talk)?v.talk:[]).slice(-12).map(x=>x&&typeof x==='object'?{by:s(x.by,40),t:s(x.t,40),text:s(x.text,200)}:null).filter(x=>x&&x.by&&x.text);if(talk.length)o.talk=talk;
   if(v.tg)o.tg=1;
-  return o.n||o.dfs||o.by||o.at||o.talk||o.tg?o:null;
+  /* so: the person moved a step by hand, so the board leaves the order of this card's steps alone. */
+  if(v.so)o.so=1;
+  return o.n||o.dfs||o.by||o.at||o.talk||o.tg||o.so?o:null;
 }
 const TIDY_ST={done:1,kept:1,try:1,skip:1};
 /* The standard a tidy is held to. tries: how many times a helper may miss it before the board stops asking. */

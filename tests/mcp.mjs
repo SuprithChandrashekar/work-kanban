@@ -424,7 +424,8 @@ ok(/30 minutes old/.test(r.data.warning || ''), 'a stale board.json is flagged')
   r = await s.call('update_card', { id: 'crewh', tick_steps: ['Chart findings by area'], add_note: 'ACK: Charted 12 findings across 4 areas.\nEND' });
   f = r.data && r.data.written; await feedInbox();
   const cc = await page.evaluate(() => WorkKanban.board().cards.find(c => c.id === 'crewh'));
-  ok(cc.steps[2].d && cc.steps[2].by === 'Ada' && cc.who === 'Vega', 'and the helper closes its step on a card it does not hold', JSON.stringify([r.text && r.text.slice(0, 160), cc.steps[2]]));
+  const mine = cc.steps.find(x => x.t === 'Chart findings by area');
+  ok(mine.d && mine.by === 'Ada' && cc.who === 'Vega' && cc.steps.indexOf(mine) === 1, 'and the helper closes its step on a card it does not hold, and the step moves up to the done steps', JSON.stringify([r.text && r.text.slice(0, 160), cc.steps.map(x => x.t)]));
 }
 
 s.stop();

@@ -13,7 +13,7 @@ import hashlib, os, subprocess, sys
 ROOT = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(ROOT, 'src')
 PARTS = ['02-core.js', '02b-mesh.js', '02c-sync.js', '02d-intake.js', '02e-code.js',
-         '02f-assist.js', '02g-contract.js', '02h-skins.js', '02i-vault.js', '02j-spc.js', '02k-tidy.js', '02l-hours.js', '02m-crew.js', '03-ui.js']
+         '02f-assist.js', '02g-contract.js', '02h-skins.js', '02i-vault.js', '02j-spc.js', '02k-tidy.js', '02l-hours.js', '02m-crew.js', '02n-steps.js', '03-ui.js']
 
 def read(*p):
     with open(os.path.join(*p), encoding='utf-8', newline='') as f: return f.read()

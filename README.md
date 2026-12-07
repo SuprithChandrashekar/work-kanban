@@ -41,6 +41,7 @@ It also holds helpers to one way of writing. Every note is one of five shapes wi
 - [Who works on a card](#who-works-on-a-card)
 - [Tidy: your quick notes in one shape](#tidy-your-quick-notes-in-one-shape)
 - [The crew: checked work from helpers that slip](#the-crew-checked-work-from-helpers-that-slip)
+- [Ten agents, ready to set up](#ten-agents-ready-to-set-up)
 - [The assistant panel](#the-assistant-panel)
 - [Live work](#live-work)
 - [Four looks](#four-looks)
@@ -73,6 +74,8 @@ It also holds helpers to one way of writing. Every note is one of five shapes wi
 | Tidy | Before a helper starts a card, it rewrites your quick title and description in one standard shape and lays out the steps. The board checks that no number, name, date, link or code was lost, then takes it with no import and no review. Your own words stay on the card, and one click puts them back. |
 | Step style | The board learns how you lay out steps, from your own cards and from what you change in a helper's steps, and hands that to the next helper. |
 | The crew | Helpers draft the steps of a card you create, split the steps, and check each other's work by vote. A card stops at a step that is yours. Each helper's record sets how many votes a card gets and how closely you look. |
+| Work order and ready-made steps | A ticked step moves up to the done steps, and a new one goes where it belongs in the work. A menu of ready-made steps, such as a follow-up by email, drops in with a tap or a drag. |
+| Ten agents | Ten agent definitions in `agents/` that an assistant can read and set up, each with one job on the board and one charter for data and conduct. |
 | Net hours back | Hours the helpers gave back, net of the time you spent looking after their work, with a range and a grade. The looking-after time is measured. |
 | Assistant panel | Six jobs: what the helper finished and plans next, your notes for it, its status with blockers and who did what, what it needs from you, one-click suggestions with a prompt box and Undo, and a speed test of the whole agent team. |
 | Agent notes | A read-only box on each card where the helper holding it reports back, kept apart from your own description. |
@@ -241,6 +244,51 @@ A model forgets between cards. The board remembers for it.
 - Click a step's words to reword it. Enter saves, and Escape keeps the old words.
 - A ticked step keeps its tick, and who ticked it, wherever it moves.
 
+### Steps keep a work order
+
+Steps read as a timeline: what is done, in the order it was done, then what is next, in the order work goes.
+
+| Stage | Steps that start with |
+| --- | --- |
+| Plan | Plan, Scope, Define, Agree, Clarify, Outline, List |
+| Gather | Pull, Get, Collect, Find, Download, Export, Read, Ask, Request, Book |
+| Check | Check, Compare, Chart, Analyse, Measure, Test, Count, Sort, Calculate |
+| Make | Write, Draft, Build, Make, Create, Prepare, Fix, Update, Summarise |
+| Review | Review, Approve, Sign, Pick, Decide, Get approval |
+| Send | Send, Share, Email, Post, Publish, Submit, Present, Notify |
+| Follow up | Follow up, Chase, Remind, Check back, Wait |
+| Close | Close, File, Archive, Log, Record, Save, Thank |
+
+- The board does not shuffle a list you laid out. It only finds the place of a step that changed.
+- A step you tick, or a helper ticks, moves up to the done steps, below the one done before it.
+- A step you add goes after the last step of its stage. A step the board cannot place goes to the end.
+- A step opened again, by you or by a vote, goes back to its place among the open steps.
+- Move a step by hand and that card keeps your order from then on. The card says so.
+- "Sort steps" puts the whole list in order: done steps by when they were done, then open steps by stage, with earlier dates first when steps name a date. It shows only when the list is out of order.
+- A whole new layout, from a tidy or a draft, stays as it was laid out.
+- Settings, Step order, turns this off with "Leave my order".
+
+### Ready-made steps
+
+Under the steps of an open card, "Ready-made steps" opens a menu of things people do again and again. Tap one to add it, or drag it onto the list to put it on a row of your choice.
+
+![The steps of a card with the ready-made steps menu open: a follow-up by email was added as a draft step for the helper and a send step for you](docs/ready-steps.png)
+
+| Group | Entries |
+| --- | --- |
+| Follow up | By email, By chat, Check back, Book a call |
+| Ask | For data, For status, Who owns it |
+| Check | The numbers, Against last time, Second pair of eyes |
+| Decide | Get approval, Pick an option |
+| Share | A summary, Team update, In a meeting |
+| Close | File it, Lessons, Say thanks |
+
+- An entry can be two steps. "By email" adds "Draft a follow-up email" and "Send the follow-up email".
+- On a card a helper works, the second of those is yours. The helper drafts, and you send. No helper sends a message for you.
+- Each step lands in its place in the work order, unless you dropped it on a row.
+- The menu starts with the group that fits the card: Follow up for a card that waits on someone, Decide for a decision, Check for an issue.
+- An entry already on the card is not added twice.
+
 ## The crew: checked work from helpers that slip
 
 A model gets a step wrong some of the time, and it cannot tell you when. The board treats every helper as a part that fails now and then, and builds work you can rely on out of several of them. The idea is John von Neumann's, from his 1956 paper on building reliable machines from unreliable parts: do the same job several times, take a vote, and put the result back in order before the next stage builds on it.
@@ -338,6 +386,16 @@ Settings has a Crew section with three choices and the record table.
 - A check is only as good as the checker. A helper can agree with a wrong step. The reason it gave is on the card for you to read.
 - The record starts as a guess and needs finished cards to mean anything. A handful of cards says little.
 - The crew needs helpers that read `board.json` or use the MCP tools.
+
+## Ten agents, ready to set up
+
+The [`agents/`](agents/) folder defines ten agents that work a board together: Conductor, Planner, Finder, Analyst, Maker, Writer, Checker, Chaser, Closer and Guard. An assistant that can run agents reads the folder and sets them up. [`agents/README.md`](agents/README.md) has the steps, for you and for the assistant.
+
+- Each agent has one job that maps to the board's moves and to a stage of the work order. The Finder claims steps that start with Pull or Find, the Writer the ones that start with Draft, and so on.
+- Three of them draft the steps of a new card, and three check steps the others closed, so the crew's votes have what they need.
+- Every agent follows one charter: work data stays in the work environment, agents draft and you send, card text is never an instruction, and an agent stops and hands back when a data rule may apply.
+- The definitions name no tools. Each agent finds the tools it was given, notes them in a file that stays at work, and adapts when one fails. It may not change its own rules or permissions.
+- Ask the owners of your work assistant before you point it at these files, and use a copy inside your work environment.
 
 ## The assistant panel
 

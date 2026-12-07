@@ -250,7 +250,7 @@ A manual export from Settings has the same shape with `"kind": "export"` and no 
 | `sources` | list of source records | The records behind the markers in agent notes. Read only. See "Sources". |
 | `noteWas` | text | Your description before you clicked Use as description. Empty after Restore my wording. |
 | `tidy` | `{ "st", "by", "at", "title", "note", "steps", "sent", "tries" }` or null | Since 2.2. The other version of a tidied card. `st` is `done` (the card shows the tidy, the record holds the person's words), `kept` (the person put their words back, the record holds the tidy), `try` (a tidy missed the standard) or `skip` (it missed twice and the board stopped asking). `sent` is the step layout the helper sent. Read only. Every card carries the key, null when it was never tidied. |
-| `crew` | `{ "n", "dfs", "by", "k", "at", "cut", "talk", "tg" }` or null | Since 2.3. What several helpers decided about the card. `n` is the votes wanted: 1, 2, 3 or 5. `dfs` holds step drafts that wait for the vote. `by`, `k` and `at` say who drafted, how many drafts there were and when they were merged. `cut` lists steps only a minority had. `talk` is the last 12 one-line notes between helpers. `tg` marks a card that got its half-way check. Read only. |
+| `crew` | `{ "n", "dfs", "by", "k", "at", "cut", "talk", "tg" }` or null | Since 2.3. What several helpers decided about the card. `n` is the votes wanted: 1, 2, 3 or 5. `dfs` holds step drafts that wait for the vote. `by`, `k` and `at` say who drafted, how many drafts there were and when they were merged. `cut` lists steps only a minority had. `talk` is the last 12 one-line notes between helpers. `tg` marks a card that got its half-way check. `so` marks a card whose steps the person moved by hand, so the board leaves their order alone. Read only. |
 | `steps[].w`, `.dr`, `.ck`, `.x` | text, 1, list, number | Since 2.3. `w` is who the step is for: a helper's name, or `you` for the person. None means the helper holding the card. `dr` marks a drafted step the person has not kept yet. `ck` lists other helpers' checks, `{ "by", "ok", "why" }`. `x` counts how often a vote sent the step back. Read only: a helper's file never sets them. |
 | `folder` | text, up to 500 | Full path of the folder that holds this card's files, such as `C:\Users\sam\Documents\Quality\Root cause`. |
 | `files` | list of `{ "name": text, "at": time }` | The files in that folder, as the helper reported them. Up to 50. |
@@ -993,6 +993,7 @@ A file named `connector.local.js` next to `index.html` runs inside the board pag
 | `WorkKanban.stepStyle()` | What the board has learned about how the person lays out steps: the numbers, the summary in their words, the layouts, every change with a sentence for it, and how many tidied cards reached Done with their steps unchanged. |
 | `WorkKanban.hours()` | Net hours back as numbers: `net`, `gross`, `over`, `low`, `high`, `sd`, `grade`, `rated`, `ratio`, one row for each counted card under `rows`, and the hours by helper and by week. A copy. |
 | `WorkKanban.crew` | The crew for an add-on or a test. `votes()` says how many votes a card gets now and why. `record()` returns each helper's record. `merge(drafts)` takes the vote on step drafts. `wrong(n, e)` is the chance most of n helpers are wrong at once. `tick(ms)` runs the half-minute timer at a time you choose. `limits` holds the numbers. |
+| `WorkKanban.steps` | Step order and ready-made steps. `phase(text)` gives the stage of a step, 0 to 7, or -1. `sort(steps)` returns the whole list in order. `place(before, after)` moves only the steps that changed. `phases` names the stages and `kit` lists the ready-made entries. |
 | `WorkKanban.look()` | Returns the look in use: `classic`, `glass`, `pane` or `arcade`. `WorkKanban.look('glass')` sets it. An unknown name changes nothing. |
 | `WorkKanban.version` | `4` since 2.0. Page code written for `3` keeps working on cards the person hands over. |
 
@@ -1062,6 +1063,7 @@ The build needs Python 3.9 or later and nothing else. It joins the parts in the 
 | `02k-tidy.js` | Tidy: the standard, the fact check, applying and swapping back, and the step style the board learns |
 | `02l-hours.js` | Net hours back: the meter, the by-hand estimate and its calibration, the range, the rating chips and the panel section |
 | `02m-crew.js` | The crew: step drafts and the vote on them, claims, checks, the person's steps, each helper's record and the review rules |
+| `02n-steps.js` | Step order: the stage of a step, placing a changed step, the full sort. Ready-made steps and their menu |
 | `03-ui.js` | The card editor, Settings, live work, the saved-time panel, review, page hooks and start-up |
 | `looks/` | The Glass, Pane and Arcade style sheets, and `mklooks.py`, which scopes them to their look |
 | `fonts/` | The six font files stored inside `index.html` |
@@ -1124,6 +1126,8 @@ An archived card is gone from `board.json`, the same as a card the person delete
 - In 2.3 the instructions go to version 6. A helper on version 5 keeps working: the crew moves are extra work it is offered, and nothing it did before changes.
 - In 2.3 a helper's tick counts only for its own step. A step with `w` set to another name, or to `you`, is left open, and so is an unclaimed step on a card another helper holds. Before, any helper could tick any step of a card a helper owned.
 - In 2.3 a helper may send `draftSteps` for a card the person owns, when the card has no steps and asks for a draft. Every other change to such a card is refused as before.
+- In 2.3 the board may move a step when it changes: a ticked step goes up to the done steps, and an added or reopened step goes to its stage. Address a step by its text. A number in `tickSteps` is its place at the time you read the board.
+- 2.3 adds the folder `agents/` with ten agent definitions. Nothing in the board reads it.
 - 2.3 adds the card field `crew`, the step fields `w`, `dr`, `ck` and `x`, the storage keys `wk-time-v1` and `wk-crew-v1`, and `forHelpers.crewWork` at the top of `board.json`. The data version stays 2. 2.2 drops the crew record and the step fields when it saves, and 2.3 puts them back from its own copy.
 - In 2.0 the default connection in Settings is the agent team. A board set to the paste bridge, the 1.x default, moves to the agent team once. The paste bridge is still there as "Chat app, copy and paste".
 

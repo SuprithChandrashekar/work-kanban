@@ -574,6 +574,7 @@ table.perf td:nth-child(n+3):not(:last-child){font-variant-numeric:tabular-nums}
 .hr-bars{margin-top:10px;max-width:340px}.hr-bars svg{display:block;width:100%;height:auto}
 .hr-bars rect{fill:var(--accent,#2853d9)}.hr-bars rect.neg{fill:var(--bad,#c0392b)}
 .hr-bars text{font:400 8px var(--body);fill:var(--ink-3)}
+.kit{margin-top:8px}.kit-bar{display:flex;gap:8px;flex-wrap:wrap}.kit-g{margin-top:8px}.kit-g .lab{display:block;font-size:12px;opacity:.7;margin-bottom:4px}.kit-c{cursor:grab}
 .st-w{flex:none;font:inherit;font-size:11px;line-height:1;padding:4px 8px;border-radius:999px;border:1px solid var(--line,rgba(127,127,127,.35));background:transparent;color:inherit;opacity:.6;cursor:pointer}
 .st-w.set,.st-w.me{opacity:1}.st-w.me{border-color:currentColor;font-weight:600}
 .step.dr .st-t{font-style:italic}
@@ -1879,7 +1880,7 @@ function loadCfg(){
     /* draft: helpers draft the steps of a card created with none. votes: how many helpers must agree on a step a
        helper closed, or auto from their record. inspect: the person reviews every finished card, or fewer once a
        helper has earned it. */
-    draft:o.draft==='off'?'off':'on',votes:[1,2,3,5].includes(+o.votes)?+o.votes:'auto',inspect:o.inspect==='earned'?'earned':'all',
+    order:o.order==='mine'?'mine':'auto',draft:o.draft==='off'?'off':'on',votes:[1,2,3,5].includes(+o.votes)?+o.votes:'auto',inspect:o.inspect==='earned'?'earned':'all',
     ai:{mode:s(ai.mode,24,'team'),label:s(ai.label,24,'Assistant'),url:s(ai.url,500,''),model:s(ai.model,80,''),notes:ai.notes!==false,votes:ai.votes===3?3:1,
       profile:pf?{fmt:pf.fmt==='lines'?'lines':'json',guard:!!pf.guard,small:!!pf.small,score:Math.max(0,Math.min(7,Math.floor(+pf.score)||0)),total:7,at:s(pf.at,40,'')}:null}
   };
@@ -1947,7 +1948,9 @@ function normCrew(v){
   const cut=(Array.isArray(v.cut)?v.cut:[]).map(x=>s(x,140)).filter(Boolean).slice(0,8);if(cut.length)o.cut=cut;
   const talk=(Array.isArray(v.talk)?v.talk:[]).slice(-12).map(x=>x&&typeof x==='object'?{by:s(x.by,40),t:s(x.t,40),text:s(x.text,200)}:null).filter(x=>x&&x.by&&x.text);if(talk.length)o.talk=talk;
   if(v.tg)o.tg=1;
-  return o.n||o.dfs||o.by||o.at||o.talk||o.tg?o:null;
+  /* so: the person moved a step by hand, so the board leaves the order of this card's steps alone. */
+  if(v.so)o.so=1;
+  return o.n||o.dfs||o.by||o.at||o.talk||o.tg||o.so?o:null;
 }
 const TIDY_ST={done:1,kept:1,try:1,skip:1};
 /* The standard a tidy is held to. tries: how many times a helper may miss it before the board stops asking. */
@@ -8027,7 +8030,7 @@ function crewApply(x,live){
    complete, and stop the card at a step that is the person's. */
 function crewSnap(plan){
   const ids=new Set();for(const k of ['upd','conf','tidies','crews','anotes','backs'])for(const x of plan[k]||[])if(x&&x.id)ids.add(x.id);
-  const m=new Map();for(const id of ids){const c=S.cards.get(id);m.set(id,c?new Set(c.steps.filter(s=>s.d&&s.by).map(s=>s.t+'\u0000'+s.by)):new Set());}
+  const m=new Map();for(const id of ids){const c=S.cards.get(id),was=c?new Set(c.steps.filter(s=>s.d&&s.by).map(s=>s.t+'\u0000'+s.by)):new Set();was.steps=c?c.steps.map(s=>({t:s.t,d:s.d})):[];m.set(id,was);}
   return m;
 }
 function crewAfter(snap,live){
@@ -8038,6 +8041,8 @@ function crewAfter(snap,live){
     if(c.crew&&c.crew.dfs&&c.crew.dfs.length&&(c.steps.length||c.crew.dfs.length>=crewN(c)))crewMergeNow(id,live);
     /* The first helper to take a card with open steps sets how many votes it gets. */
     const d=S.cards.get(id);if(d.owner!=='you'&&d.who&&!(d.crew&&d.crew.n)&&d.steps.length)S.cards.set(id,{...d,crew:normCrew({...(d.crew||{}),n:crewVotes().n})});
+    /* A step a helper ticked, added or had opened again finds its place. Then the board adds its own half-way check, which stays where it is put. */
+    {const e=S.cards.get(id);if(orderOn(e)){const st=orderSteps(was.steps,e.steps);if(!sameOrder(st,e.steps))S.cards.set(id,norm(id,{...e,steps:st}));}}
     crewTighten(id);crewGate(id,live);
   }
   if(ch)saveCrew();
@@ -8165,6 +8170,137 @@ function crewSettings(){
     h('div',{class:'fld'},h('span',{class:'lab',text:'Each helper’s record'}),h('div',{id:'set-crew-stats'})));
 }
 
+/* ---------- step order, and ready-made steps ----------
+   Steps read as a timeline: what is done, in the order it was done, then what is next, in the order work goes:
+   plan, gather, check, make, review, send, follow up, close. The board does not shuffle a list the person laid out.
+   It only finds the place of a step that changed: one just ticked, one opened again, one added. "Sort" puts the
+   whole list in order on request. A card whose steps the person moved by hand keeps their order until they sort. */
+const PH_W={plan:0,scope:0,define:0,agree:0,clarify:0,outline:0,list:0,
+  pull:1,get:1,collect:1,find:1,gather:1,download:1,export:1,read:1,ask:1,request:1,book:1,open:1,look:1,
+  check:2,compare:2,chart:2,analyse:2,analyze:2,measure:2,test:2,count:2,sort:2,verify:2,inspect:2,calculate:2,score:2,
+  write:3,draft:3,build:3,make:3,create:3,prepare:3,fix:3,update:3,design:3,summarise:3,summarize:3,
+  review:4,approve:4,sign:4,pick:4,decide:4,proofread:4,
+  send:5,share:5,email:5,message:5,post:5,publish:5,submit:5,present:5,deliver:5,ship:5,release:5,notify:5,tell:5,
+  follow:6,chase:6,remind:6,nudge:6,wait:6,
+  close:7,file:7,archive:7,log:7,record:7,save:7,thank:7};
+const PH_NAME=['Plan','Gather','Check','Make','Review','Send','Follow up','Close'];
+/* The stage of work a step belongs to, from its first words. -1 when the board cannot tell. */
+function stepPhase(t){
+  const s=String(t||'').toLowerCase().replace(/^(?:then|next|and|finally|first|\d+[.)])[\s,]+/,'').trim();
+  if(/^check back\b/.test(s))return 6;
+  if(/^get (?:the |an? )?(?:approval|sign-?off|go-ahead)\b/.test(s)||/^ask .*\b(?:approve|approval|sign-?off)\b/.test(s))return 4;
+  if(/^write (?:down|up) what (?:was|we) learned\b/.test(s))return 7;
+  const w=(s.match(/^[a-z]+/)||[''])[0];return w in PH_W?PH_W[w]:-1;
+}
+/* A date written in a step, as a number that sorts: 2026-12-15, 12/15 or 12-15. */
+function stepDate(t){
+  let m=/\b(20\d\d)-(\d\d)-(\d\d)\b/.exec(t);if(m)return+m[1]*10000+ +m[2]*100+ +m[3];
+  m=/\b(\d{1,2})[\/-](\d{1,2})\b/.exec(t);return m&&+m[1]>=1&&+m[1]<=12&&+m[2]>=1&&+m[2]<=31?+m[1]*100+ +m[2]:0;
+}
+/* Stages of the open steps in a list. A step the board cannot place takes the stage of the step before it. */
+function phasesOf(list){let last=0;return list.map(s=>{if(s.d)return-1;const p=stepPhase(s.t);if(p>=0)last=p;return last;});}
+/* The whole list in order: done steps by when they were done, then open steps by stage, dated ones first. */
+function sortSteps(steps){
+  const done=[],open=[],ph=phasesOf(steps);
+  steps.forEach((s,i)=>(s.d?done:open).push({s,i,ph:ph[i],dt:stepDate(s.t)}));
+  done.sort((a,b)=>(a.s.at||'').localeCompare(b.s.at||'')||a.i-b.i);
+  open.sort((a,b)=>a.ph-b.ph||((a.dt||9e9)-(b.dt||9e9))||a.i-b.i);
+  return[...done,...open].map(x=>({...x.s}));
+}
+/* Find the place of each step that changed since "prev". A new layout, where most steps are new, is left alone. */
+function orderSteps(prev,steps){
+  const was=new Map((prev||[]).map(s=>[s.t,!!s.d])),moved=steps.filter(s=>!was.has(s.t)||was.get(s.t)!==!!s.d);
+  if(!moved.length||moved.length>Math.max(2,steps.length/2))return steps;
+  const out=steps.filter(s=>!moved.includes(s)).map(s=>({...s}));
+  for(const s of moved){
+    let j=-1;
+    if(s.d)out.forEach((x,k)=>{if(x.d)j=k;});
+    else{const p=stepPhase(s.t);if(p<0){out.push({...s});continue;}const ph=phasesOf(out);
+      /* A step opened again is work to redo: it goes first in its stage. A new step goes last in its stage. */
+      if(was.has(s.t)){const k=out.findIndex((x,i)=>!x.d&&ph[i]>=p);j=k<0?out.length-1:k-1;}
+      else out.forEach((x,k)=>{if(x.d||ph[k]<=p)j=k;});}
+    out.splice(j+1,0,{...s});
+  }
+  return out;
+}
+function sameOrder(a,b){return a.length===b.length&&a.every((s,i)=>s.t===b[i].t);}
+function orderOn(c){return CFG.order==='auto'&&!(c.crew&&c.crew.so)&&c.status!=='done';}
+
+/* Ready-made steps. Each entry is one thing people do again and again, as the steps it takes. A step marked "you"
+   is the person's: a helper drafts a message, and the person sends it. */
+const STEP_KIT=[
+  ['Follow up',[
+    ['By email',[['Draft a follow-up email'],['Send the follow-up email',1]]],
+    ['By chat',[['Draft a follow-up chat message'],['Send the follow-up chat message',1]]],
+    ['Check back',[['Check back if there is no reply in 2 working days']]],
+    ['Book a call',[['Book a 15-minute call',1]]]]],
+  ['Ask',[
+    ['For data',[['Draft a request for the data'],['Send the request for the data',1]]],
+    ['For status',[['Draft a request for a status update'],['Send the request for a status update',1]]],
+    ['Who owns it',[['Find who owns this']]]]],
+  ['Check',[
+    ['The numbers',[['Check the numbers against the source']]],
+    ['Against last time',[['Compare the result with last time']]],
+    ['Second pair of eyes',[['Review the result with a colleague',1]]]]],
+  ['Decide',[
+    ['Get approval',[['Summarise what needs approval'],['Get approval',1]]],
+    ['Pick an option',[['List the options with what speaks for each'],['Pick one option',1]]]]],
+  ['Share',[
+    ['A summary',[['Write a five-line summary'],['Send the summary',1]]],
+    ['Team update',[['Draft the team update'],['Post the team update',1]]],
+    ['In a meeting',[['Prepare three slides'],['Present the result at the next meeting',1]]]]],
+  ['Close',[
+    ['File it',[['Save the result in the card folder']]],
+    ['Lessons',[['Write down what was learned']]],
+    ['Say thanks',[['Thank the people who helped',1]]]]]
+];
+/* Groups first that fit the card: a card that waits on someone starts with Follow up, a decision with Decide. */
+function kitOrder(c){
+  const first=c.status==='waiting'||c.type==='follow'?'Follow up':c.type==='decision'?'Decide':c.type==='issue'?'Check':'';
+  return first?[...STEP_KIT.filter(g=>g[0]===first),...STEP_KIT.filter(g=>g[0]!==first)]:STEP_KIT;
+}
+/* Add a ready-made entry to the open card: at "at" when it was dropped on the list, else each step in its place. */
+function kitAdd(gi,ei,at){
+  if(!ed)return;const g=kitOrder(ed.draft)[gi],e=g&&g[1][ei];if(!e)return;
+  const d=ed.draft,prev=d.steps.map(x=>({...x})),have=new Set(prev.map(s=>s.t.toLowerCase()));
+  const add=e[1].filter(x=>!have.has(x[0].toLowerCase())).map(x=>({t:x[0],d:false,...(x[1]&&d.owner!=='you'?{w:'you'}:{})}));
+  if(!add.length){toast('Those steps are on the card already.');return;}
+  if(prev.length+add.length>40){toast('40 steps is the limit for one card');return;}
+  let steps;
+  if(at>=0){steps=prev.slice();steps.splice(Math.min(at,steps.length),0,...add);}
+  else{steps=prev.slice();for(const s of add)steps=orderOn(d)?orderSteps(steps,[...steps,s]):[...steps,s];}
+  ed.touched=true;commit({steps});sfx.tap();haptic(8);paintSteps();
+}
+function paintKit(){
+  const box=$('#kit');if(!box||!ed)return;const open=box.dataset.open==='1';box.textContent='';
+  const d=ed.draft,sorted=sortSteps(d.steps),off=!sameOrder(sorted,d.steps);
+  box.append(h('div',{class:'kit-bar'},
+    h('button',{class:'btn plain',type:'button',id:'kit-btn','aria-expanded':open?'true':'false',onclick:()=>{box.dataset.open=open?'0':'1';sfx.tap();paintKit();}},open?'Hide ready-made steps':'Ready-made steps'),
+    off?h('button',{class:'btn plain',type:'button',id:'steps-sort',title:'Done steps first, in the order they were done. Then open steps in the order work goes.',onclick:()=>{
+      const cw={...(d.crew||{})};delete cw.so;ed.touched=true;commit({steps:sortSteps(ed.draft.steps),crew:normCrew(cw)});sfx.tap();paintSteps();}},'Sort steps'):null));
+  if(d.crew&&d.crew.so&&CFG.order==='auto')box.append(h('p',{class:'hint',id:'steps-pin',text:'You moved a step, so this card keeps your order. Sort steps puts it back in work order.'}));
+  if(!open)return;
+  box.append(h('p',{class:'hint',text:'Tap one to add it, or drag it onto the list. '+(d.owner==='you'?'':'A step marked You is yours: the helper drafts, and you send.')}));
+  kitOrder(d).forEach((g,gi)=>box.append(h('div',{class:'kit-g'},h('span',{class:'lab',text:g[0]}),h('div',{class:'back-picks'},
+    g[1].map((e,ei)=>{/* A span, because some browsers do not let a button be dragged. */
+      const b=h('span',{class:'chip-f kit-c',role:'button',tabindex:'0',draggable:'true','data-kit':gi+':'+ei,title:e[1].map(x=>x[0]+(x[1]?' (you)':'')).join('. '),onclick:()=>kitAdd(gi,ei,-1)},e[0]);
+      b.addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();kitAdd(gi,ei,-1);}});
+      b.addEventListener('dragstart',ev=>{ev.dataTransfer.setData('text/plain','wk-kit:'+gi+':'+ei);ev.dataTransfer.effectAllowed='copy';});return b;})))));
+}
+/* The steps list takes a ready-made entry dropped on it, at the row it was dropped on. */
+function kitDrop(ul){
+  const at=ev=>{const rows=[...ul.children];let i=rows.length;rows.some((li,k)=>{const r=li.getBoundingClientRect();if(ev.clientY<r.top+r.height/2){i=k;return true;}return false;});return i;};
+  ul.addEventListener('dragover',ev=>{if([...ev.dataTransfer.types].includes('text/plain')){ev.preventDefault();ev.dataTransfer.dropEffect='copy';}});
+  ul.addEventListener('drop',ev=>{const m=/^wk-kit:(\d+):(\d+)$/.exec(ev.dataTransfer.getData('text/plain')||'');if(!m)return;ev.preventDefault();kitAdd(+m[1],+m[2],at(ev));});
+}
+function stepSettings(){
+  const seg=h('div',{class:'own two',id:'set-order'});
+  [['auto','Keep them in order'],['mine','Leave my order']].forEach(([v,n])=>seg.append(h('button',{type:'button','aria-pressed':CFG.order===v?'true':'false',text:n,onclick:()=>{if(CFG.order===v)return;CFG.order=v;sfx.tap();saveCfg();syncDirty();paintSettings();}})));
+  return h('div',{class:'sec',id:'set-steps-sec'},h('h4',{text:'Step order'}),
+    fld('When a step changes',seg,CFG.order==='auto'?'A step you tick moves up to the done steps, in the order things were done. A step you add, or one that is opened again, goes where it belongs in the order work goes: '+PH_NAME.join(', ').toLowerCase()+'. The other steps stay where you put them. Move a step by hand and that card keeps your order.'
+      :'Steps stay exactly where they are. Sort steps on a card puts them in order when you ask.'));
+}
+
 /* ---------- card sheet ---------- */
 const sheet=$('#sheet'),scrim=$('#scrim'),shead=$('#sheet-head'),sbody=$('#sheet-body');
 const panel=$('#panel'),phead=$('#panel-head'),pbody=$('#panel-body');
@@ -8240,6 +8376,8 @@ function paintSteps(){
         if(K.own)fx.sparks(r.left+14,r.top+14,4,'#1fa878');else if(SKIN==='arcade')fx.sparks(r.left+15,r.top+15,7,'#2ee6a6');else fx.ripple(r.left+14,r.top+14,'#0a84ff',.42);
         if(n===steps.length&&d.status!=='done'){const b=$('#moves').lastChild;if(b){b.classList.remove('nudge');void b.offsetWidth;b.classList.add('nudge');}toast('All steps ticked. Move it to Done to bank the XP.');}}
       else sfx.unstep();
+      /* The ticked step joins the done steps. One opened again goes back to its place in the work. */
+      if(orderOn(ed.draft)){const now=ed.draft.steps,was=now.map((x,k)=>k===i?{t:x.t,d:!x.d}:x),st=orderSteps(was,now);if(!sameOrder(st,now))commit({steps:st});}
       paintSteps();
     }});
     /* The grip moves a step: drag it with a mouse, a finger or a pen, or press the up and down arrow keys on it. */
@@ -8257,13 +8395,15 @@ function paintSteps(){
     grip.addEventListener('pointerdown',e=>dragStep(e,i,li,grip));
     ul.append(li);
   });
-  paintDraft();paintCrew();
+  paintDraft();paintCrew();paintKit();
 }
 const GRIP='<circle cx="9" cy="6" r="1.2"/><circle cx="15" cy="6" r="1.2"/><circle cx="9" cy="12" r="1.2"/><circle cx="15" cy="12" r="1.2"/><circle cx="9" cy="18" r="1.2"/><circle cx="15" cy="18" r="1.2"/>';
 function moveStep(i,to){
   if(!ed||i===to)return;const d=ed.draft,steps=d.steps.map(x=>({...x}));
   if(!steps[i]||to<0||to>=steps.length)return;
-  const [s]=steps.splice(i,1);steps.splice(to,0,s);ed.touched=true;commit({steps});sfx.tap();haptic(8);paintSteps();
+  const [s]=steps.splice(i,1);steps.splice(to,0,s);ed.touched=true;
+  /* A step moved by hand: this card keeps the person's order from now on. */
+  commit({steps,...(CFG.order==='auto'?{crew:normCrew({...(d.crew||{}),so:1})}:{})});sfx.tap();haptic(8);paintSteps();
   const g=$('#steps').children[to];if(g&&g.firstChild)g.firstChild.focus();
 }
 function editStep(i,li,text){
@@ -8407,7 +8547,7 @@ function paintSheet(){
   [title,note].forEach(t=>{t.addEventListener('input',()=>{grow(t);clearTimeout(textTimer);textTimer=setTimeout(()=>flushText(true),900);});t.addEventListener('blur',()=>flushText(true));});
   title.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();note.focus();}});
   const stepIn=h('input',{class:'f-in',id:'f-step',type:'text',placeholder:'Add a step','aria-label':'New step',maxlength:'300'});
-  const addStep=()=>{const v=stepIn.value.trim();if(!v)return;const steps=d.steps.map(x=>({...x}));if(steps.length>=40){toast('40 steps is the limit for one card');return;}steps.push({t:v,d:false});ed.touched=true;commit({steps});stepIn.value='';sfx.tap();paintSteps();};
+  const addStep=()=>{const v=stepIn.value.trim();if(!v)return;const steps=d.steps.map(x=>({...x}));if(steps.length>=40){toast('40 steps is the limit for one card');return;}steps.push({t:v,d:false});ed.touched=true;commit({steps:orderOn(d)?orderSteps(d.steps,steps):steps});stepIn.value='';sfx.tap();paintSteps();};
   stepIn.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addStep();}});
   const area=h('select',{class:'f-in',id:'f-area'},AREAS.map(a=>h('option',{value:a.key,text:a.name})));area.value=d.area;
   area.addEventListener('change',()=>{commit({area:area.value});sfx.tap();paintHead();});
@@ -8452,7 +8592,8 @@ function paintSheet(){
     ed.isNew?null:h('div',{class:'sec',id:'agent-sec'}),
     h('div',{class:'sec'},h('h4',{text:ed.isNew?'Start it in':'Move to'}),h('div',{class:'moves',id:'moves'})),
     h('div',{class:'sec'},h('h4',{text:'Steps'}),h('div',{class:'draft-b',id:'draft-sec',hidden:true}),h('ul',{class:'steps',id:'steps'}),
-      h('div',{class:'addstep'},stepIn,h('button',{class:'btn plain',type:'button',style:K.addStyle,'aria-label':'Add step',html:svg(I.plus,K.iAdd),onclick:addStep}))),
+      h('div',{class:'addstep'},stepIn,h('button',{class:'btn plain',type:'button',style:K.addStyle,'aria-label':'Add step',html:svg(I.plus,K.iAdd),onclick:addStep})),
+      h('div',{class:'kit',id:'kit'})),
     h('div',{class:'grid2'},
       h('div',{class:'fld'},h('label',{for:'f-area',text:'Area'}),area),
       h('div',{class:'fld'},h('label',{for:'f-type',text:'Type'}),type),
@@ -8465,6 +8606,7 @@ function paintSheet(){
     h('div',{class:'fld'},h('span',{class:'lab',text:'Owner'}),h('div',{class:'own',id:'own'}),h('p',{class:'hint',id:'own-hint'})),
     !ed.isNew&&aiMode()!=='off'?h('div',{class:'sec'},h('h4',{text:'Pathway with '+CFG.ai.label}),h('div',{id:'path'})):null,
     h('div',{class:'acts',id:'acts'}));
+  kitDrop($('#steps'));
   paintMoves();paintSteps();paintOwner();paintPath();paintActs();paintAgent();paintFolder();paintLinks();paintCtx();paintBack();paintTidy();paintHr();
 }
 /* A card a helper handed back: what it needs, or that its work is done, and one click to answer and give it back. */
@@ -8708,6 +8850,10 @@ window.WorkKanban={version:4,protocol:PROTOCOL,
   /* For an add-on running in this page: send changes through the same checks as the inbox. Conflicts wait for the owner. */
   /* Net hours back: the figure, its band, its grade and every card behind it. A copy, so nothing here changes the board. */
   hours(){return JSON.parse(JSON.stringify(hoursCalc()));},
+  /* Step order and ready-made steps. phase(text): the stage of work a step belongs to, 0 to 7, or -1. sort(steps):
+     the whole list in order. place(before, after): only the steps that changed find their place. kit: the entries. */
+  steps:{phases:PH_NAME.slice(),phase(t){return stepPhase(t);},sort(a){return sortSteps(a);},place(p,a){return orderSteps(p,a);},
+    kit:STEP_KIT.map(([g,e])=>({group:g,entries:e.map(([name,s])=>({name,steps:s.map(x=>({t:x[0],you:!!x[1]}))}))}))},
   /* The crew. votes(): how many votes a card gets now and why. record(): each helper's steps, misses and review state.
      merge(drafts): the vote on step drafts, as the board takes it. wrong(n,e): the chance most of n helpers are wrong
      at once. tick(ms): what the half-minute timer does, at a time of your choosing. */
@@ -9093,6 +9239,7 @@ function paintSettings(){
   paintSyncSettings();
 
   pbody.append(tidySettings());paintStyle();
+  pbody.append(stepSettings());
   pbody.append(crewSettings());paintCrewStats();
   pbody.append(vaultSettings());
 
