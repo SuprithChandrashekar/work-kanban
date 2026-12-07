@@ -39,7 +39,11 @@ try { V20 = execFileSync('git', ['show', 'v2.0.0:index.html'], { cwd: root, maxB
 // The real 2.1.0 board, once that release is tagged. WK_REF_21 names another commit to take it from. It stamps its
 // saves, so its saves look like this version's own, and it drops the tidy record 2.2 added.
 let V21 = null;
-try { V21 = execFileSync('git', ['show', (process.env.WK_REF_21 || 'v2.1.0') + ':index.html'], { cwd: root, maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'ignore'] }); } catch (e) { }
+// 2.1.0 was never tagged, so its commit is the fallback. Both are tried, the tag first.
+for (const ref of [process.env.WK_REF_21, 'v2.1.0', 'd55529c'].filter(Boolean)) {
+  if (V21) break;
+  try { V21 = execFileSync('git', ['show', ref + ':index.html'], { cwd: root, maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'ignore'] }); } catch (e) { }
+}
 
 const iso = d => new Date(Date.now() + d * 864e5).toISOString();
 const card = (id, o) => ({ id, order: 16, createdAt: iso(-60), updatedAt: iso(-1), by: 'you', owner: 'you', who: '', area: 'projects', type: 'action', status: 'inbox', title: 'Card ' + id, ...o });
@@ -278,7 +282,7 @@ else {
     await ctx.close();
   } catch (e) { fail++; console.log('  CRASH ' + String((e && e.message) || e).split('\n')[0]); }
 }
-if (!V21) console.log('  skipped: this checkout has no v2.1.0 tag, so the 2.1 board was not run');
+if (!V21) console.log('  skipped: this checkout has neither a v2.1.0 tag nor commit d55529c, so the 2.1 board was not run');
 else {
   try {
     const at = '/v21/index.html', url = BASE + at; pages.set(at, NEWB);
@@ -316,7 +320,7 @@ else {
     const stored = await page.evaluate(() => { const c = JSON.parse(localStorage.getItem('wk-cards-v1')).find(x => x.id === 'ctidy'); return c.tidy ? c.tidy.st : 'none'; });
     ok(stored === 'done', 'and writes the record back to storage', stored);
     // a change made in this version is never mistaken for one from 2.1
-    await page.evaluate(() => WorkKanban.applyUpdate({ from: 'Vega', contract: 5, cards: [{ title: 'Added in 2.2', status: 'next', owner: 'ai' }] })); await sleep(900);
+    await page.evaluate(() => WorkKanban.applyUpdate({ from: 'Vega', contract: 6, cards: [{ title: 'Added in 2.2', status: 'next', owner: 'ai' }] })); await sleep(900);
     ok((await page.evaluate(() => JSON.parse(localStorage.getItem('wk-guard-log') || '[]').length)) === 1, 'its own saves after that are not counted as repairs');
     ok(errs.length === 0, 'no script errors in either version', errs.join(' ; '));
     await ctx.close();
@@ -331,6 +335,76 @@ else {
     page = await ctx.newPage(); page.on('pageerror', e => errs.push(e.message)); await page.goto(BASE + '/v21up/index.html'); await page.waitForSelector('.card'); await sleep(1500);
     const sn = await snaps(page);
     ok(await page.locator('#notice').isHidden() && sn.filter(s => s.why === 'upgrade').length >= 1 && !sn.some(s => s.why === 'before repair'), 'an ordinary upgrade from 2.1 is quiet, with a backup named "before the upgrade"');
+    ok(errs.length === 0, 'no script errors in either version', errs.join(' ; '));
+    await ctx.close();
+  } catch (e) { fail++; console.log('  CRASH ' + String((e && e.message) || e).split('\n')[0]); }
+}
+
+// ---------------------------------------------------------------- the real 2.2 board
+// 2.2 knows nothing of the crew: it drops the crew record and what a step holds beyond its text and tick.
+console.log('\nThe 2.2 board and the crew record');
+let V22 = null;
+for (const ref of [process.env.WK_REF_22, 'v2.2.0', '755a9d1'].filter(Boolean)) {
+  if (V22) break;
+  try { V22 = execFileSync('git', ['show', ref + ':index.html'], { cwd: root, maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'ignore'] }); } catch (e) { }
+}
+const CREWED = card('ccrew', { status: 'doing', owner: 'ai', who: 'Atlas', title: 'Prepare the audit pack', note: 'Goal: Prepare the audit pack.\nDone when:\n- The pack is sent', tidy: null,
+  steps: [{ t: 'Pull the open findings', d: true, by: 'Atlas', at: '2026-12-01T10:00:00.000Z', ck: [{ by: 'Vega', ok: true, why: 'The export has the same 12 findings.' }] }, { t: 'Check each owner', w: 'Vega' }, { t: 'Chart findings by area', x: 1, w: 'Atlas' }, { t: 'Approve the pack', w: 'you' }],
+  crew: { n: 3, by: ['Atlas', 'Vega', 'Orion'], k: 3, at: '2026-12-01T09:00:00.000Z', talk: [{ by: 'Vega', t: '2026-12-01T09:30:00.000Z', text: 'I have the owner list open.' }] } });
+const crewOf = page => page.evaluate(() => { const c = WorkKanban.board().cards.find(x => x.id === 'ccrew'); return [c.crew ? c.crew.n + '/' + (c.crew.talk || []).length : 'none', c.steps.map(s => s.w || '-').join(','), c.steps[0].ck ? c.steps[0].ck.length : 0, c.steps[2].x || 0].join(' '); });
+const WHOLE = '3/1 -,Vega,Atlas,you 1 1';
+if (!V22) console.log('  skipped: this checkout has neither a v2.2.0 tag nor commit 755a9d1, so the 2.2 board was not run');
+else {
+  try {
+    const at = '/v22/index.html', url = BASE + at; pages.set(at, NEWB);
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 820 } }); await ctx.addInitScript(seedScript([CREWED, card('c2', { status: 'next' })]));
+    let page = await ctx.newPage(); const errs = []; page.on('pageerror', e => errs.push(e.message));
+    await page.goto(url); await page.waitForSelector('.card'); await sleep(1800);
+    ok(await crewOf(page) === WHOLE, 'this version holds the crew record, who each step is for, a check and a vote count', await crewOf(page));
+    await page.close();
+    pages.set(at, V22);
+    page = await ctx.newPage(); page.on('pageerror', e => errs.push('2.2: ' + e.message)); await page.goto(url); await page.waitForSelector('.card'); await sleep(700);
+    ok(await page.locator('#notice').isHidden() && await page.locator('.card').count() >= 2, 'the 2.2 board opens data this version saved, with no notice: going back is a file swap');
+    await page.evaluate(() => WorkKanban.applyUpdate({ from: 'Vega', contract: 5, cards: [{ title: 'Added in 2.2', status: 'next', owner: 'ai' }] })); await sleep(900);
+    const wrote = await page.evaluate(() => { const a = JSON.parse(localStorage.getItem('wk-cards-v1')), c = a.find(x => x.id === 'ccrew'), st = JSON.parse(localStorage.getItem('wk-stamp-v1')); return [a.some(x => x.title === 'Added in 2.2'), 'crew' in c, c.steps.some(s => s.w || s.ck || s.x), 'tidy' in c, st.app]; });
+    await page.close();
+    ok(wrote[0] && wrote[1] === false && wrote[2] === false && wrote[3] === true && wrote[4] === '2.2.0', 'it saves and stamps the cards, without the crew record and the step extras', JSON.stringify(wrote));
+    pages.set(at, NEWB);
+    page = await ctx.newPage(); page.on('pageerror', e => errs.push(e.message)); await page.goto(url); await page.waitForSelector('.card'); await sleep(1500);
+    ok(await crewOf(page) === WHOLE && /An older copy of the board saved over 1 card/.test(await page.locator('#notice').textContent()), 'back in this version all of it is put back, and a notice says so', await crewOf(page));
+    const sn = await snaps(page);
+    ok((await boardOf(page)).some(x => x.title === 'Added in 2.2') && sn.some(s => s.why === 'before repair'), 'the card added in 2.2 stays, and the cards as 2.2 left them are kept as a backup');
+    await page.reload(); await page.waitForSelector('.card'); await sleep(1200);
+    ok(await page.locator('#notice').isHidden() && await crewOf(page) === WHOLE, 'the next open is quiet');
+    ok(errs.length === 0, 'no script errors in either version', errs.join(' ; '));
+    await ctx.close();
+  } catch (e) { fail++; console.log('  CRASH ' + String((e && e.message) || e).split('\n')[0]); }
+  try {
+    pages.set('/v22live/index.html', NEWB); pages.set('/v22live/old.html', V22);
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 820 } }); await ctx.addInitScript(seedScript([CREWED, card('c2', { status: 'next' })]));
+    const page = await ctx.newPage(); const errs = []; page.on('pageerror', e => errs.push(e.message));
+    await page.goto(BASE + '/v22live/index.html'); await page.waitForSelector('.card'); await sleep(1800);
+    const tab = await ctx.newPage(); tab.on('pageerror', e => errs.push('2.2: ' + e.message)); await tab.goto(BASE + '/v22live/old.html'); await tab.waitForSelector('.card'); await sleep(600);
+    await tab.evaluate(() => WorkKanban.applyUpdate({ from: 'Vega', contract: 5, cards: [{ title: 'Added in 2.2', status: 'next', owner: 'ai' }] })); await sleep(1500);
+    ok(await crewOf(page) === WHOLE && /An older copy of the board saved over 1 card/.test(await page.locator('#notice').textContent()) && (await boardOf(page)).some(x => x.title === 'Added in 2.2'), 'a 2.2 tab left open saves: this tab keeps the crew record and the new card, and says so', await crewOf(page));
+    const stored = await page.evaluate(() => { const c = JSON.parse(localStorage.getItem('wk-cards-v1')).find(x => x.id === 'ccrew'); return (c.crew ? c.crew.n : 0) + ' ' + c.steps.filter(s => s.w).length; });
+    ok(stored === '3 3', 'and writes it back to storage', stored);
+    await page.evaluate(() => WorkKanban.applyUpdate({ from: 'Vega', contract: 6, cards: [{ title: 'Added in 2.3', status: 'next', owner: 'ai' }] })); await sleep(900);
+    ok((await page.evaluate(() => JSON.parse(localStorage.getItem('wk-guard-log') || '[]').length)) === 1, 'its own saves after that are not counted as repairs');
+    ok(errs.length === 0, 'no script errors in either version', errs.join(' ; '));
+    await ctx.close();
+  } catch (e) { fail++; console.log('  CRASH ' + String((e && e.message) || e).split('\n')[0]); }
+  try {
+    // A normal upgrade from 2.2: no crew record existed, so there is nothing to put back and no notice.
+    pages.set('/v22up/index.html', V22);
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 820 } }); await ctx.addInitScript(seedScript([card('c1', { status: 'next' }), card('c2', { status: 'doing', owner: 'ai', who: 'Atlas', steps: [{ t: 'Pull the log', d: true, by: 'Atlas' }, { t: 'Chart it' }] })]));
+    let page = await ctx.newPage(); const errs = []; page.on('pageerror', e => errs.push('2.2: ' + e.message));
+    await page.goto(BASE + '/v22up/index.html'); await page.waitForSelector('.card'); await sleep(1800); await page.close();
+    pages.set('/v22up/index.html', NEWB);
+    page = await ctx.newPage(); page.on('pageerror', e => errs.push(e.message)); await page.goto(BASE + '/v22up/index.html'); await page.waitForSelector('.card'); await sleep(1500);
+    const sn = await snaps(page);
+    ok(await page.locator('#notice').isHidden() && sn.filter(s => s.why === 'upgrade').length >= 1 && !sn.some(s => s.why === 'before repair'), 'an ordinary upgrade from 2.2 is quiet, with a backup named "before the upgrade"');
+    ok((await boardOf(page)).length === 2 && (await page.evaluate(() => WorkKanban.board().cards.every(c => 'crew' in c))), 'every card comes through, and now carries the crew key');
     ok(errs.length === 0, 'no script errors in either version', errs.join(' ; '));
     await ctx.close();
   } catch (e) { fail++; console.log('  CRASH ' + String((e && e.message) || e).split('\n')[0]); }

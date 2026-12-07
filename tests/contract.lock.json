@@ -3,6 +3,7 @@
  "revs": {
   "3": { "board": "2.0.0", "contract": "aaa21467", "guide": "a161c67db2cfa20e" },
   "4": { "board": "2.1.0", "contract": "ffa231cf", "guide": "45f8127a0584bb10" },
-  "5": { "board": "2.2.0", "contract": "d9585632", "guide": "e66066c8ecfcc238" }
+  "5": { "board": "2.2.0", "contract": "d9585632", "guide": "e66066c8ecfcc238" },
+  "6": { "board": "2.3.0", "contract": "971ed041", "guide": "046f31dff8c50f0d" }
  }
 }

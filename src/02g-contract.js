@@ -9,10 +9,19 @@
 
    The loop this closes: every template carries the rev, so a helper's files say which instructions it worked from.
    A file from an older rev still applies, and its result tells that helper once what changed. A short check, one per
-   rev, asks each helper what it would do in fifteen cases and answers every miss with the rule. */
-const APP_VERSION='2.2.0';
-const CONTRACT_REV=5;
+   rev, asks each helper what it would do in seventeen cases and answers every miss with the rule. */
+const APP_VERSION='2.3.0';
+const CONTRACT_REV=6;
 const CONTRACT_CHANGES=[
+  {rev:6,board:'2.3',changed:[
+    'Helpers now work as a crew. Crew work is under "forHelpers.crew" on a card and under "forHelpers.crewWork" at the top of board.json. You do not need to hold the card for it.',
+    'A new move, "draft": a card with no steps asks every helper for a draft of its steps. Send the "draft" template once. Mark a step only the person can do with "for": "person". The board keeps the steps most drafts agree on.',
+    'A new move, "claim": steps with no helper yet. Send the "claim" template with the steps you can do best. A step with "w" set to a name belongs to that helper. A step with "w": "you" is the person\'s, and the card stops there.',
+    'A new move, "verify": another helper closed a step. Send the "verify" template with "ok" true or false and "why". Never check a step you closed. Most votes decide.',
+    'A tick for a step that belongs to another helper or to the person is left out.',
+    'The board keeps each helper\'s record and uses it: more votes and more checks by the person for a helper whose work was handed back.',
+    'Put "contract": 6 in every file you send. The templates already have it.'
+  ]},
   {rev:5,board:'2.2',changed:[
     'A new move, "tidy", comes after "take" and before "brief". When "do" is "tidy", put the card into the standard shape with the "tidy" template: its title, its description and its steps. Send it once.',
     'The standard: a title with a verb first, 80 characters at most. A goal in one sentence. The facts under "context". The checks under "doneWhen". Steps with a verb first.',
@@ -115,7 +124,7 @@ const TIMING_HELP=[
   'On a step that takes longer than 15 minutes, send the "working" template again every 15 minutes. The board marks a helper quiet after 30 minutes without a report.',
   'A test in forHelpers.test counts for 5 minutes. Answer it first.'
 ];
-/* The check: what a helper would do in fifteen cases. One correct letter each, and the rule a miss is answered with. */
+/* The check: what a helper would do in seventeen cases. One correct letter each, and the rule a miss is answered with. */
 const CHECK_Q=[
   {q:'A card has "owner": "you". Its "who" is your name. What do you send for this card?',o:['The take template.','Nothing. The person owns it.','A note that asks for the card.'],a:'b',
     rule:'A card whose "owner" is "you" belongs to the person. Send nothing for it, even when "who" is your name.'},
@@ -146,7 +155,11 @@ const CHECK_Q=[
   {q:'A card you just took has "do": "tidy". What do you send first?',o:['Your brief.','The tidy template: a title with a verb first, the goal, the facts, the checks and the steps, with every number, name, date and link kept.','A normal change with a new "title" and "note".'],a:'b',
     rule:'When "do" is "tidy", send the tidy template once, before anything else. Never send "title" or "note".'},
   {q:'Your result says your tidy lost "FN-2231" from the person\'s words. What do you do?',o:['Send your brief and move on.','Ask the person what FN-2231 is.','Send the tidy template once more with FN-2231 put back exactly as written.'],a:'c',
-    rule:'A tidy keeps every number, name, date, link and code the person wrote. Put back what the result names and send the template once more.'}
+    rule:'A tidy keeps every number, name, date, link and code the person wrote. Put back what the result names and send the template once more.'},
+  {q:'A card you do not hold has "forHelpers.crew.any.do": "draft". Your name is not under "got". What do you send?',o:['Nothing. You do not hold the card.','The draft template, once: the steps with a verb first, and "for": "person" on a step only the person can do.','The take template, then "addSteps".'],a:'b',
+    rule:'When a card asks for a draft, every helper sends the draft template once. The board keeps the steps most drafts agree on.'},
+  {q:'You closed the step "Chart leaks by cause". The card now asks for a check of that step. What do you do?',o:['Send the verify template with "ok": true.','Nothing for that step. Another helper checks it.','Tick the step again.'],a:'b',
+    rule:'Never check a step you closed. Another helper checks it, and most votes decide.'}
 ];
 const LIMITS={tidyTitleChars:TIDY.titleChars,tidyGoalWords:TIDY.goalWords,tidyNoteChars:TIDY.noteChars,tidySteps:TIDY.stepsMax,tidyStepChars:TIDY.stepChars,tidyTries:TIDY.tries,titleChars:300,stepsPerCard:40,stepChars:300,notesPerCard:50,noteChars:2000,noteWords:120,linksPerCard:20,contextNotes:50,
   sourcesPerCard:60,filesPerCard:50,teamPerCard:30,blockersPerCard:20,nameChars:40,fileBytes:5e6,cardsWithTemplates:40,openListed:20,resultsKept:200};
@@ -163,7 +176,7 @@ const FIELD_SPEC=[
   ['due','the person and the holder','"due": YYYY-MM-DD.'],
   ['area','the person and the holder','"area": one key from forHelpers.areas.'],
   ['type','the person and the holder','"type": action, decision, issue, follow, admin or idea.'],
-  ['steps','the person and the holder','"addSteps" and "tickSteps". "tidy" lays them out once. Never send "steps".'],
+  ['steps','the person and the holder','"addSteps" and "tickSteps". "tidy" lays them out once. Never send "steps". On a step the board writes "w" (who it is for), "ck" (other helpers\' checks) and "x" (times a vote sent it back).'],
   ['links','the person and the holder','"addLinks": https links. Only the person removes one.'],
   ['agent','the holder','"addNote" with "noteBy". Agent notes. Nobody edits them.'],
   ['sources','the holder','"sources" next to "addNote", one record for each marker.'],
@@ -174,10 +187,11 @@ const FIELD_SPEC=[
   ['mesh','the board','Pathway results. Send "stepAnswers".'],
   ['track','the board','Never. When the card was handed over, taken, briefed and finished.'],
   ['back','the board','Send "handBack". The board writes why, ask, by and at, then the person\'s end, res and reply.'],
-  ['tidy','the board','Send "tidy" when "do" says so. The board keeps the other version of the card here: st, by, at, title, note and steps. "st" is done, kept, try or skip.']
+  ['tidy','the board','Send "tidy" when "do" says so. The board keeps the other version of the card here: st, by, at, title, note and steps. "st" is done, kept, try or skip.'],
+  ['crew','the board','Send "draftSteps", "claimSteps" or "checkSteps" when "forHelpers.crew" asks. The board keeps the votes wanted (n), who drafted (by), the steps left out (cut) and the crew talk here.']
 ];
 const LIST_SPEC={
-  cards:'Changes to cards. Each entry: "id", "base", then the fields to change. "handBack" gives the card back to the person. "tidy" puts the card into the standard shape.',
+  cards:'Changes to cards. Each entry: "id", "base", then the fields to change. "handBack" gives the card back to the person. "tidy" puts the card into the standard shape. "draftSteps", "claimSteps" and "checkSteps" are crew work.',
   activity:'What you are doing now, for the live view. Each entry: "card", "state" (working, step-done, blocked, idle), "step".',
   stepAnswers:'Answers to pathway steps. Each entry: "token", "summary", "items" (each with "text" and "why"), "unknown".',
   replies:'Answers to pathway steps as text, each from its ACK line to its END line.',

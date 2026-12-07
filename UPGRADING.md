@@ -33,6 +33,32 @@ The rest of this guide moves a board from any 1.x release to 2.x without losing 
 
 The rest of this page explains each step and what to do when something does not match.
 
+## From 2.2 to 2.3
+
+A file swap again.
+
+1. Close every tab of the board.
+2. Put the 2.3 `index.html` where the old one was. If you use the MCP server, replace `mcp/work_kanban_mcp.py` too and restart the client.
+3. Open it in the same browser.
+
+What changes:
+
+- Helpers' instructions go to version 6. A helper on version 5 keeps working. Its next answer lists what changed.
+- The board saves the cards exactly as 2.2 left them, as a backup named "before the upgrade".
+- The Hours back figure in the header is now net. It will be lower than the figure 2.2 showed, because 2.2 counted every helper card in full and took nothing off for your own time. Tap it to see the working.
+- The meter starts on first open. Cards finished before that count at 6 minutes of looking-after time each.
+- A card you create with no steps is offered to your helpers for a draft. To switch that off, choose Leave it empty in Settings, Crew.
+- Votes start on Auto. With two helpers seen this week, each closed step gets a second check. With three or more, it gets three votes.
+- You still review every finished card. Reduced review exists only if you choose "Skip some once earned".
+- A helper now closes only its own steps. On a card held by one helper, another helper claims a step before it ticks it.
+- Until you replace the MCP server, its helpers do none of the crew work and carry on as in 2.2.
+
+### Going back to 2.2
+
+Put the 2.2 `index.html` back and open it. Every card is there with its steps. 2.2 does not know who a step is for, the checks or the crew record, so it shows none of them, and its first save drops them. Its Hours back figure is the old gross one.
+
+Back in 2.3 in the same browser, the board puts the crew record and the step details back from its own copy, and a notice says how many cards. The cards as 2.2 left them are kept as a backup first. The meter and each helper's record are in their own storage, which 2.2 never touches.
+
 ## From 2.1 to 2.2
 
 This one is a file swap too.
@@ -238,10 +264,10 @@ A helper written for 1.x keeps working. Nobody has to rewrite it on the day you 
 
 - Its next result in `results/` lists what changed since the version it was written for, one sentence each. It is told once.
 - `board.json` carries the same list at the top while any helper seen in the last 7 days is behind.
-- Once, the board asks it 15 short questions about the new rules. Each wrong answer comes back with the rule. Work never waits on the check.
+- Once, the board asks it 17 short questions about the new rules. Each wrong answer comes back with the rule. Work never waits on the check.
 - A change to a card you own is refused, and the result says why. Hand the card over and the next change goes through.
 - A question, blocked or finish note now hands the card back to you. The helper's result tells it to send nothing more for that card until you hand it back.
-- The ready templates in `board.json` carry `"contract": 5`. A helper that copies them needs no other change.
+- The ready templates in `board.json` carry `"contract": 6`. A helper that copies them needs no other change.
 
 Two lines are worth adding to each helper's own instructions, so it keeps up with later versions on its own:
 

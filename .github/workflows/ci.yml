@@ -43,6 +43,10 @@ jobs:
         run: node tests/intake.mjs
       - name: Tidy, step style, step order and sideways scroll
         run: node tests/tidy.mjs
+      - name: The crew, drafts, votes and the person's steps
+        run: node tests/crew.mjs
+      - name: Net hours back
+        run: node tests/hours.mjs
       - name: Control charts
         run: node tests/spc.mjs
       - name: Speed and size limits

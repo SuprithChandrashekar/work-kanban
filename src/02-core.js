@@ -109,7 +109,7 @@ function cleanHours(o){
 }
 
 /* ---------- storage: this browser only ---------- */
-const KEY={cards:'wk-cards-v1',cfg:'wk-config-v1',sound:'wk-sound',seeded:'wk-seeded',token:'wk-ai-token',packets:'wk-packets-v1',held:'wk-held-v1',act:'wk-activity-v1',seen:'wk-seen-v1',theme:'wk-theme',prompts:'wk-prompts-v1',tests:'wk-tests-v1',testrun:'wk-testrun-v1',helpers:'wk-helpers-v1',look:'wk-look',pack:'wk-sfx',lv:'wk-sfx-lv',stamp:'wk-stamp-v1',ledger:'wk-ledger-v1',spc:'wk-spc-v1',style:'wk-style-v1'};
+const KEY={cards:'wk-cards-v1',cfg:'wk-config-v1',sound:'wk-sound',seeded:'wk-seeded',token:'wk-ai-token',packets:'wk-packets-v1',held:'wk-held-v1',act:'wk-activity-v1',seen:'wk-seen-v1',theme:'wk-theme',prompts:'wk-prompts-v1',tests:'wk-tests-v1',testrun:'wk-testrun-v1',helpers:'wk-helpers-v1',look:'wk-look',pack:'wk-sfx',lv:'wk-sfx-lv',stamp:'wk-stamp-v1',ledger:'wk-ledger-v1',spc:'wk-spc-v1',style:'wk-style-v1',time:'wk-time-v1',crew:'wk-crew-v1'};
 /* Theme: 'system' follows the computer, 'light' or 'dark' pins it. The choice lives in this browser only.
    A one-line script in the head applies it before the first paint, so a reload never flashes the wrong colours. */
 const THEME={
@@ -214,6 +214,10 @@ function loadCfg(){
     /* tidy: may a helper put a card it was handed into the standard shape. on: it lands by itself. ask: it waits
        for the person. off: never. styleShare: helpers are told how the person lays out steps. */
     tidy:o.tidy==='ask'||o.tidy==='off'?o.tidy:'on',styleShare:o.styleShare!==false,
+    /* draft: helpers draft the steps of a card created with none. votes: how many helpers must agree on a step a
+       helper closed, or auto from their record. inspect: the person reviews every finished card, or fewer once a
+       helper has earned it. */
+    draft:o.draft==='off'?'off':'on',votes:[1,2,3,5].includes(+o.votes)?+o.votes:'auto',inspect:o.inspect==='earned'?'earned':'all',
     ai:{mode:s(ai.mode,24,'team'),label:s(ai.label,24,'Assistant'),url:s(ai.url,500,''),model:s(ai.model,80,''),notes:ai.notes!==false,votes:ai.votes===3?3:1,
       profile:pf?{fmt:pf.fmt==='lines'?'lines':'json',guard:!!pf.guard,small:!!pf.small,score:Math.max(0,Math.min(7,Math.floor(+pf.score)||0)),total:7,at:s(pf.at,40,'')}:null}
   };
@@ -258,7 +262,7 @@ function norm(id,d){
     createdAt:str(d.createdAt,40),updatedAt:str(d.updatedAt,40),by:d.by==='ai'?'ai':'you',mesh:normMesh(d.mesh),
     who:str(d.who,60).replace(/^[@\s]+/,'').trim().slice(0,40),sample:!!d.sample,ext:normExt(d.ext),
     agent:normAgent(d.agent),folder:cleanPath(d.folder),files:normFiles(d.files),sources:normSources(d.sources),noteWas:str(d.noteWas),
-    context:normContext(d.context),blockers:normBlockers(d.blockers),team:normTeam(d.team),track:normTrack(d.track),tidy:normTidy(d.tidy),...backOf(d.back)};
+    context:normContext(d.context),blockers:normBlockers(d.blockers),team:normTeam(d.team),track:normTrack(d.track),tidy:normTidy(d.tidy),crew:normCrew(d.crew),...backOf(d.back)};
 }
 /* Tidy: a helper put the card into the standard shape. The record holds the other version of the card, so one
    click swaps them. st done: the card shows the tidy version and the record holds the person's own words.
@@ -266,6 +270,23 @@ function norm(id,d){
    did not meet the standard. st skip: it failed twice and the board stopped asking. "sent" is the step layout
    the helper proposed, kept to learn from what the person changes. Every card has the key, null when unused:
    a card without it was written by a board from before 2.2. */
+function sameName(a,b){return !!a&&!!b&&String(a).toLowerCase()===String(b).toLowerCase();}
+/* Crew: what several helpers decided together about a card. Every card has the key, null when unused: a card
+   without it was written by a board from before 2.3. 02m-crew.js says what each part means. */
+function normCrew(v){
+  if(!v||typeof v!=='object')return null;
+  const s=(x,m)=>typeof x==='string'?x.replace(/[\u0000-\u001f]+/g,' ').slice(0,m).trim():'';
+  const steps=a=>(Array.isArray(a)?a:[]).slice(0,15).map(x=>{const t=s(typeof x==='string'?x:x&&x.t,140);return t?(x&&x.p?{t,p:1}:{t}):null;}).filter(Boolean);
+  const o={n:[1,2,3,5].includes(+v.n)?+v.n:0};
+  const dfs=(Array.isArray(v.dfs)?v.dfs:[]).slice(0,5).map(d=>d&&typeof d==='object'?{by:s(d.by,40),at:s(d.at,40),s:steps(d.s)}:null).filter(d=>d&&d.by&&d.s.length);if(dfs.length)o.dfs=dfs;
+  const by=(Array.isArray(v.by)?v.by:[]).map(x=>s(x,40)).filter(Boolean).slice(0,5);if(by.length)o.by=by;
+  if(s(v.at,40))o.at=s(v.at,40);
+  if(v.k>0)o.k=Math.min(5,Math.floor(+v.k)||1);
+  const cut=(Array.isArray(v.cut)?v.cut:[]).map(x=>s(x,140)).filter(Boolean).slice(0,8);if(cut.length)o.cut=cut;
+  const talk=(Array.isArray(v.talk)?v.talk:[]).slice(-12).map(x=>x&&typeof x==='object'?{by:s(x.by,40),t:s(x.t,40),text:s(x.text,200)}:null).filter(x=>x&&x.by&&x.text);if(talk.length)o.talk=talk;
+  if(v.tg)o.tg=1;
+  return o.n||o.dfs||o.by||o.at||o.talk||o.tg?o:null;
+}
 const TIDY_ST={done:1,kept:1,try:1,skip:1};
 /* The standard a tidy is held to. tries: how many times a helper may miss it before the board stops asking. */
 const TIDY={titleChars:80,goalWords:40,noteChars:1500,stepsMax:15,stepChars:140,listMax:12,tries:2};
@@ -301,7 +322,7 @@ function normBack(b){
   if(!b||typeof b!=='object'||(b.why!=='need'&&b.why!=='done'))return null;
   const s=(v,m)=>typeof v==='string'?v.replace(/[\u0000-\u0008\u000b-\u001f]/g,'').slice(0,m).trim():'';
   const o={why:b.why,ask:s(b.ask,400),by:s(b.by,40)||'Helper',at:s(b.at,40),was:b.was==='both'?'both':'ai',from:s(b.from,20)};
-  if(s(b.end,40)){o.end=s(b.end,40);o.res=BACK_RES[b.res]?b.res:'returned';const r=s(b.reply,1000);if(r)o.reply=r;if(/^N\d{1,4}$/.test(b.n))o.n=b.n;}
+  if(s(b.end,40)){o.end=s(b.end,40);o.res=BACK_RES[b.res]?b.res:'returned';if(b.au)o.au=1;const r=s(b.reply,1000);if(r)o.reply=r;if(/^N\d{1,4}$/.test(b.n))o.n=b.n;}
   return o;
 }
 function backOf(v){const b=normBack(v);return b?{back:b}:{};}
@@ -313,6 +334,11 @@ function normStep(s){
   const t=typeof s==='string'?s:s&&typeof s.t==='string'?s.t:'';const o={t:t.slice(0,300).trim(),d:!!(s&&s.d)};
   if(o.d&&s&&typeof s.by==='string'&&s.by.trim())o.by=s.by.replace(/[\u0000-\u001f]/g,'').trim().slice(0,40);
   if(o.d&&s&&typeof s.at==='string'&&s.at)o.at=s.at.slice(0,40);
+  /* Since 2.3: who the step is for, its draft mark, how often a vote sent it back, and other helpers' checks. */
+  if(s&&typeof s.w==='string'&&s.w.trim())o.w=s.w.replace(/[\u0000-\u001f]/g,'').trim().slice(0,40);
+  if(s&&s.dr)o.dr=1;
+  if(s&&s.x>0)o.x=Math.min(9,Math.floor(+s.x)||1);
+  if(o.d&&s&&Array.isArray(s.ck)){const ck=s.ck.slice(0,5).map(c=>c&&typeof c==='object'&&typeof c.by==='string'&&c.by.trim()?{by:c.by.trim().slice(0,40),ok:!!c.ok,...(typeof c.why==='string'&&c.why.trim()?{why:c.why.trim().slice(0,200)}:{})}:null).filter(Boolean);if(ck.length)o.ck=ck;}
   return o;
 }
 /* Links: up to 20, https only. Cards from before 2.0 have one "url", which becomes the first link.
@@ -454,7 +480,7 @@ function totals(){
   let xp=0,open=0,secured=0,over=0,week=0,q=0,done=0,live=0,doing=0,back=0,turn=0,hCards=0,hSteps=0,hFiles=0,hNotes=0,arch=0;const days=new Set(),perArea=Object.create(null);
   for(const c of S.cards.values()){
     const w=helperWork(c);hSteps+=w.steps;hFiles+=w.files;hNotes+=w.notes;
-    if(c.status==='done'&&w.any){back+=byHand(c);hCards++;}
+    if(c.status==='done'&&w.any)hCards++;
     if(backOpen(c))turn++;
     if(c.status==='done'){xp+=c.xp;secured+=c.value;done++;live++;if(c.doneAt){const d=new Date(c.doneAt);if(!isNaN(d))days.add(dayKey(d));}}
     else{open+=c.value;if(c.status==='doing')doing++;perArea[c.area]=(perArea[c.area]||0)+1;if(c.due){const n=dayDiff(c.due);if(n<0)over++;if(n<=7)week++;}if(withAi(c))q++;}
@@ -463,9 +489,10 @@ function totals(){
   for(const r of LED.rows.values()){
     if(S.cards.has(r.id))continue;
     arch++;done++;xp+=r.xp;secured+=r.value;hSteps+=r.hs;hFiles+=r.hf;hNotes+=r.hn;
-    if(r.hs||r.hf||r.hn){back+=byHand(r);hCards++;}
+    if(r.hs||r.hf||r.hn)hCards++;
     if(r.doneAt){const d=new Date(r.doneAt);if(!isNaN(d))days.add(dayKey(d));}
   }
+  back=hoursCalc().net;
   let streak=0;const d=today();if(!days.has(dayKey(d)))d.setDate(d.getDate()-1);
   while(days.has(dayKey(d))){streak++;d.setDate(d.getDate()-1);}
   return{xp,open,secured,over,week,q,done,doing,streak,perArea,back,turn,hCards,hSteps,hFiles,hNotes,handled:hSteps+hFiles,all:S.cards.size-live,arch,lvlL:()=>levelOf(xp).L};
@@ -1144,7 +1171,7 @@ function buildStats(){
     const stats=h('div',{class:'stats',id:'hud-stats'});
     bar.append(h('div',{class:'hud-main',id:'hud-main'},medal,xp,ibs),stats);
     [['streak','#ff9f43',I.flame,'day streak'],['all','#4cc9f0',I.layers,'open'],['live','#a497ff',I.play,'working now','live-btn','Open the live work view',()=>openLive()],
-     ['back','#2ee6a6',I.clock,'back, est.','save-btn','Hours back, an estimate. Open how it is worked out',()=>openSaved()],
+     ['back','#2ee6a6',I.clock,'net back','save-btn','Net hours back. Open how it is worked out',()=>openSaved()],
      ['handled','#ffc83d',I.shield,'handled for you','load-btn','Handled for you. Open how it is counted',()=>openSaved()],['done','#ffd400',I.check,'cards done']].forEach(([k,c,ic,label,id,aria,fn])=>{
       const b=h('b',{text:'0'}),dot=h('span',{class:'dot',html:svg(ic,15)});statEls[k]=b;
       stats.append(fn?h('button',{class:'stat',id,type:'button','aria-label':aria,style:'--c:'+c,onclick:()=>{sfx.tap();fn();}},dot,b,label):h('span',{class:'stat',style:'--c:'+c},dot,b,label));
@@ -1157,10 +1184,10 @@ function buildStats(){
     h('span',{class:'xp-num',id:'xp-num',text:'0 / 100 XP'}));
   box.append(medal);
   /* Two of the tiles say what the board saved the person: time, as an estimate, and load, as a count. Either opens the working. */
-  [['all','Open'],['live','Working now'],['done','Done'],['back','Hours back · est.'],['handled','Handled for you'],['streak','Streak']].forEach(([k,label])=>{
+  [['all','Open'],['live','Working now'],['done','Done'],['back','Hours back · net'],['handled','Handled for you'],['streak','Streak']].forEach(([k,label])=>{
     const b=h('b',{text:'0'}),l=h('span',{class:'k',text:label});statEls[k]=b;statLabels[k]=l;
     box.append(k==='live'?h('button',{class:'kpi kb',id:'live-btn',type:'button','aria-label':'Open the live work view',onclick:()=>{sfx.tap();openLive();}},l,b)
-      :k==='back'||k==='handled'?h('button',{class:'kpi kb',id:k==='back'?'save-btn':'load-btn',type:'button','aria-label':k==='back'?'Hours back, an estimate. Open how it is worked out':'Handled for you. Open how it is counted',onclick:()=>{sfx.tap();openSaved();}},l,b)
+      :k==='back'||k==='handled'?h('button',{class:'kpi kb',id:k==='back'?'save-btn':'load-btn',type:'button','aria-label':k==='back'?'Net hours back. Open how it is worked out':'Handled for you. Open how it is counted',onclick:()=>{sfx.tap();openSaved();}},l,b)
       :h('div',{class:'kpi'},l,b));
   });
 }

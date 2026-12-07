@@ -124,6 +124,17 @@ function factsLost(was,now){
   return lost;
 }
 
+/* Words that turn a sentence around or fence it in. Returned: those the person wrote that the new text has none of,
+   when the new text also has fewer such words in all. "do not ship" rewritten as "hold the shipment" is flagged too:
+   the board cannot tell that apart from a dropped "not", so a person looks. */
+const NEG_RE=/\b(?:not|no|never|none|nor|neither|without|except|unless|only|cannot|can't|don't|doesn't|didn't|won't|wouldn't|isn't|aren't|wasn't|mustn't|shouldn't)\b/gi;
+function negLost(was,now){
+  const norm=t=>String(t||'').replace(/[\u2018\u2019]/g,"'").toLowerCase(),a=norm(was).match(NEG_RE)||[],b=norm(now).match(NEG_RE)||[];
+  if(!a.length||b.length>=a.length)return[];
+  const kind=w=>/n't$|^not$|^cannot$/.test(w)?'not':w,have=new Set(b.map(kind)),out=[];
+  for(const w of a){const k=kind(w);if(!have.has(k)&&!out.includes(k))out.push(k);}
+  return out.slice(0,3);
+}
 /* ---------- the standard ----------
    T rules for the title, D for the description, S for the steps, K for what must be kept. */
 function tidyCheck(cur,p){
@@ -156,6 +167,9 @@ function tidyCheck(cur,p){
 /* The steps as the card will hold them. A step the card already has ticked stays, in its place when the tidy names
    it and at the front when it does not. */
 function tidySteps(cur,texts){
+  /* Steps the crew voted on, or with a step given to someone, are not one helper's to lay out again. A tidy then
+     rewrites the title and the description and leaves the steps as they are. */
+  if(cur.steps.length&&(cur.steps.some(s=>s.w)||(cur.crew&&cur.crew.at)))return cur.steps.map(s=>({...s}));
   const by=new Map(cur.steps.map(s=>[s.t.trim().toLowerCase(),s])),out=texts.map(t=>{const o=by.get(t.toLowerCase());return o&&o.d?{...o}:{t,d:false};});
   const have=new Set(out.map(s=>s.t.toLowerCase())),kept=cur.steps.filter(s=>s.d&&!have.has(s.t.trim().toLowerCase())).map(s=>({...s}));
   return[...kept,...out].slice(0,40);
@@ -186,12 +200,19 @@ function tidyPlan(plan,cur,v,o){
   if(cur.who&&!same(o.by,cur.who)&&!same(o.from,cur.who)){say('Only '+cur.who+' can tidy this card.');return;}
   if(S.held.some(x=>x.k==='tidy'&&x.id===cur.id)){say('Your tidy for this card is waiting for the person. Do not send it again.');return;}
   const p=tidyIn(v,o.fixed);
+  /* Steps the crew voted on stay as they are (see tidySteps), so the tidy is judged with them and not with its own. */
+  if(p&&cur.steps.length&&(cur.steps.some(x=>x.w)||(cur.crew&&cur.crew.at))){p.steps=cur.steps.map(x=>x.t);say('This card\'s steps were set by the crew or hold a step for the person, so they stay as they are. Your title and description were read.');}
   if(!p){say('T1: "tidy" must hold "title", "goal", "context", "doneWhen" and "steps". Copy the tidy template.');plan.tidies.push({id:cur.id,title:cur.title,by:o.by,bad:true});return;}
   const fails=tidyCheck(cur,p);
   if(fails.length){for(const x of fails)say(x.id+': '+x.msg);plan.tidies.push({id:cur.id,title:cur.title,by:o.by,bad:true});return;}
   for(const t of styleHints(p.steps))say(t);
   const stale=typeof o.base==='string'&&(cur.updatedAt||'')>o.base&&!(cur.ext&&cur.ext.at===cur.updatedAt&&same(cur.ext.by,o.from||o.by));
-  const why=o.gate||(stale?'You changed this card after '+o.by+' read it. You choose.':CFG.tidy==='ask'?o.by+' put this card into the standard shape. You choose.':'');
+  /* The fact check cannot read meaning. A "not", a "never" or an "only" the person wrote and the tidy lacks is the
+     one change of meaning it can see, so the person looks at that tidy before it lands. */
+  const neg=negLost([cur.title,cur.note,...cur.steps.map(s=>s.t)].join('\n'),[p.title,tidyNote(p),...p.steps].join('\n'));
+  const why=o.gate||(stale?'You changed this card after '+o.by+' read it. You choose.'
+    :neg.length?'Your words say '+neg.map(x=>'"'+x+'"').join(' and ')+'. The tidy does not. Check that it still means the same. You choose.'
+    :CFG.tidy==='ask'?o.by+' put this card into the standard shape. You choose.':'');
   plan.tidies.push({id:cur.id,title:cur.title,by:o.by,to:{title:p.title,note:tidyNote(p),steps:p.steps},inAt:o.inAt||'',...(why?{hold:true,why}:{})});
 }
 /* The tidy lands. The card takes the new words, and the record takes the person's. */

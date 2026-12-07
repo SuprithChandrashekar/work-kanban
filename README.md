@@ -40,6 +40,7 @@ It also holds helpers to one way of writing. Every note is one of five shapes wi
 - [Upgrading](#upgrading)
 - [Who works on a card](#who-works-on-a-card)
 - [Tidy: your quick notes in one shape](#tidy-your-quick-notes-in-one-shape)
+- [The crew: checked work from helpers that slip](#the-crew-checked-work-from-helpers-that-slip)
 - [The assistant panel](#the-assistant-panel)
 - [Live work](#live-work)
 - [Four looks](#four-looks)
@@ -71,6 +72,8 @@ It also holds helpers to one way of writing. Every note is one of five shapes wi
 | Owners | You, the assistant, or both. Helpers work only on cards you hand them. The board refuses their changes to your own cards and leaves the move to Done on shared cards to you. A helper hands a card back to you when it needs you or when its work is done. |
 | Tidy | Before a helper starts a card, it rewrites your quick title and description in one standard shape and lays out the steps. The board checks that no number, name, date, link or code was lost, then takes it with no import and no review. Your own words stay on the card, and one click puts them back. |
 | Step style | The board learns how you lay out steps, from your own cards and from what you change in a helper's steps, and hands that to the next helper. |
+| The crew | Helpers draft the steps of a card you create, split the steps, and check each other's work by vote. A card stops at a step that is yours. Each helper's record sets how many votes a card gets and how closely you look. |
+| Net hours back | Hours the helpers gave back, net of the time you spent looking after their work, with a range and a grade. The looking-after time is measured. |
 | Assistant panel | Six jobs: what the helper finished and plans next, your notes for it, its status with blockers and who did what, what it needs from you, one-click suggestions with a prompt box and Undo, and a speed test of the whole agent team. |
 | Agent notes | A read-only box on each card where the helper holding it reports back, kept apart from your own description. |
 | Views | Group by status, area or owner. Filter by overdue, due this week, the assistant's queue, the cards handed back to you, or one area. |
@@ -238,6 +241,104 @@ A model forgets between cards. The board remembers for it.
 - Click a step's words to reword it. Enter saves, and Escape keeps the old words.
 - A ticked step keeps its tick, and who ticked it, wherever it moves.
 
+## The crew: checked work from helpers that slip
+
+A model gets a step wrong some of the time, and it cannot tell you when. The board treats every helper as a part that fails now and then, and builds work you can rely on out of several of them. The idea is John von Neumann's, from his 1956 paper on building reliable machines from unreliable parts: do the same job several times, take a vote, and put the result back in order before the next stage builds on it.
+
+| His idea | On the board |
+| --- | --- |
+| Many copies of one job | Each helper drafts the steps of a new card. |
+| A vote | The board keeps the steps most drafts agree on. A step a helper closed needs most votes to stand. |
+| Restoring between stages | A second helper checks each closed step before the card moves on. The board's own checks run on every file. |
+| A limit past which copies stop helping | When your helpers are wrong too often for votes to settle it, the board puts you in the loop. |
+
+The board itself is plain code. It counts, compares and keeps records. It never guesses.
+
+![A new card with steps three helpers drafted: the board kept what most drafts agree on, lists the step it left out, and marks the approval as yours](docs/crew-draft.png)
+
+### Helpers draft the steps
+
+Create a card with a title and no steps. The board offers it to your helpers, and each sends a draft of the steps.
+
+- With one helper, its draft lands. With two, the draft of the helper with the better record lands. With three or more, a step stays only when most drafts have it.
+- Steps that say the same thing in other words count as one step. The wording comes from the helper with the best record, and the order from the average place the drafts gave the step.
+- A step only one draft had is left out and listed on the card under "Left out".
+- A helper marks a step only you can do, such as an approval. It lands as your step.
+- Drafted steps show in italics, with a line that says who drafted them. "Keep them" makes them yours. "Remove them" clears them, and the card does not ask again.
+- A draft waits ten minutes for the others, then lands alone.
+- The card stays yours. A draft is the one thing a helper may send for a card you own, and it only fills the steps of a card that had none.
+- Helpers lay the steps out the way you do, from what the board learned about your steps.
+
+### Helpers split the work
+
+On a card a helper holds, the other helpers can claim steps. Each gets a fair share, and the helper holding the card does what nobody claims. A helper closes only its own steps. Helpers leave each other one-line notes, kept on the card under "Crew talk".
+
+Each open step on a helper's card shows who it is for. Press the name to change it: the helper holding the card, you, or any helper the board has seen.
+
+![A card three helpers work on: each open step shows who it is for, a closed step shows who checked it, and the crew talk holds their notes](docs/crew-steps.png)
+
+### Votes on finished steps
+
+| Votes | What happens |
+| --- | --- |
+| 1 | The helper's word stands. You are the check when you review the card. |
+| 2 | A second helper checks the step. If it agrees, the step stands. If not, the step comes to you, because two cannot outvote each other. |
+| 3 or 5 | The step stands when most agree. Voted down, it goes back to its helper once. Voted down again, it comes to you. |
+
+- A check needs a reason: what the helper looked at and what it found. A helper cannot check its own step.
+- "Auto" picks the fewest votes that keep the chance of a wrong majority under 5 %, from your helpers' own record. With no record yet, the board assumes one wrong step in ten, which asks for three votes.
+- A card never gets more votes than the helpers the board has seen this week.
+- A finished card says how many of its steps no second helper checked.
+
+The arithmetic, for helpers that are wrong independently of each other:
+
+| Each helper wrong | 1 vote | 3 votes | 5 votes |
+| --- | --- | --- | --- |
+| 5 % | 5 % | 0.7 % | 0.1 % |
+| 10 % | 10 % | 2.8 % | 0.9 % |
+| 20 % | 20 % | 10.4 % | 5.8 % |
+| 30 % | 30 % | 21.6 % | 16.3 % |
+
+### Steps that are yours
+
+A card stops at a step that is yours. The board hands the card to you with the step as the ask, the same way a helper hands a card back. Tick the step, or press "Hand back", and the card returns to the helper.
+
+Your steps come from four places: a helper's draft, a press on a step's name, a vote the helpers could not settle, and tightened review.
+
+### The record, and how closely you look
+
+The board keeps a record for each helper: steps closed, steps that turned out wrong, and the last ten finished cards. "Got it" on a finished card counts as accepted. "Hand back" counts as rejected. A step voted down counts as wrong, and so does a helper's step you untick.
+
+| Review | When | What changes |
+| --- | --- | --- |
+| Normal | The start | Every finished card comes to you. |
+| Tightened | 2 of the helper's last 5 cards handed back | You also get a step half way through its cards: "Check the work so far". |
+| Normal again | 5 cards in a row accepted | The extra step stops. |
+| Reduced | 10 cards in a row accepted, and you chose "Skip some once earned" | You see one of its cards in four. A card with an unchecked or voted-down step still comes to you. |
+| Normal again | 1 card handed back | Every finished card comes to you. |
+
+The switching rules are adapted from the ones receiving inspection uses for incoming lots.
+
+### Crew settings
+
+Settings has a Crew section with three choices and the record table.
+
+![Settings, Crew: drafting, votes, review of finished cards, and the record of each helper](docs/crew-settings.png)
+
+| Setting | Choices | Starts at |
+| --- | --- | --- |
+| When you create a card | Helpers draft the steps, Leave it empty | Helpers draft the steps |
+| Votes on a step a helper closes | Auto, 1, 2, 3, 5 | Auto |
+| Finished cards | I review every card, Skip some once earned | I review every card |
+
+### What a vote cannot do
+
+- Votes help only when helpers fail independently. Three helpers running the same model with the same instructions tend to make the same mistake, and then three votes are worth little more than one. Use different models where you can. The 5 % target assumes independence, so read it as a best case.
+- Past a point, more copies do not help. For helpers that are wrong half the time a vote changes nothing, and above that it makes things worse.
+- A check is only as good as the checker. A helper can agree with a wrong step. The reason it gave is on the card for you to read.
+- The record starts as a guess and needs finished cards to mean anything. A handful of cards says little.
+- The crew needs helpers that read `board.json` or use the MCP tools.
+
 ## The assistant panel
 
 ![A card handed to the assistant: the helper files pathway steps, raises a blocker, the person answers with a note, then Surprise me and the speed test](docs/assistant-panel.gif)
@@ -356,20 +457,39 @@ In Classic and Pane the speaker button turns sound on and off. Closing two or mo
 
 ## What the board saved you
 
-Two figures in the header replace the old "At stake" and "Secured" totals. Tap either one to see the working.
+Two figures in the header. Tap either one to see the working.
 
 | Figure | How it is worked out |
 | --- | --- |
-| Hours back, an estimate | Every done card that a helper worked on counts as the hours it would take you by hand. A card you finished alone counts as zero. |
+| Hours back, net | For each done card a helper worked on: the hours it would have taken you by hand, times the helpers' share of the card, minus the time you spent looking after that work. |
 | Handled for you | The steps helpers closed plus the files they saved, counted from the cards on the board and in the archive. |
 
-- The by-hand hours come from the card type: Issue 3, Action 1.5, Decision 1, Idea 1, Follow-up 0.5, Admin 0.5. These are starting figures. Change them in the panel to match how long the work takes you.
-- If the board counts card value in hours, a card with hours set uses its own hours.
-- "A helper worked on it" means the card holds a step a helper closed, a file a helper saved, or an agent note.
+### How net hours back is worked out
+
+The by-hand time is the one part nobody can measure, because you did not do the work by hand. So the board takes the best evidence it has for each card, says which it used, and puts a range around the sum.
+
+![The panel behind the hours figure: net hours with a range and a grade, the sum, the last weeks, cards to rate and hours by helper](docs/hours-back.png)
+
+| Part | Where it comes from |
+| --- | --- |
+| By-hand hours | Your own answer for the card, if you gave one. Else the hours on the card, if the board counts in hours. Else your figure for the card type, scaled by the size of the card and corrected by your answers on other cards. |
+| Helpers' share | The steps helpers closed, out of the steps closed. A card with no steps counts in full only when a helper finished it and left a file or a note. Any other card counts as zero. |
+| Looking-after time | Measured. While a helper's card is open and you are active, the board counts the seconds. Time in Review and in the assistant panel comes off the total too. |
+
+- The type figures start at Issue 3, Action 1.5, Decision 1, Idea 1, Follow-up 0.5 and Admin 0.5 hours. Change them in the panel.
+- A card with twice the usual number of steps for its type counts double, and one with half counts half. The board needs five finished cards of a type before it does this.
+- A finished helper card asks "By hand this would have taken you" with six choices, from 15 minutes to a day. One tap answers it. The board asks about every card until you have answered five, then about one in three, then one in five.
+- Each answer also corrects the cards you did not answer. If your answers run at twice the type figures, the others move up, part of the way at first and further as answers add up.
+- Cards finished before 2.3 have no measured looking-after time. They count at 6 minutes a card until five cards are measured, then at your own median.
+- The range is where the true figure sits about 80 % of the time, if the board's assumptions hold. An answered card is taken as good to 15 %, hours on a card to 25 %, a type figure to 50 %.
+- The grade says how much of the figure rests on your answers: rough with fewer than 5, calibrated from 5, audited from 20.
+- The panel shows the last eight weeks, the hours for each helper, and a second opinion read from your own pace: the usual time between two steps you tick yourself. Where that is far from a type figure, the panel says so. It never changes the sum.
+- "Download the worksheet" saves a CSV with one row for each counted card, so the sum can be checked by hand.
+- The meter and your answers stay in this browser. They are not in `board.json`, so no helper can read or change them. No helper reports its own savings.
 - The panel also shows the load on you now: blockers waiting on an answer, open helper questions, finished cards to review, and late cards.
-- Stress has no direct measure. The panel sets what waits on you against what was done without you, and says so.
 - The old totals of card value are still in the panel, under "Value on the cards".
-- The board works all of this out in the browser. No helper reports its own savings, and the figures never leave the machine.
+
+What it cannot know is what you would have done by hand. A card you would never have started still counts. Time you spend thinking about a helper's work with the card closed is not seen. Read the figure as an estimate with a stated range, and trust it more as you answer more cards.
 
 ## Agent notes and card folders
 
@@ -415,7 +535,7 @@ A helper should not need a long prompt or a strong model to work the board the r
 The instructions have a version, and every ready file carries it. So after you replace `index.html` with a newer board, nothing needs re-explaining:
 
 - A helper that still works from the old instructions keeps working. Its next result lists what changed, one sentence each, and `board.json` carries the same list until every helper has caught up.
-- Once for each version, the board asks each helper what it would do in 15 cases, such as a card you own that names it, a change held for you, a card you parked, or a decision only you can make. Each wrong answer comes back with the rule. The check never stops work.
+- Once for each version, the board asks each helper what it would do in 17 cases, such as a card you own that names it, a change held for you, a card you parked, or a decision only you can make. Each wrong answer comes back with the rule. The check never stops work.
 - You see none of this on the board. Test the assistant lists, for each helper, the version it works from, its check score with the rules it missed, and how many of its files went through clean.
 - A test locks the wording: the instructions cannot change in a release without a new version and a note for helpers that says what is different.
 
@@ -431,7 +551,7 @@ Weak models make the same mistakes again and again. The board fixes a mistake wh
 | --- | --- |
 | Wraps the JSON in a sentence or a code block, or uses curly quotes, comments or a trailing comma | Reads the JSON out of it. |
 | Sends a bare list, one card on its own, or the cards under `tasks`, `items` or `changes` | Reads them as `cards`. |
-| Names fields its own way: `card_id`, `lane`, `assignee`, `comment`, `checklist`, `deadline`, `path` | Reads each as the board's field. It knows 181 other names. |
+| Names fields its own way: `card_id`, `lane`, `assignee`, `comment`, `checklist`, `deadline`, `path` | Reads each as the board's field. It knows 195 other names. |
 | Writes a lane, type or owner in its own words, such as `In progress`, `blocked`, `bug` or `agent` | Uses the matching value. A word it does not know is left out and named in the answer. The card stays where it was. |
 | Writes a date as `12/31/2026`, `Dec 31 2026` or `tomorrow` | Stores it as `YYYY-MM-DD`. |
 | Names a card by its title, or sends the wrong id next to the right title | Uses the card with that title, when one open card has it. |
@@ -568,6 +688,9 @@ On Windows use `python` as the command and double every backslash in the paths. 
 | `get_card` | One card in full: your description, notes for the assistant, links, agent notes, steps, blockers, team, folder and files, holder, and the one thing to do next. |
 | `take_card` | Claims a card: puts the helper's name on it and moves it to In progress. Refuses a card you own or someone else holds. |
 | `tidy_card` | Puts a card the helper holds into the standard shape, once, when the card asks for it: title, goal, facts, checks and steps. The board checks it and keeps your words. |
+| `draft_steps` | Sends a draft of the steps for a card that has none, when the board asks for one. The helper need not hold the card. |
+| `claim_steps` | Claims open steps on a card another helper holds. |
+| `check_step` | Checks a step another helper closed: right or not, and why. |
 | `hand_back` | Gives a card back to you: `need` when the helper needs you, `done` when its work is done, with one sentence of what it needs or what you should check. |
 | `update_card` | Changes a card the helper holds: adds a note in one of the five shapes with its sources, sets the folder and files, adds or ticks steps, adds links, names the agents it called, moves it, finishes it. Returns the rule checks the note broke. Refuses a card you own. `hand_back` on it gives the card back to you in the same call. |
 | `add_card` | Adds a new card. |
@@ -764,6 +887,7 @@ A 1.x board does not know the fields 2.0 added. Left open in a tab, or opened ag
 - If a 1.x board did, the board puts back the fields that copy dropped, from a copy of them it keeps for this. A notice says how many cards it repaired. The cards as the old board left them are kept as a backup first.
 - A change the old board made on purpose, such as a new due date, stays.
 - A 2.0 board keeps every field, so what it saves is taken as it is.
+- A 2.2 board does not know the crew record: who each step is for, the checks and the votes. It drops them when it saves, and 2.3 puts them back the same way.
 - Data saved by a newer version than the one you opened is shown and never written. The notice says to open the newer file.
 
 Closing old tabs before an upgrade is still the right habit. The guard is for the day one is forgotten.
@@ -781,6 +905,8 @@ A browser gives a page about 5 MB of local storage. Settings shows how much of i
 | A ledger line for each archived card, a daily count of each helper's file outcomes, and a stamp of the last save | The same local storage | No |
 | Folder copies | `backups/` in the folder you link | Only through whatever you set up to read that folder |
 | How you lay out steps: your step layouts and the changes you made to a helper's steps | The same local storage | Into `board.json` in your linked folder, for helpers, unless you choose Keep it here |
+| The hours meter: seconds you spent on helpers' cards, and your by-hand answers | The same local storage | Nowhere |
+| Each helper's record: steps closed, steps wrong, the last ten finished cards | The same local storage | Nowhere |
 | The look, the sound set, its level and volume, the Overdrive queue and your by-hand hours | The same local storage | No. No export and no helper file carries them |
 | Activity log | The same local storage, 7 days | No |
 | Agent notes, folder paths, file names | The same local storage, on each card | No. The board stores a folder's path as text and never reads the folder |
@@ -861,7 +987,7 @@ npx playwright install chromium
 npm test
 ```
 
-Nine suites run in a real browser. `npm test` checks that `index.html` matches `src/`, then runs them all. Each also runs alone.
+Eleven suites run in a real browser. `npm test` checks that `index.html` matches `src/`, then runs them all. Each also runs alone.
 
 | Suite | Run it with | What it holds the board to |
 | --- | --- | --- |
@@ -871,6 +997,8 @@ Nine suites run in a real browser. `npm test` checks that `index.html` matches `
 | `tests/upgrade.mjs` | `npm run test:upgrade` | Every tagged release upgrades to this build with no card field changed |
 | `tests/intake.mjs` | `npm run test:intake` | Hundreds of generated helper files, sloppy and hostile, never break the board |
 | `tests/tidy.mjs` | `npm run test:tidy` | Tidy and its ten rules, your words kept and put back, what the board learns about your steps, dragging steps and sideways scrolling |
+| `tests/crew.mjs` | `npm run test:crew` | The crew: drafts and the vote on them, claimed steps, checks and votes, steps that are yours, each helper's record and the review rules |
+| `tests/hours.mjs` | `npm run test:hours` | Net hours back, each figure worked by hand: the helpers' share, looking-after time, the range, ratings and the meter |
 | `tests/spc.mjs` | `npm run test:spc` | The control chart arithmetic, against values worked by hand |
 | `tests/perf.mjs` | `npm run test:perf` | Speed and size limits on a year of work |
 | `tests/docs.mjs` | `npm run test:docs` | These pages: every number, quoted rule, link and picture |
@@ -890,6 +1018,10 @@ Every push and pull request runs all of it on GitHub. A push to `main` whose top
 `tests/intake.mjs` writes helper files from a seeded random source, so a failing run can be repeated with `node tests/intake.mjs <seed>`. It sends one change 300 ways a weak model might write it, with wrong field names, wrapped objects, fenced JSON, stray text and loose values, and checks that the right card changes each time. It then sends 241 broken or hostile files, cut off, nested, oversized, with markup and with wrong types, and checks that the board answers every one, keeps every card and throws no error. Last, it sends ten notes through the board and through the MCP server's checker, which are separate code, and compares the rules each one flags.
 
 `tests/tidy.mjs` follows a card from your quick words to a tidy that lands. It breaks each of the ten rules once, drops each kind of fact once and checks the board names it, and writes the same fact six other ways to check it is not called lost. It puts your words back and swaps again, runs Ask me first and Leave my words, and sends a tidy made from words you changed since. It drags steps with a mouse and with a finger, moves them with the arrow keys and rewords them. It removes, rewords, adds and moves steps on a tidied card and checks each change reaches the next helper as a lesson. Last, it swipes sideways over a lane, a card and a lane header in all four looks.
+
+`tests/crew.mjs` checks the vote arithmetic against values worked by hand, then runs the crew with three named helpers: three drafts that partly agree, drafts that do not agree at all, a draft that waits too long, a claim past a fair share, a tick on someone else's step, votes that settle, split and send a step back, and a step voted down twice. It ticks your steps with a real mouse and follows the card back to its helper. It walks one helper through normal, tightened and reduced review.
+
+`tests/hours.mjs` works the net figure out by hand for a small board and holds the board to it, to the cent: share, looking-after time, the range, what one rating does to the other cards, card size, and hours on the card. It leaves a helper card open for six seconds and reads the meter.
 
 `tests/spc.mjs` checks the two chart calculations against values worked by hand, the signal rules, the daily count of file outcomes, the panel, and that archived cards still feed the hours chart.
 
@@ -929,6 +1061,9 @@ The replies in the suites are written by hand. No test runs against a real model
 - The archive opens cards for reading. To edit one, restore it first.
 - The tidy check compares facts: numbers, dates, codes, links, mail addresses, words in capitals and names. It cannot tell whether a tidy changed what you meant, such as a "not" dropped.
 - A name the board does not see as one, such as a lower-case word that is a person's name in the middle of a sentence written all in lower case, is not checked.
+- Net hours back is an estimate. The by-hand time cannot be measured, the range assumes the errors on different cards are independent, and time spent on a helper's work with its card closed is not counted.
+- Votes assume helpers fail independently. Helpers on the same model often do not. See "What a vote cannot do".
+- A draft is merged by the words steps share. Two steps that mean the same in very different words count as two, and each may then miss a majority.
 - The step style is learned from up to 40 layouts and 40 changes, the newest kept. It is a summary and examples, not a rule the board enforces.
 
 ## License

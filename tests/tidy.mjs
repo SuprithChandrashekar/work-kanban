@@ -54,7 +54,7 @@ async function open(cards, cfg, extra) {
 const board = page => page.evaluate(() => WorkKanban.board());
 const cardOf = async (page, id) => (await board(page)).cards.find(c => c.id === id);
 const send = (page, o) => page.evaluate(o => WorkKanban.applyUpdate(o).report, o);
-const tidy = async (page, id, t, from) => { const c = await cardOf(page, id); return send(page, { from: from || 'Atlas', contract: 5, cards: [{ id, base: c.updatedAt, tidy: t }] }); };
+const tidy = async (page, id, t, from) => { const c = await cardOf(page, id); return send(page, { from: from || 'Atlas', contract: 6, cards: [{ id, base: c.updatedAt, tidy: t }] }); };
 const section = async (name, fn) => { console.log('\n' + name); try { await fn(); } catch (e) { fail++; console.log('  CRASH ' + String((e && e.message) || e).split('\n')[0]); } };
 const stepsIn = page => page.locator('#steps .step .st-t').evaluateAll(els => els.map(e => e.firstChild ? e.firstChild.textContent : ''));
 const openCard = async (page, id) => { await page.evaluate(id => document.querySelector('.card[data-id="' + id + '"]').click(), id); await page.waitForSelector('#f-title'); await sleep(450); };
@@ -71,12 +71,12 @@ await section('The helper is asked to tidy, once, before it starts', async () =>
   await send(page, c.forHelpers.templates.take.cards ? { ...c.forHelpers.templates.take, from: 'Atlas', cards: [{ ...c.forHelpers.templates.take.cards[0], who: 'Atlas' }], activity: [] } : {});
   c = await cardOf(page, 'c1'); const t = c.forHelpers.templates.tidy;
   ok(c.forHelpers.do === 'tidy' && c.forHelpers.use === 'tidy' && /standard shape/.test(c.forHelpers.say), 'once taken, its one move is "tidy"', c.forHelpers.do + ' ' + c.forHelpers.say);
-  ok(t && t.contract === 5 && t.cards[0].id === 'c1' && t.cards[0].base === c.updatedAt && ['title', 'goal', 'context', 'doneWhen', 'steps'].every(k => k in t.cards[0].tidy), 'with a ready tidy template: id, base, contract 5 and the five parts', JSON.stringify(t).slice(0, 200));
+  ok(t && t.contract === 6 && t.cards[0].id === 'c1' && t.cards[0].base === c.updatedAt && ['title', 'goal', 'context', 'doneWhen', 'steps'].every(k => k in t.cards[0].tidy), 'with a ready tidy template: id, base, contract 6 and the five parts', JSON.stringify(t).slice(0, 200));
   ok(Array.isArray(c.forHelpers.stepsLike) && c.forHelpers.stepsLike.length === 3 && c.forHelpers.stepsLike.every(x => x.title && x.steps.length >= 2), 'and three of the person\'s own cards as examples of how they lay out steps');
   const b = await board(page);
-  ok(b.forHelpers.moves.tidy && b.forHelpers.contract.rev === 5, 'board.json explains the move, under instructions version 5');
+  ok(b.forHelpers.moves.tidy && b.forHelpers.contract.rev === 6, 'board.json explains the move, under instructions version 6');
   const mine = b.cards.find(x => x.id === 'mine');
-  ok(mine.forHelpers.do === undefined && !mine.forHelpers.templates, 'a card the person owns is never offered for a tidy');
+  ok(mine.forHelpers.do === undefined && !(mine.forHelpers.templates || {}).tidy, 'a card the person owns is never offered for a tidy');
   const r = await tidy(page, 'mine', GOOD), after = await cardOf(page, 'mine');
   ok(r.outcome === 'refused' && after.title === 'my own card' && after.tidy === null, 'and a tidy sent for it is refused, with the card untouched', r.outcome + ' ' + after.title);
   ok((await cardOf(page, 'shaped')).forHelpers.do === 'brief', 'a card the person already wrote in the standard shape goes straight to the brief');
@@ -203,6 +203,21 @@ await section('The standard, rule by rule', async () => {
 });
 
 // ---------------------------------------------------------------- the person's words
+await section('A tidy that dropped a "not" or an "only" waits for the person', async () => {
+  const HOLD = { title: 'line 3 hold', note: 'do not ship lot 44 until QA signs. only Sam can release it' };
+  const { ctx, page, errs } = await open([held('n1', HOLD), held('n2', HOLD), ...OWN]);
+  // Every number and name is kept, so the fact check passes. The meaning is turned around.
+  let r = await tidy(page, 'n1', { title: 'Ship lot 44 from line 3', goal: 'Ship lot 44 once QA signs.', context: ['Lot 44 is on line 3', 'Sam can release it'], doneWhen: ['QA signed', 'Lot 44 shipped'], steps: ['Ask QA to sign', 'Ask Sam to release lot 44'] });
+  let c = await cardOf(page, 'n1');
+  ok(c.title === 'line 3 hold' && c.note === HOLD.note && (!c.tidy || c.tidy.st !== 'done'), 'the card keeps the person\'s words', [c.title, c.tidy]);
+  const h = r.held && r.held[0];
+  ok(r.outcome === 'held for the person' && h && /"not" and "only"/.test(h.why) && /You choose/.test(h.why), 'the tidy waits in Review and says which words are gone', [r.outcome, h && h.why]);
+  r = await tidy(page, 'n2', { title: 'Hold lot 44 on line 3 until QA signs', goal: 'Do not ship lot 44 until QA signs.', context: ['Lot 44 is on line 3', 'Only Sam can release it'], doneWhen: ['QA signed', 'Sam released lot 44'], steps: ['Ask QA to sign', 'Ask Sam to release lot 44'] });
+  c = await cardOf(page, 'n2');
+  ok(r.outcome === 'applied' && c.tidy && c.tidy.st === 'done' && c.title === 'Hold lot 44 on line 3 until QA signs', 'a tidy that keeps them lands by itself', [r.outcome, c.title]);
+  ok(!errs.length, 'no script errors', errs.join(' | ')); await ctx.close();
+});
+
 await section('The person\'s own words stay, and one click puts them back', async () => {
   const { ctx, page, errs } = await open([held('c1'), held('c2', { steps: [{ t: 'my first step' }, { t: 'my second step' }] }), ...OWN]);
   await tidy(page, 'c1', GOOD); await tidy(page, 'c2', GOOD); await sleep(200);

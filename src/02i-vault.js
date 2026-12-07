@@ -68,6 +68,9 @@ function extOf(c){
   if(c.back)e.back=c.back;
   if(Object.keys(c.track).length)e.track=c.track;
   if(c.tidy)e.tidy=c.tidy;
+  /* Since 2.3: the crew record, and what a step holds beyond its text, tick and closer. A 2.2 board drops both. */
+  if(c.crew)e.crew=c.crew;
+  const sx=c.steps.filter(s=>s.w||s.dr||s.x||s.ck).map(s=>[s.t,s.w||'',s.dr?1:0,s.x||0,s.ck||null]);if(sx.length)e.sx=sx;
   return Object.keys(e).length?e:null;
 }
 function extAll(){const m={};for(const c of S.cards.values()){const e=extOf(c);if(e)m[c.id]=e;}return m;}
@@ -78,23 +81,29 @@ function shadowSave(){
   vault.put('kv',{t,ext},'shadow').catch(()=>{});
   /* 2.0 and 2.1 also write "shadow", and theirs has no tidy records. This one only 2.2 and later write. */
   vault.put('kv',{t,tidy},'shadow3').catch(()=>{});
+  /* 2.2 writes "shadow" and "shadow3" too, without the crew parts. This one only 2.3 and later write. */
+  const crew={};for(const id of Object.keys(ext))if(ext[id].crew||ext[id].sx)crew[id]={...(ext[id].crew?{crew:ext[id].crew}:{}),...(ext[id].sx?{sx:ext[id].sx}:{})};
+  vault.put('kv',{t,crew},'shadow4').catch(()=>{});
 }
 /* The copy to repair from: the fields an older board drops, with the tidy records from this version's own copy. */
 async function shadowGet(){
-  let sh=null,s3=null;try{sh=await vault.get('kv','shadow');s3=await vault.get('kv','shadow3');}catch(e){}
+  let sh=null,s3=null,s4=null;try{sh=await vault.get('kv','shadow');s3=await vault.get('kv','shadow3');s4=await vault.get('kv','shadow4');}catch(e){}
   const ext={};
   if(sh&&sh.ext&&typeof sh.ext==='object')for(const id of Object.keys(sh.ext))ext[id]={...sh.ext[id]};
   if(s3&&s3.tidy&&typeof s3.tidy==='object')for(const id of Object.keys(s3.tidy))if(!(ext[id]&&ext[id].tidy))ext[id]={...(ext[id]||{}),tidy:s3.tidy[id]};
+  if(s4&&s4.crew&&typeof s4.crew==='object')for(const id of Object.keys(s4.crew)){const x=s4.crew[id]||{},o=ext[id]={...(ext[id]||{})};if(x.crew&&!o.crew)o.crew=x.crew;if(x.sx&&!o.sx)o.sx=x.sx;}
   return ext;
 }
 /* Which cards in a stored text an older board wrote, and how old. Every board from 2.0 on stores a "links" list on
    each card, empty or not, and no 1.x board does: those cards are generation 1. Every board from 2.2 on stores a
    "tidy" key on each card, null or not: a card with "links" and without it is generation 2, written by 2.0 or 2.1.
-   A card with both was written by this generation and is never "repaired": what it holds is the person's own change. */
+   Every board from 2.3 on stores a "crew" key the same way: a card with "tidy" and without it is generation 3,
+   written by 2.2. A card with all three was written by this generation and is never "repaired": what it holds is
+   the person's own change. */
 function oldWrote(text){
   const ids=new Map();
   try{const a=JSON.parse(text);if(Array.isArray(a))for(const c of a)if(c&&typeof c==='object'&&typeof c.id==='string'){
-    if(!('links' in c))ids.set(c.id,1);else if(!('tidy' in c))ids.set(c.id,2);}}catch(e){}
+    if(!('links' in c))ids.set(c.id,1);else if(!('tidy' in c))ids.set(c.id,2);else if(!('crew' in c))ids.set(c.id,3);}}catch(e){}
   return ids;
 }
 /* Put back what an older writer dropped, on the cards it wrote. Each test matches the mark such a writer leaves: the
@@ -104,8 +113,12 @@ function repairFrom(ext,old){
   for(const id of Object.keys(ext||{})){
     const c=S.cards.get(id),e=ext[id],gen=old?old.get(id):0;if(!c||!e||!gen)continue;
     const fix={};
-    if(e.tidy&&!c.tidy)fix.tidy=e.tidy;
-    if(gen===2){if(!fix.tidy)continue;undo.push(c);S.cards.set(id,norm(id,{...c,...fix}));continue;}
+    if(gen<=2&&e.tidy&&!c.tidy)fix.tidy=e.tidy;
+    if(e.crew&&!c.crew)fix.crew=e.crew;
+    /* Step extras go back by step text, onto steps that are still there, and only when the card has none left. */
+    const sxFix=steps=>{if(!e.sx||steps.some(s=>s.w||s.dr||s.x||s.ck))return null;const m=new Map(e.sx.map(x=>[x[0],x]));let hit=false;
+      const out=steps.map(s=>{const x=m.get(s.t);if(!x)return s;const o={...s};if(x[1])o.w=x[1];if(x[2])o.dr=1;if(x[3])o.x=x[3];if(x[4]&&s.d)o.ck=x[4];hit=true;return o;});return hit?out:null;};
+    if(gen>=2){const st=sxFix(c.steps);if(st)fix.steps=st;if(!Object.keys(fix).length)continue;undo.push(c);S.cards.set(id,norm(id,{...c,...fix}));continue;}
     if(e.links&&c.links.length===1&&e.links[0]&&c.links[0].u===e.links[0].u)fix.links=e.links;
     if(e.context&&!c.context.length)fix.context=e.context;
     if(e.blockers&&!c.blockers.length)fix.blockers=e.blockers;
@@ -118,6 +131,7 @@ function repairFrom(ext,old){
       fix.steps=c.steps.map(s=>{const x=by.get(s.t);return s.d&&x?{...s,by:x[1],at:x[2]||undefined}:s;});
       if(!fix.steps.some(s=>s.by))delete fix.steps;
     }
+    {const st=sxFix(fix.steps||c.steps);if(st)fix.steps=st;}
     if(!Object.keys(fix).length)continue;
     undo.push(c);S.cards.set(id,norm(id,{...c,...fix}));
   }
@@ -270,7 +284,8 @@ function paintSpace(){
 const LED={rows:new Map(),keep:{},told:false};
 function ledRow(c){
   const w=helperWork(c),cyc=c.track.k&&c.track.f?Math.max(0,(Date.parse(c.track.f)-Date.parse(c.track.k))/3600e3):-1;
-  return{id:c.id,title:c.title,doneAt:c.doneAt,type:c.type,area:c.area,xp:c.xp,value:c.value,hs:w.steps,hf:w.files,hn:w.notes,who:c.track.by||c.who||'',cyc:Math.round(cyc*100)/100};
+  return{id:c.id,title:c.title,doneAt:c.doneAt,type:c.type,area:c.area,xp:c.xp,value:c.value,hs:w.steps,hf:w.files,hn:w.notes,who:(c.back&&c.back.why==='done'?c.back.by:'')||c.track.by||c.who||'',cyc:Math.round(cyc*100)/100,
+    ds:c.steps.filter(s=>s.d).length,sn:c.steps.length};
 }
 function loadLedger(){
   const raw=store.read(KEY.ledger);LED.rows=new Map();LED.keep={};LED.told=false;
@@ -278,14 +293,16 @@ function loadLedger(){
   const s=(v,m)=>typeof v==='string'?v.slice(0,m):'',n=v=>Number.isFinite(+v)?+v:0;
   if(Array.isArray(raw.rows))for(const r of raw.rows){
     if(!Array.isArray(r))continue;const id=okId(r[0]);if(!id)continue;
-    LED.rows.set(id,{id,title:s(r[1],300)||'Untitled',doneAt:s(r[2],40),type:TY[r[3]]?r[3]:'action',area:s(r[4],40),xp:Math.max(0,n(r[5])),value:Math.max(0,n(r[6])),hs:Math.max(0,n(r[7])),hf:Math.max(0,n(r[8])),hn:Math.max(0,n(r[9])),who:s(r[10],40),cyc:n(r[11])});
+    LED.rows.set(id,{id,title:s(r[1],300)||'Untitled',doneAt:s(r[2],40),type:TY[r[3]]?r[3]:'action',area:s(r[4],40),xp:Math.max(0,n(r[5])),value:Math.max(0,n(r[6])),hs:Math.max(0,n(r[7])),hf:Math.max(0,n(r[8])),hn:Math.max(0,n(r[9])),who:s(r[10],40),cyc:n(r[11]),
+      /* since 2.3: steps closed and steps in all. A line from before has neither, and counts as before. */
+      ds:r.length>12?Math.max(0,n(r[12])):-1,sn:r.length>13?Math.max(0,n(r[13])):0});
   }
   if(raw.keep&&typeof raw.keep==='object')for(const [k,v] of Object.entries(raw.keep).slice(0,500))if(typeof v==='string')LED.keep[k]=v;
   LED.told=!!raw.told;
 }
 function saveLedger(){
   return store.write(KEY.ledger,{v:1,told:LED.told,keep:LED.keep,
-    rows:[...LED.rows.values()].map(r=>[r.id,r.title,r.doneAt,r.type,r.area,r.xp,r.value,r.hs,r.hf,r.hn,r.who,r.cyc])});
+    rows:[...LED.rows.values()].map(r=>[r.id,r.title,r.doneAt,r.type,r.area,r.xp,r.value,r.hs,r.hf,r.hn,r.who,r.cyc,...(r.ds>=0?[r.ds,r.sn]:[])])});
 }
 function heldIds(){const m=new Set();for(const x of S.held||[])if(x&&x.id)m.add(x.id);return m;}
 let sweeping=false;

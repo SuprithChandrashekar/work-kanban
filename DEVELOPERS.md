@@ -142,6 +142,9 @@ Every card a helper may work on carries `do`, a one-line `say`, and `use`, the t
 | `take` | Nobody holds the card, or the person gave it to you and you have not started. Take it. | `take` |
 | `wait` | You are blocked, or the person parked the card. Send nothing for the card. Read it again later. | None. Send nothing for the card. |
 | `tidy` | Put the card into the standard shape before any work: its title, its description and its steps. Once. | `tidy` |
+| `draft` | Crew work, under "crew": the card has no steps yet. Draft them. Any helper may, once. | `draft` |
+| `claim` | Crew work, under "crew": steps with no helper yet. Claim the ones you can do best. | `claim` |
+| `verify` | Crew work, under "crew": another helper closed a step. Check it and say ok or not, and why. | `verify` |
 | `brief` | Say back the goal and how you will know the card is done. | `brief` |
 | `packet` | Answer one step of the card's pathway. Read "packet" on the card. | `stepAnswer` |
 | `work` | Do the next step on the checklist. | `working`, then `stepDone` and `note` |
@@ -181,6 +184,9 @@ The order is the order of good work: answer the person, take the card, put it in
 | --- | --- | --- |
 | `take` | It starts on a card nobody holds | `who` and `status: doing`, and reports `working` |
 | `tidy` | `do` is `tidy`. Only while the board asks for it | The title, the description and the steps, in the standard shape. The person's own words stay on the card under `tidy`. See "Tidying a card" |
+| `draft` | `forHelpers.crew.any.do` is `draft` | `draftSteps`: the steps of a card that has none. Strings, or `{ "t", "for": "person" }` for a step only the person can do. No `base` needed. Works on a card the person owns |
+| `claim` | `forHelpers.crew.any.do` is `claim` | `claimSteps`: texts of open steps with no helper, and an optional `say` line for the crew talk |
+| `verify` | `forHelpers.crew.any.do` is `verify` | `checkSteps`: `{ "step", "ok", "why" }` for a step another helper closed |
 | `working` | It starts a step | Activity only |
 | `stepDone` | It finishes the next step. Only on cards with an unticked step | Ticks that step and reports `step-done` |
 | `brief` | Before any work on a card | Adds a Brief, with a source record to fill in |
@@ -244,6 +250,8 @@ A manual export from Settings has the same shape with `"kind": "export"` and no 
 | `sources` | list of source records | The records behind the markers in agent notes. Read only. See "Sources". |
 | `noteWas` | text | Your description before you clicked Use as description. Empty after Restore my wording. |
 | `tidy` | `{ "st", "by", "at", "title", "note", "steps", "sent", "tries" }` or null | Since 2.2. The other version of a tidied card. `st` is `done` (the card shows the tidy, the record holds the person's words), `kept` (the person put their words back, the record holds the tidy), `try` (a tidy missed the standard) or `skip` (it missed twice and the board stopped asking). `sent` is the step layout the helper sent. Read only. Every card carries the key, null when it was never tidied. |
+| `crew` | `{ "n", "dfs", "by", "k", "at", "cut", "talk", "tg" }` or null | Since 2.3. What several helpers decided about the card. `n` is the votes wanted: 1, 2, 3 or 5. `dfs` holds step drafts that wait for the vote. `by`, `k` and `at` say who drafted, how many drafts there were and when they were merged. `cut` lists steps only a minority had. `talk` is the last 12 one-line notes between helpers. `tg` marks a card that got its half-way check. Read only. |
+| `steps[].w`, `.dr`, `.ck`, `.x` | text, 1, list, number | Since 2.3. `w` is who the step is for: a helper's name, or `you` for the person. None means the helper holding the card. `dr` marks a drafted step the person has not kept yet. `ck` lists other helpers' checks, `{ "by", "ok", "why" }`. `x` counts how often a vote sent the step back. Read only: a helper's file never sets them. |
 | `folder` | text, up to 500 | Full path of the folder that holds this card's files, such as `C:\Users\sam\Documents\Quality\Root cause`. |
 | `files` | list of `{ "name": text, "at": time }` | The files in that folder, as the helper reported them. Up to 50. |
 | `status` | `inbox`, `next`, `doing`, `waiting`, `later`, `done` | The lane. See "Lanes". |
@@ -701,7 +709,7 @@ The open card lists its sources below the agent notes, each with its class, who 
 When a card's `do` is `tidy`, the helper's first file for it puts the card into the standard shape. It copies the `tidy` template. It sends the parts, and the board writes the description from them:
 
 ```json
-{ "from": "Atlas", "contract": 5, "cards": [ { "id": "c1a2b3", "base": "2026-12-04T15:04:05.000Z", "tidy": {
+{ "from": "Atlas", "contract": 6, "cards": [ { "id": "c1a2b3", "base": "2026-12-04T15:04:05.000Z", "tidy": {
   "title": "Find the cause of the seal leaks on line 2",
   "goal": "Find why 56 seals leaked on line 2 in November and stop it.",
   "context": ["56 seals leaked on line 2 in Nov", "Sam has the torque tool", "Reference FN-2231"],
@@ -928,7 +936,7 @@ Everything a helper must know to drive the board is one table in the board's cod
 
 ### Versions
 
-Every template carries `"contract": 5` after `from`, so each file says which instructions it was written from. Nothing depends on it: a file with no number, or an old one, is applied the same way.
+Every template carries `"contract": 6` after `from`, so each file says which instructions it was written from. Nothing depends on it: a file with no number, or an old one, is applied the same way.
 
 - The board keeps, for each helper, the last version it sent, when it was last seen, and how its files fared.
 - A file from an older version gets `contract.changed` in its result: what is different since that version, one sentence each. A file with no number gets every list since version 1, since it may come from a helper built for any older board. The helper is told once for each version.
@@ -938,10 +946,10 @@ A helper built for an older board therefore keeps working after the board is rep
 
 ### The one-time check
 
-Once for each version, the board asks every helper what it would do in 15 cases, such as a card the person owns that names the helper, a held change, a parked card, a missing fact, a card whose owner changed mid-work, or a decision only the person can make. `forHelpers.check` holds the questions, the names that answered, and a template:
+Once for each version, the board asks every helper what it would do in 17 cases, such as a card the person owns that names the helper, a held change, a parked card, a missing fact, a card whose owner changed mid-work, or a decision only the person can make. `forHelpers.check` holds the questions, the names that answered, and a template:
 
 ```json
-{ "from": "Atlas", "contract": 5, "checkAnswers": [ { "rev": 5, "answers": ["b", "b", "a", "b", "c", "b", "c", "a", "b", "b", "a", "b", "b", "b", "c"] } ] }
+{ "from": "Atlas", "contract": 6, "checkAnswers": [ { "rev": 6, "answers": ["b", "b", "a", "b", "c", "b", "c", "a", "b", "b", "a", "b", "b", "b", "c", "b", "b"] } ] }
 ```
 
 - The result gives the score, and for each miss the right letter and the rule behind it.
@@ -983,6 +991,8 @@ A file named `connector.local.js` next to `index.html` runs inside the board pag
 | `WorkKanban.spcMath` | The two chart calculations. `p(rows)` takes `[{label, n, x}]`, x good out of n, and returns a p chart. `x(rows)` takes `[{label, v}]` and returns an individuals chart on the median and the median moving range. |
 | `WorkKanban.tidy` | Tidy for an add-on or a test. `rules` is the ten rules, `limits` the numbers behind them. `lost(was, now)` returns the numbers, names, dates, links and codes a rewrite dropped. `check(id, tidy)` says whether a tidy for that card would be taken, with each rule it breaks, and changes nothing. |
 | `WorkKanban.stepStyle()` | What the board has learned about how the person lays out steps: the numbers, the summary in their words, the layouts, every change with a sentence for it, and how many tidied cards reached Done with their steps unchanged. |
+| `WorkKanban.hours()` | Net hours back as numbers: `net`, `gross`, `over`, `low`, `high`, `sd`, `grade`, `rated`, `ratio`, one row for each counted card under `rows`, and the hours by helper and by week. A copy. |
+| `WorkKanban.crew` | The crew for an add-on or a test. `votes()` says how many votes a card gets now and why. `record()` returns each helper's record. `merge(drafts)` takes the vote on step drafts. `wrong(n, e)` is the chance most of n helpers are wrong at once. `tick(ms)` runs the half-minute timer at a time you choose. `limits` holds the numbers. |
 | `WorkKanban.look()` | Returns the look in use: `classic`, `glass`, `pane` or `arcade`. `WorkKanban.look('glass')` sets it. An unknown name changes nothing. |
 | `WorkKanban.version` | `4` since 2.0. Page code written for `3` keeps working on cards the person hands over. |
 
@@ -1050,6 +1060,8 @@ The build needs Python 3.9 or later and nothing else. It joins the parts in the 
 | `02i-vault.js` | The stamp and the guard on stored data, backups, the storage meter and the archive |
 | `02j-spc.js` | Control charts: the arithmetic, the data and the drawing |
 | `02k-tidy.js` | Tidy: the standard, the fact check, applying and swapping back, and the step style the board learns |
+| `02l-hours.js` | Net hours back: the meter, the by-hand estimate and its calibration, the range, the rating chips and the panel section |
+| `02m-crew.js` | The crew: step drafts and the vote on them, claims, checks, the person's steps, each helper's record and the review rules |
 | `03-ui.js` | The card editor, Settings, live work, the saved-time panel, review, page hooks and start-up |
 | `looks/` | The Glass, Pane and Arcade style sheets, and `mklooks.py`, which scopes them to their look |
 | `fonts/` | The six font files stored inside `index.html` |
@@ -1066,6 +1078,8 @@ After a change in `src/`, run `python3 build.py`, then `npm test`. The first thi
 | `wk-ledger-v1` | One short line for each archived card: id, title, done date, type, area, XP, value, helper counts and cycle time | 2.1 |
 | `wk-spc-v1` | For each helper and day, how many files it sent and how many went through clean. 120 days are kept | 2.1 |
 | `wk-style-v1` | How the person lays out steps: up to 40 layouts, up to 40 changes to helpers' layouts, and how many tidied cards reached Done with their steps unchanged | 2.2 |
+| `wk-time-v1` | The hours meter: when it started, seconds the person spent on each helper card and in the two panels, their by-hand answers, and the cards they skipped. Never written to `board.json` | 2.3 |
+| `wk-crew-v1` | Each helper's record: steps closed, steps wrong, the last ten finished cards as accepted or rejected, and the review state | 2.3 |
 | `work-kanban-vault`, an IndexedDB database | Backups, archived cards in full, a copy of the fields a 1.x board drops, and since 2.2 a copy of every tidy record | 2.1 |
 | `work-kanban`, an IndexedDB database | The handle of the linked folder | 1.2 |
 
@@ -1107,6 +1121,10 @@ An archived card is gone from `board.json`, the same as a card the person delete
 - In 2.2 the instructions go to version 5. A helper on version 4 keeps working. Its next result lists what changed, and its cards ask it to tidy first.
 - In 2.2 a helper may change a title and a description, once, through `tidy`. A file that sends a new `title` with a new `note` is read as a tidy and held to the same standard. A `title` or `note` sent any other way is still left out.
 - 2.2 adds the card field `tidy`, the storage key `wk-style-v1`, and `forHelpers.stepStyle` at the top of `board.json`. The data version stays 2. 2.1 and 2.0 drop the tidy record when they save, and 2.2 puts it back.
+- In 2.3 the instructions go to version 6. A helper on version 5 keeps working: the crew moves are extra work it is offered, and nothing it did before changes.
+- In 2.3 a helper's tick counts only for its own step. A step with `w` set to another name, or to `you`, is left open, and so is an unclaimed step on a card another helper holds. Before, any helper could tick any step of a card a helper owned.
+- In 2.3 a helper may send `draftSteps` for a card the person owns, when the card has no steps and asks for a draft. Every other change to such a card is refused as before.
+- 2.3 adds the card field `crew`, the step fields `w`, `dr`, `ck` and `x`, the storage keys `wk-time-v1` and `wk-crew-v1`, and `forHelpers.crewWork` at the top of `board.json`. The data version stays 2. 2.2 drops the crew record and the step fields when it saves, and 2.3 puts them back from its own copy.
 - In 2.0 the default connection in Settings is the agent team. A board set to the paste bridge, the 1.x default, moves to the agent team once. The paste bridge is still there as "Chat app, copy and paste".
 
 ## Troubleshooting

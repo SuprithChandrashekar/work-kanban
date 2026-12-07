@@ -18,10 +18,10 @@ import os
 import re
 import sys
 
-VERSION = "2.2.0"
+VERSION = "2.3.0"
 # The version of the board's instructions these tools were written for. The board carries the same number as
 # forHelpers.contract.rev in board.json. Raise both together.
-CONTRACT_REV = 5
+CONTRACT_REV = 6
 PROTOCOLS = ["2025-06-18", "2025-03-26", "2024-11-05"]
 STATUSES = ["inbox", "next", "doing", "waiting", "later", "done"]
 LANES = {"inbox": "Inbox", "next": "Up next", "doing": "In progress", "waiting": "Waiting on", "later": "Later", "done": "Done"}
@@ -590,6 +590,19 @@ def t_board_status(b, a):
                         "how": "Once for this version of the instructions: call answer_check with one letter, a, b or c, for each question, in order. "
                                "check_updates then gives the rule for each one you missed. The check never stops your work."}
     out["instructions"] = contract_note(b, d)
+    cw = fh.get("crewWork") if isinstance(fh.get("crewWork"), dict) else {}
+    crew = {}
+    for k, v in cw.items():
+        if k != "any" and k.lower() == b.name.lower() and isinstance(v, list):
+            crew["your_steps"] = v[:20]
+    if isinstance(cw.get("any"), list):
+        me = b.name.lower()
+        crew["open_to_you"] = [x for x in cw["any"] if isinstance(x, dict)
+                               and me not in [str(n).lower() for n in (x.get("got") or []) + (x.get("not") or [])]][:20]
+    if crew.get("your_steps") or crew.get("open_to_you"):
+        crew["how"] = ("Crew work, on cards you need not hold. 'your_steps': do the step, then call update_card with tick_steps and a note. "
+                       "'open_to_you': call draft_steps for 'draft', claim_steps for 'claim', check_step for 'verify'. get_card shows the details under 'forHelpers.crew'.")
+        out["crew"] = crew
     if isinstance(fh.get("prompts"), list) and fh["prompts"]:
         out["prompts"] = [{"prompt": x.get("prompt"), "card": x.get("card"), "title": x.get("title"), "asked": x.get("asked"), "about": x.get("about")}
                           for x in fh["prompts"] if isinstance(x, dict)]
@@ -864,6 +877,95 @@ def t_tidy_card(b, a):
                                              "When it is taken, the person's own words stay on the card. Call get_card next: 'do' is then 'brief'."})
 
 
+def crew_of(c):
+    fh = c.get("forHelpers") if isinstance(c.get("forHelpers"), dict) else {}
+    return fh.get("crew") if isinstance(fh.get("crew"), dict) else {}
+
+
+def t_draft_steps(b, a):
+    """A draft of a card's steps. The one thing a helper may send for a card the person owns."""
+    d = b.load()
+    c = b.card(d, text(a.get("id"), 48))
+    any_ = crew_of(c).get("any") if isinstance(crew_of(c).get("any"), dict) else {}
+    if any_.get("do") != "draft":
+        raise Fail("This card does not ask for a draft of its steps. Call board_status and look under 'crew'.")
+    if b.name.lower() in [str(n).lower() for n in any_.get("got") or []]:
+        raise Fail("Your draft for this card is in already. Send one draft only.")
+    steps, seen = [], set()
+    for x in a.get("steps") if isinstance(a.get("steps"), list) else []:
+        t = re.sub(r"\s+", " ", text(x.get("step") if isinstance(x, dict) else x, 300)).strip()
+        if not t or t.lower() in seen:
+            continue
+        seen.add(t.lower())
+        t = t[0].upper() + t[1:]
+        steps.append({"t": t, "for": "person"} if isinstance(x, dict) and x.get("for_person") else t)
+    wrong = []
+    if not steps:
+        wrong.append("S1: a draft needs steps: the work as short steps, a verb first in each.")
+    elif len(steps) > TIDY["steps"]:
+        wrong.append("S1: you passed %d steps. Lay the work out in %d at most." % (len(steps), TIDY["steps"]))
+    if any(len(x["t"] if isinstance(x, dict) else x) > TIDY["step"] for x in steps):
+        wrong.append("S2: a step is longer than %d characters. Write one action in each step." % TIDY["step"])
+    if wrong:
+        raise Fail("The draft does not meet the standard, so nothing was written. " + " ".join(wrong))
+    f = b.write({"cards": [{"id": c["id"], "draftSteps": steps}]})
+    return sent(f, {"card": c["id"], "note": "The board waits for %s before it sets the steps. With three drafts or more it keeps the steps most drafts agree on. "
+                                             "Your steps are a draft: the person may change them." % ("%d drafts" % any_.get("need", 1) if any_.get("need", 1) > 1 else "your draft only")})
+
+
+def t_claim_steps(b, a):
+    d = b.load()
+    c = b.card(d, text(a.get("id"), 48))
+    refuse_person(c)
+    if c.get("status") == "done":
+        raise Fail("The card is done. Leave it.")
+    if not c.get("who"):
+        raise Fail("Nobody holds this card yet. Call take_card first, or wait until a helper has.")
+    known = {str(s.get("t", "")).strip().lower(): s for s in c.get("steps") or [] if isinstance(s, dict)}
+    want = [re.sub(r"\s+", " ", x).strip() for x in str_list(a.get("steps"), 20, 300)]
+    miss = [x for x in want if x.lower() not in known]
+    if not want or miss:
+        raise Fail("Pass the texts of open steps exactly as get_card shows them. %s" % ("No step is called: %s." % "; ".join(miss[:3]) if miss else ""))
+    for x in want:
+        s = known[x.lower()]
+        if s.get("d"):
+            raise Fail("'%s' is done already." % x)
+        if s.get("w") == "you":
+            raise Fail("'%s' is the person's step." % x)
+        if s.get("w") and str(s.get("w")).lower() != b.name.lower():
+            raise Fail("'%s' is %s's step." % (x, s.get("w")))
+    one = {"id": c["id"], "claimSteps": want}
+    say = re.sub(r"\s+", " ", text(a.get("say"), 200)).strip()
+    if say:
+        one["say"] = say
+    f = b.write({"cards": [one]})
+    return sent(f, {"card": c["id"], "note": "The board gives you a fair share of the card's steps. check_updates says which ones. Do them, then call update_card "
+                                             "with tick_steps and a note for each."})
+
+
+def t_check_step(b, a):
+    d = b.load()
+    c = b.card(d, text(a.get("id"), 48))
+    refuse_person(c)
+    step = re.sub(r"\s+", " ", text(a.get("step"), 300)).strip()
+    s = next((x for x in c.get("steps") or [] if isinstance(x, dict) and str(x.get("t", "")).strip().lower() == step.lower()), None)
+    if not s:
+        raise Fail("No step is called '%s'. Pass the step text exactly as get_card shows it." % step)
+    if not s.get("d") or not s.get("by"):
+        raise Fail("'%s' is not a step a helper closed, so there is nothing to check." % step)
+    if str(s.get("by")).lower() == b.name.lower():
+        raise Fail("You closed '%s' yourself. Another helper checks it." % step)
+    if any(isinstance(k, dict) and str(k.get("by", "")).lower() == b.name.lower() for k in s.get("ck") or []):
+        raise Fail("You checked '%s' already." % step)
+    if not isinstance(a.get("ok"), bool):
+        raise Fail("Pass ok: true when the step is right, false when it is not.")
+    why = re.sub(r"\s+", " ", text(a.get("why"), 200)).strip()
+    if len(why) < 8:
+        raise Fail("Pass why: what you looked at and what you found, in one sentence.")
+    f = b.write({"cards": [{"id": c["id"], "checkSteps": [{"step": s["t"], "ok": a["ok"], "why": why}]}]})
+    return sent(f, {"card": c["id"], "note": "Most votes decide. A step voted down goes back to its helper once, then to the person."})
+
+
 UPDATE_FIELDS = {"status": 0, "who": 40, "due": 10, "area": 24, "type": 0}
 
 
@@ -875,7 +977,13 @@ def t_update_card(b, a):
         if a.get(k) not in (None, ""):
             raise Fail(why + " Leave out %r." % k)
     if c.get("who") and str(c.get("who")).lower() != b.name.lower() and not a.get("force"):
-        raise Fail("%s holds this card. Leave it. Change it only if the person asked you to, by passing force." % c.get("who"))
+        # Crew work: a helper with a step of its own on the card may close that step and report, and nothing else.
+        mine = [str(x.get("t", "")).strip().lower() for x in c.get("steps") or [] if isinstance(x, dict) and str(x.get("w") or "").lower() == b.name.lower()]
+        extra = [k for k, v in a.items() if k not in ("id", "tick_steps", "add_note", "sources", "files", "folder") and v not in (None, "", [], False)]
+        ticks = [str(x).strip().lower() for x in a.get("tick_steps") or [] if isinstance(x, str)]
+        if not mine or extra or any(t not in mine for t in ticks):
+            raise Fail("%s holds this card. %s" % (c.get("who"), "You have a step on it: pass only tick_steps with your own step, and add_note." if mine
+                                                  else "Leave it. Change it only if the person asked you to, by passing force."))
     if isinstance(a.get("note"), str) and a.get("note").strip() and not a.get("add_note"):
         raise Fail("The card's note belongs to the person, so it is not changed. To report, pass your text as add_note.")
     u = {"id": c["id"], "base": c.get("updatedAt", "")}
@@ -1194,6 +1302,15 @@ TOOLS = [
              "context": {"type": "array", "items": S, "description": "The facts in the person's words, one in each item, with their numbers and names."},
              "done_when": {"type": "array", "items": S, "description": "The checks that show the work is done. At least one."},
              "steps": {"type": "array", "items": S, "description": "The work as short steps, a verb first in each, laid out the way the person does."}}, ["id", "title", "goal", "done_when", "steps"]), t_tidy_card, True),
+    ("draft_steps", "Draft the steps of a card that has none, when board_status lists it under 'crew' with do 'draft'. You need not hold the card, and the person may own it. Call it once for a card. Several helpers draft, and the board keeps the steps most drafts agree on.",
+     schema({"id": S, "steps": {"type": "array", "description": "The work as short steps, a verb first in each, 15 at most. An item is a string, or an object for a step only the person can do, such as an approval.",
+                                "items": {"anyOf": [S, {"type": "object", "properties": {"step": S, "for_person": {"type": "boolean"}}, "required": ["step"]}]}}}, ["id", "steps"]), t_draft_steps, True),
+    ("claim_steps", "Claim open steps of a card another helper holds, when board_status lists it under 'crew' with do 'claim'. Pass the step texts you can do best. The helper holding the card does what nobody claims.",
+     schema({"id": S, "steps": {"type": "array", "items": S, "description": "Step texts, exactly as get_card shows them."},
+             "say": {"type": "string", "description": "One line for the other helpers on why these steps are yours."}}, ["id", "steps"]), t_claim_steps, True),
+    ("check_step", "Check a step another helper closed, when board_status lists the card under 'crew' with do 'verify'. Read the step's note and files first. Never check a step you closed.",
+     schema({"id": S, "step": {"type": "string", "description": "The step text, exactly as get_card shows it."}, "ok": {"type": "boolean", "description": "True when the step is right."},
+             "why": {"type": "string", "description": "What you looked at and what you found, in one sentence."}}, ["id", "step", "ok", "why"]), t_check_step, True),
     ("hand_back", "Give a card back to the person: when you need something from them (why 'need'), or when your work on it is done (why 'done'). Say in ask, in one sentence, what you need or what they should check. The card is then theirs until they hand it back to you with their answer.",
      schema({"id": S, "why": {"type": "string", "enum": ["need", "done"]}, "ask": {"type": "string", "description": "One sentence."}}, ["id", "why", "ask"]), t_hand_back, True),
     ("add_card", "Add a new card. It lands at the top of its lane.",

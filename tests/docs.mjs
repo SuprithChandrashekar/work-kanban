@@ -85,7 +85,7 @@ const missTplR = tpl.filter(t => !R.includes('`' + t + '`')), missTplD = tpl.fil
 ok(missTplR.length === 0, `README names every template (${tpl.length})`, missTplR.join(', '));
 ok(missTplD.length === 0, 'DEVELOPERS has a row for every template', missTplD.join(', '));
 ok(D.includes('forHelpers.check'), 'DEVELOPERS explains the check template');
-const toolRows = [...R.matchAll(/^\| `([a-z_]+)` \| /gm)].map(m => m[1]).filter(n => /^(how_|board_|list_|get_|take_|tidy_|hand_|update_|add_card|report_|next_|answer_|submit_|check_)/.test(n));
+const toolRows = [...R.matchAll(/^\| `([a-z_]+)` \| /gm)].map(m => m[1]).filter(n => /^(how_|board_|list_|get_|take_|tidy_|hand_|update_|add_card|report_|next_|answer_|submit_|check_|draft_|claim_)/.test(n));
 const missTools = M.tools.filter(t => !toolRows.includes(t)), extraTools = toolRows.filter(t => !M.tools.includes(t));
 ok(missTools.length === 0 && extraTools.length === 0, `README lists the ${M.tools.length} MCP tools and no others`, 'missing ' + missTools.join(',') + ' extra ' + extraTools.join(','));
 

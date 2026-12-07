@@ -566,6 +566,20 @@ table.perf td:nth-child(n+3):not(:last-child){font-variant-numeric:tabular-nums}
 .style-l{margin:6px 0 0;padding-left:18px;font:400 13px/1.5 var(--body);color:var(--ink-2)}
 #set-tidy-sec .fld{margin-top:14px}#set-tidy-sec .acts{margin-top:8px}
 #rv-tidy .tidy-d{margin:0 0 10px}
+/* net hours back */
+.sec.hr .hr-chips,.hr-ask .hr-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.hr-ask{margin-top:12px}.hr-row{padding:8px 0;border-top:1px solid var(--line)}
+.hr-row .hr-t{display:block;font:500 13px/1.35 var(--body);color:var(--ink)}
+.hr-row .hr-skip{margin-top:6px;padding:6px 10px;min-height:0}
+.hr-bars{margin-top:10px;max-width:340px}.hr-bars svg{display:block;width:100%;height:auto}
+.hr-bars rect{fill:var(--accent,#2853d9)}.hr-bars rect.neg{fill:var(--bad,#c0392b)}
+.hr-bars text{font:400 8px var(--body);fill:var(--ink-3)}
+.st-w{flex:none;font:inherit;font-size:11px;line-height:1;padding:4px 8px;border-radius:999px;border:1px solid var(--line,rgba(127,127,127,.35));background:transparent;color:inherit;opacity:.6;cursor:pointer}
+.st-w.set,.st-w.me{opacity:1}.st-w.me{border-color:currentColor;font-weight:600}
+.step.dr .st-t{font-style:italic}
+.draft-b{margin:0 0 8px}.draft-b .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.crew-t{width:100%;border-collapse:collapse;font-size:13px}.crew-t th,.crew-t td{text-align:left;padding:4px 6px;border-bottom:1px solid var(--line,rgba(127,127,127,.25))}.crew-t td:nth-child(n+2),.crew-t th:nth-child(n+2){text-align:right}
+#sv-time .acts{margin-top:10px}
 </style>
 <style id="looks">
 /* ============ LOOKS ============
@@ -1757,7 +1771,7 @@ function cleanHours(o){
 }
 
 /* ---------- storage: this browser only ---------- */
-const KEY={cards:'wk-cards-v1',cfg:'wk-config-v1',sound:'wk-sound',seeded:'wk-seeded',token:'wk-ai-token',packets:'wk-packets-v1',held:'wk-held-v1',act:'wk-activity-v1',seen:'wk-seen-v1',theme:'wk-theme',prompts:'wk-prompts-v1',tests:'wk-tests-v1',testrun:'wk-testrun-v1',helpers:'wk-helpers-v1',look:'wk-look',pack:'wk-sfx',lv:'wk-sfx-lv',stamp:'wk-stamp-v1',ledger:'wk-ledger-v1',spc:'wk-spc-v1',style:'wk-style-v1'};
+const KEY={cards:'wk-cards-v1',cfg:'wk-config-v1',sound:'wk-sound',seeded:'wk-seeded',token:'wk-ai-token',packets:'wk-packets-v1',held:'wk-held-v1',act:'wk-activity-v1',seen:'wk-seen-v1',theme:'wk-theme',prompts:'wk-prompts-v1',tests:'wk-tests-v1',testrun:'wk-testrun-v1',helpers:'wk-helpers-v1',look:'wk-look',pack:'wk-sfx',lv:'wk-sfx-lv',stamp:'wk-stamp-v1',ledger:'wk-ledger-v1',spc:'wk-spc-v1',style:'wk-style-v1',time:'wk-time-v1',crew:'wk-crew-v1'};
 /* Theme: 'system' follows the computer, 'light' or 'dark' pins it. The choice lives in this browser only.
    A one-line script in the head applies it before the first paint, so a reload never flashes the wrong colours. */
 const THEME={
@@ -1862,6 +1876,10 @@ function loadCfg(){
     /* tidy: may a helper put a card it was handed into the standard shape. on: it lands by itself. ask: it waits
        for the person. off: never. styleShare: helpers are told how the person lays out steps. */
     tidy:o.tidy==='ask'||o.tidy==='off'?o.tidy:'on',styleShare:o.styleShare!==false,
+    /* draft: helpers draft the steps of a card created with none. votes: how many helpers must agree on a step a
+       helper closed, or auto from their record. inspect: the person reviews every finished card, or fewer once a
+       helper has earned it. */
+    draft:o.draft==='off'?'off':'on',votes:[1,2,3,5].includes(+o.votes)?+o.votes:'auto',inspect:o.inspect==='earned'?'earned':'all',
     ai:{mode:s(ai.mode,24,'team'),label:s(ai.label,24,'Assistant'),url:s(ai.url,500,''),model:s(ai.model,80,''),notes:ai.notes!==false,votes:ai.votes===3?3:1,
       profile:pf?{fmt:pf.fmt==='lines'?'lines':'json',guard:!!pf.guard,small:!!pf.small,score:Math.max(0,Math.min(7,Math.floor(+pf.score)||0)),total:7,at:s(pf.at,40,'')}:null}
   };
@@ -1906,7 +1924,7 @@ function norm(id,d){
     createdAt:str(d.createdAt,40),updatedAt:str(d.updatedAt,40),by:d.by==='ai'?'ai':'you',mesh:normMesh(d.mesh),
     who:str(d.who,60).replace(/^[@\s]+/,'').trim().slice(0,40),sample:!!d.sample,ext:normExt(d.ext),
     agent:normAgent(d.agent),folder:cleanPath(d.folder),files:normFiles(d.files),sources:normSources(d.sources),noteWas:str(d.noteWas),
-    context:normContext(d.context),blockers:normBlockers(d.blockers),team:normTeam(d.team),track:normTrack(d.track),tidy:normTidy(d.tidy),...backOf(d.back)};
+    context:normContext(d.context),blockers:normBlockers(d.blockers),team:normTeam(d.team),track:normTrack(d.track),tidy:normTidy(d.tidy),crew:normCrew(d.crew),...backOf(d.back)};
 }
 /* Tidy: a helper put the card into the standard shape. The record holds the other version of the card, so one
    click swaps them. st done: the card shows the tidy version and the record holds the person's own words.
@@ -1914,6 +1932,23 @@ function norm(id,d){
    did not meet the standard. st skip: it failed twice and the board stopped asking. "sent" is the step layout
    the helper proposed, kept to learn from what the person changes. Every card has the key, null when unused:
    a card without it was written by a board from before 2.2. */
+function sameName(a,b){return !!a&&!!b&&String(a).toLowerCase()===String(b).toLowerCase();}
+/* Crew: what several helpers decided together about a card. Every card has the key, null when unused: a card
+   without it was written by a board from before 2.3. 02m-crew.js says what each part means. */
+function normCrew(v){
+  if(!v||typeof v!=='object')return null;
+  const s=(x,m)=>typeof x==='string'?x.replace(/[\u0000-\u001f]+/g,' ').slice(0,m).trim():'';
+  const steps=a=>(Array.isArray(a)?a:[]).slice(0,15).map(x=>{const t=s(typeof x==='string'?x:x&&x.t,140);return t?(x&&x.p?{t,p:1}:{t}):null;}).filter(Boolean);
+  const o={n:[1,2,3,5].includes(+v.n)?+v.n:0};
+  const dfs=(Array.isArray(v.dfs)?v.dfs:[]).slice(0,5).map(d=>d&&typeof d==='object'?{by:s(d.by,40),at:s(d.at,40),s:steps(d.s)}:null).filter(d=>d&&d.by&&d.s.length);if(dfs.length)o.dfs=dfs;
+  const by=(Array.isArray(v.by)?v.by:[]).map(x=>s(x,40)).filter(Boolean).slice(0,5);if(by.length)o.by=by;
+  if(s(v.at,40))o.at=s(v.at,40);
+  if(v.k>0)o.k=Math.min(5,Math.floor(+v.k)||1);
+  const cut=(Array.isArray(v.cut)?v.cut:[]).map(x=>s(x,140)).filter(Boolean).slice(0,8);if(cut.length)o.cut=cut;
+  const talk=(Array.isArray(v.talk)?v.talk:[]).slice(-12).map(x=>x&&typeof x==='object'?{by:s(x.by,40),t:s(x.t,40),text:s(x.text,200)}:null).filter(x=>x&&x.by&&x.text);if(talk.length)o.talk=talk;
+  if(v.tg)o.tg=1;
+  return o.n||o.dfs||o.by||o.at||o.talk||o.tg?o:null;
+}
 const TIDY_ST={done:1,kept:1,try:1,skip:1};
 /* The standard a tidy is held to. tries: how many times a helper may miss it before the board stops asking. */
 const TIDY={titleChars:80,goalWords:40,noteChars:1500,stepsMax:15,stepChars:140,listMax:12,tries:2};
@@ -1949,7 +1984,7 @@ function normBack(b){
   if(!b||typeof b!=='object'||(b.why!=='need'&&b.why!=='done'))return null;
   const s=(v,m)=>typeof v==='string'?v.replace(/[\u0000-\u0008\u000b-\u001f]/g,'').slice(0,m).trim():'';
   const o={why:b.why,ask:s(b.ask,400),by:s(b.by,40)||'Helper',at:s(b.at,40),was:b.was==='both'?'both':'ai',from:s(b.from,20)};
-  if(s(b.end,40)){o.end=s(b.end,40);o.res=BACK_RES[b.res]?b.res:'returned';const r=s(b.reply,1000);if(r)o.reply=r;if(/^N\d{1,4}$/.test(b.n))o.n=b.n;}
+  if(s(b.end,40)){o.end=s(b.end,40);o.res=BACK_RES[b.res]?b.res:'returned';if(b.au)o.au=1;const r=s(b.reply,1000);if(r)o.reply=r;if(/^N\d{1,4}$/.test(b.n))o.n=b.n;}
   return o;
 }
 function backOf(v){const b=normBack(v);return b?{back:b}:{};}
@@ -1961,6 +1996,11 @@ function normStep(s){
   const t=typeof s==='string'?s:s&&typeof s.t==='string'?s.t:'';const o={t:t.slice(0,300).trim(),d:!!(s&&s.d)};
   if(o.d&&s&&typeof s.by==='string'&&s.by.trim())o.by=s.by.replace(/[\u0000-\u001f]/g,'').trim().slice(0,40);
   if(o.d&&s&&typeof s.at==='string'&&s.at)o.at=s.at.slice(0,40);
+  /* Since 2.3: who the step is for, its draft mark, how often a vote sent it back, and other helpers' checks. */
+  if(s&&typeof s.w==='string'&&s.w.trim())o.w=s.w.replace(/[\u0000-\u001f]/g,'').trim().slice(0,40);
+  if(s&&s.dr)o.dr=1;
+  if(s&&s.x>0)o.x=Math.min(9,Math.floor(+s.x)||1);
+  if(o.d&&s&&Array.isArray(s.ck)){const ck=s.ck.slice(0,5).map(c=>c&&typeof c==='object'&&typeof c.by==='string'&&c.by.trim()?{by:c.by.trim().slice(0,40),ok:!!c.ok,...(typeof c.why==='string'&&c.why.trim()?{why:c.why.trim().slice(0,200)}:{})}:null).filter(Boolean);if(ck.length)o.ck=ck;}
   return o;
 }
 /* Links: up to 20, https only. Cards from before 2.0 have one "url", which becomes the first link.
@@ -2102,7 +2142,7 @@ function totals(){
   let xp=0,open=0,secured=0,over=0,week=0,q=0,done=0,live=0,doing=0,back=0,turn=0,hCards=0,hSteps=0,hFiles=0,hNotes=0,arch=0;const days=new Set(),perArea=Object.create(null);
   for(const c of S.cards.values()){
     const w=helperWork(c);hSteps+=w.steps;hFiles+=w.files;hNotes+=w.notes;
-    if(c.status==='done'&&w.any){back+=byHand(c);hCards++;}
+    if(c.status==='done'&&w.any)hCards++;
     if(backOpen(c))turn++;
     if(c.status==='done'){xp+=c.xp;secured+=c.value;done++;live++;if(c.doneAt){const d=new Date(c.doneAt);if(!isNaN(d))days.add(dayKey(d));}}
     else{open+=c.value;if(c.status==='doing')doing++;perArea[c.area]=(perArea[c.area]||0)+1;if(c.due){const n=dayDiff(c.due);if(n<0)over++;if(n<=7)week++;}if(withAi(c))q++;}
@@ -2111,9 +2151,10 @@ function totals(){
   for(const r of LED.rows.values()){
     if(S.cards.has(r.id))continue;
     arch++;done++;xp+=r.xp;secured+=r.value;hSteps+=r.hs;hFiles+=r.hf;hNotes+=r.hn;
-    if(r.hs||r.hf||r.hn){back+=byHand(r);hCards++;}
+    if(r.hs||r.hf||r.hn)hCards++;
     if(r.doneAt){const d=new Date(r.doneAt);if(!isNaN(d))days.add(dayKey(d));}
   }
+  back=hoursCalc().net;
   let streak=0;const d=today();if(!days.has(dayKey(d)))d.setDate(d.getDate()-1);
   while(days.has(dayKey(d))){streak++;d.setDate(d.getDate()-1);}
   return{xp,open,secured,over,week,q,done,doing,streak,perArea,back,turn,hCards,hSteps,hFiles,hNotes,handled:hSteps+hFiles,all:S.cards.size-live,arch,lvlL:()=>levelOf(xp).L};
@@ -2792,7 +2833,7 @@ function buildStats(){
     const stats=h('div',{class:'stats',id:'hud-stats'});
     bar.append(h('div',{class:'hud-main',id:'hud-main'},medal,xp,ibs),stats);
     [['streak','#ff9f43',I.flame,'day streak'],['all','#4cc9f0',I.layers,'open'],['live','#a497ff',I.play,'working now','live-btn','Open the live work view',()=>openLive()],
-     ['back','#2ee6a6',I.clock,'back, est.','save-btn','Hours back, an estimate. Open how it is worked out',()=>openSaved()],
+     ['back','#2ee6a6',I.clock,'net back','save-btn','Net hours back. Open how it is worked out',()=>openSaved()],
      ['handled','#ffc83d',I.shield,'handled for you','load-btn','Handled for you. Open how it is counted',()=>openSaved()],['done','#ffd400',I.check,'cards done']].forEach(([k,c,ic,label,id,aria,fn])=>{
       const b=h('b',{text:'0'}),dot=h('span',{class:'dot',html:svg(ic,15)});statEls[k]=b;
       stats.append(fn?h('button',{class:'stat',id,type:'button','aria-label':aria,style:'--c:'+c,onclick:()=>{sfx.tap();fn();}},dot,b,label):h('span',{class:'stat',style:'--c:'+c},dot,b,label));
@@ -2805,10 +2846,10 @@ function buildStats(){
     h('span',{class:'xp-num',id:'xp-num',text:'0 / 100 XP'}));
   box.append(medal);
   /* Two of the tiles say what the board saved the person: time, as an estimate, and load, as a count. Either opens the working. */
-  [['all','Open'],['live','Working now'],['done','Done'],['back','Hours back · est.'],['handled','Handled for you'],['streak','Streak']].forEach(([k,label])=>{
+  [['all','Open'],['live','Working now'],['done','Done'],['back','Hours back · net'],['handled','Handled for you'],['streak','Streak']].forEach(([k,label])=>{
     const b=h('b',{text:'0'}),l=h('span',{class:'k',text:label});statEls[k]=b;statLabels[k]=l;
     box.append(k==='live'?h('button',{class:'kpi kb',id:'live-btn',type:'button','aria-label':'Open the live work view',onclick:()=>{sfx.tap();openLive();}},l,b)
-      :k==='back'||k==='handled'?h('button',{class:'kpi kb',id:k==='back'?'save-btn':'load-btn',type:'button','aria-label':k==='back'?'Hours back, an estimate. Open how it is worked out':'Handled for you. Open how it is counted',onclick:()=>{sfx.tap();openSaved();}},l,b)
+      :k==='back'||k==='handled'?h('button',{class:'kpi kb',id:k==='back'?'save-btn':'load-btn',type:'button','aria-label':k==='back'?'Net hours back. Open how it is worked out':'Handled for you. Open how it is counted',onclick:()=>{sfx.tap();openSaved();}},l,b)
       :h('div',{class:'kpi'},l,b));
   });
 }
@@ -3363,7 +3404,7 @@ function planUpdate(o,opt){
   if(from&&isPlaceholder(from)){warns.push({card:'',text:'"from" says "'+from+'". Write your own name there.'});from='';}
   const plan={src:opt.src||'import',label:String(opt.label||'').slice(0,120),from,replace:!!opt.replace,unit:'',
     areas:[],add:[],upd:[],conf:[],skip:0,same:0,lost:0,bad:0,drop:0,gone:0,stale:0,replies:[],acts:[],anotes:[],rewrites:[],srcs:[],
-    refused:[],answers:[],teams:[],unblocks:[],links:[],tests:[],checks:[],backs:[],tidies:[],warn:warns,fixed,copy,contract:null};
+    refused:[],answers:[],teams:[],unblocks:[],links:[],tests:[],checks:[],backs:[],tidies:[],crews:[],warn:warns,fixed,copy,contract:null};
   /* Which instructions the helper worked from: the number its template carried. A copy of board.json carries its own. */
   {const cv=o.contract!=null?(typeof o.contract==='object'?o.contract.rev:o.contract):copy&&o.forHelpers&&o.forHelpers.contract?o.forHelpers.contract.rev:null;
     if(cv!=null&&Number.isFinite(+cv)&&+cv>=0&&+cv<1e6)plan.contract=Math.floor(+cv);}
@@ -3439,6 +3480,11 @@ function planUpdate(o,opt){
        or with the "hold" setting they wait for the person. Nothing a helper sends sets the owner. */
     const gateMode=helper&&cur.owner==='you'?(CFG.guard==='hold'?'hold':'refuse'):'',gateBy=nameOf(d.noteBy)||by||'A helper';
     const gate=gateMode==='hold'?gateBy+' sent a change to a card you own. You decide.':'';let tried=false;
+    /* The crew: a draft of the steps, a claim, a check, a line of talk. A draft is the one thing a helper may send
+       for a card the person owns. */
+    const crewV=helper?crewTake(d):null;
+    if(crewV){crewPlan(plan,cur,crewV,{by:nameOf(d.noteBy)||by||'Helper',warn});
+      if(!Object.keys(d).some(k=>!['id','base','updatedAt','noteBy','from','contract','title','status','area','type'].includes(k)||(['title','status','area','type'].includes(k)&&String(d[k])!==String(cur[k]))))continue;}
     /* Tidy: the one way a helper rewords a title and a description. It is taken out here and held to the standard below. */
     /* A helper that sends a new title together with a new description means a tidy, even when it did not say so.
        It is read as one, with the steps it sent or the steps the card has, and held to the same standard. */
@@ -3463,20 +3509,29 @@ function planUpdate(o,opt){
     if(Array.isArray(d.team)){tried=true;if(!gateMode)plan.teams.push({id,recs:d.team.map(x=>({...x,by:x.by||nameOf(d.noteBy)||by,t:x.t||now}))});delete d.team;}
     /* Steps sent without their done mark keep the mark the board has for the same text. */
     if(Array.isArray(d.steps))d.steps=d.steps.map(s=>s.d===undefined?{t:s.t,d:!!(cur.steps.find(x=>x.t.toLowerCase()===s.t.toLowerCase())||{}).d}:s);
+    /* A step given to someone else is theirs to close. */
+    if(helper&&Array.isArray(d.tickSteps))d.tickSteps=d.tickSteps.filter(t=>{
+      const s=typeof t==='number'?cur.steps[t]:cur.steps.find(x=>typeof t==='string'&&x.t.trim().toLowerCase()===t.trim().toLowerCase());if(!s||s.d)return true;
+      /* A step nobody claimed is the holder's. Another helper claims it first. */
+      if(!s.w){if(!cur.who||cur.owner==='you'||sameName(cur.who,nameOf(d.noteBy)||by))return true;
+        warn(cur.title,'"'+clipW(s.t,60)+'" is not your step. '+cur.who+' holds this card. Claim the step with "claimSteps" first. It was left open.');return false;}
+      if(s.w==='you'){warn(cur.title,'"'+clipW(s.t,60)+'" is the person\'s step. It was left open.');return false;}
+      if(!sameName(s.w,nameOf(d.noteBy)||by)){warn(cur.title,'"'+clipW(s.t,60)+'" is '+s.w+'\'s step. It was left open.');return false;}
+      return true;});
     if(Array.isArray(d.tickSteps))for(const t of d.tickSteps){
       if(typeof t==='number'&&!cur.steps[t])warn(cur.title,'There is no step number '+t+'. Steps are counted from 0. Better: write the step text, as the stepDone template does.');
       if(typeof t==='string'&&!cur.steps.some(s=>s.t.trim().toLowerCase()===t.toLowerCase()))warn(cur.title,'No step is called "'+t.slice(0,60)+'". Copy the step text from board.json.');
     }
     const holder=has(d,'who')&&typeof d.who==='string'?nameOf(d.who):cur.who,nb=nameOf(d.noteBy)||by||'Helper';
     const notes=[],known=new Set(cur.agent.map(agentKey));let dd=d,rewrite=null;
-    for(const x of normAgent(d.agent))if(!known.has(agentKey(x)))notes.push({...x,ok:!helper||sameName(x.by,holder)});
+    for(const x of normAgent(d.agent))if(!known.has(agentKey(x)))notes.push({...x,ok:!helper||sameName(x.by,holder)||crewMember(cur,x.by)});
     if(helper){
       dd={...d};delete dd.addNote;delete dd.agent;delete dd.noteBy;delete dd.note;delete dd.sources;delete dd.noteShape;
       let pend=[];
       const add=t=>{t=t.trim().slice(0,2000);if(!t)return;
         const r=takeNote(cur,t,nb,d.sources,{units:CFG.units,shape:d.noteShape,pending:pend,now});noteMsgs(r,cur.title,warn,fixed);
         if(r.empty||notes.some(x=>x.text===r.text))return;pend=pend.concat(r.srcs);
-        notes.push({t:now,by:nb,text:r.text,ok:sameName(nb,holder),shape:r.shape,flags:r.flags.map(f=>f.id),srcs:r.srcs});};
+        notes.push({t:now,by:nb,text:r.text,ok:sameName(nb,holder)||crewMember(cur,nb),shape:r.shape,flags:r.flags.map(f=>f.id),srcs:r.srcs});};
       if(Array.isArray(d.sources)&&d.addNote==null&&d.note==null)warn(cur.title,'Sources go in the same file as the note that cites them, so these were left out.');
       if(typeof d.addNote==='string')add(d.addNote);
       if(typeof d.note==='string'){
@@ -3528,7 +3583,7 @@ function planUpdate(o,opt){
     if(rewrite)plan.rewrites.push(rewrite);
     delete dd.forHelpers;
     const patch=patchOf(dd,cur,mapArea,helper?(nameOf(d.noteBy)||by||'Helper'):by,helper);
-    if(!Object.keys(patch).length){if(!notes.length&&!rewrite&&tidyV==null)plan.same++;continue;}
+    if(!Object.keys(patch).length){if(!notes.length&&!rewrite&&tidyV==null&&!crewV)plan.same++;continue;}
     const base=typeof d.base==='string'?d.base:null,inAt=typeof d.updatedAt==='string'?d.updatedAt.slice(0,40):'',mine=cur.updatedAt||'';
     /* A stale card in a copy of board.json shows the person's newer edits as differences. It is left out, not held. */
     if(copy&&base===null&&inAt&&inAt<mine&&!(cur.ext&&cur.ext.at===mine&&sameName(cur.ext.by,by))){plan.stale++;keepBack();continue;}
@@ -3646,11 +3701,13 @@ function patchOf(d,cur,mapArea,by,helper){
     p.steps=steps;
   }
   /* Who ticked a step, and when. Steps the card already had ticked keep their marks. */
+  /* Who a step is for, its draft mark and its votes are the board's own. A helper's file never sets them. */
+  const stepX=(s,old)=>{const src=helper?(old||{}):{...(old||{}),...s},o={};for(const k of ['w','dr','x'])if(src[k])o[k]=src[k];if(s.d&&src.ck)o.ck=src.ck;return o;};
   if(Array.isArray(p.steps))p.steps=p.steps.map(s=>{
-    if(!s.d)return{t:s.t,d:false};
-    const old=cur.steps.find(x=>x.t===s.t);
-    if(old&&old.d)return{...s,by:s.by||old.by,at:s.at||old.at};
-    return{...s,...(s.by||(helper&&by)?{by:s.by||by}:{}),at:s.at||now};
+    const old=cur.steps.find(x=>x.t===s.t),x=stepX(s,old),b={t:s.t,d:!!s.d,...(s.by?{by:s.by}:{}),...(s.at?{at:s.at}:{})};
+    if(!b.d)return{t:s.t,d:false,...x};
+    if(old&&old.d)return{...b,...x,by:b.by||old.by,at:b.at||old.at};
+    return{...b,...x,...(b.by||(helper&&by)?{by:b.by||by}:{}),at:b.at||now};
   });
   if(p.status==='done'&&cur.status!=='done'){if(!has(d,'xp'))p.xp=xpFor(cur);if(!has(d,'doneAt'))p.doneAt=new Date().toISOString();p.queue=false;}
   if(typeof p.status==='string'&&p.status!=='done'&&cur.status==='done'){p.doneAt='';p.xp=0;}
@@ -3716,6 +3773,7 @@ function keepMine(u){
 function applyPlan(plan,opt){
   opt=opt||{};
   const by=plan.src==='import'?'':(plan.from||'helper'),choice=opt.choices||new Map(),res={added:0,updated:0,held:0,filed:0,kept:0,notes:0,refused:(plan.refused||[]).length,answered:0,tested:0,checked:0,tidied:0};
+  const crew0=crewSnap(plan);
   const live=plan.src!=='import';
   const areasBefore=CFG.areas.length;
   if(plan.replace){
@@ -3781,6 +3839,8 @@ function applyPlan(plan,opt){
     if(t.hold&&ch!=='theirs'){tidyDecline(t);res.kept++;continue;}
     if(applyTidy(t,live||plan.src==='held'))res.tidied++;
   }
+  for(const x of plan.crews||[])if(crewApply(x,live))res.crew=(res.crew||0)+1;
+  crewAfter(crew0,live||plan.src==='held');
   for(const x of plan.acts||[]){logAct(x.k,x.id?S.cards.get(x.id):null,x.text,x.by,x.at);if(x.id&&(x.k==='working'||x.k==='step'))clearBlockers(x.id,x.by,'work resumed');}
   /* The same file fed twice must not ask twice. */
   const same=(x,y)=>x.k===y.k&&x.id===y.id&&(x.k==='conf'?JSON.stringify(x.patch)===JSON.stringify(y.patch):x.k==='anote'?x.text===y.text&&x.by===y.by:x.k==='rewrite'?x.note===y.note:x.k==='tidy'?JSON.stringify(x.to)===JSON.stringify(y.to):x.text===y.text);
@@ -3795,8 +3855,11 @@ function applyPlan(plan,opt){
 function applyBack(x,live){
   const cur=S.cards.get(x.id);if(!cur||cur.owner==='you')return false;
   const at=new Date().toISOString(),ext=cur.ext?{...cur.ext,at,by:cur.ext.by||x.by}:{at,in:at,by:x.by};
-  S.cards.set(x.id,norm(x.id,{...cur,owner:'you',who:'',updatedAt:at,ext,back:{why:x.why,ask:x.ask,by:x.by,at,was:x.was,from:x.from},track:{...cur.track,r:at}}));
-  if(live)logAct('back',S.cards.get(x.id),x.why==='need'?(x.ask||'needs you'):'done',x.by,at);
+  /* A finished card with steps no second helper checked says so. A helper on reduced review may skip the person. */
+  const un=x.why==='done'?uncheckedOf(cur).length:0,ask=un?((x.ask?x.ask+' ':'')+un+(un===1?' step was':' steps were')+' not checked by a second helper.').slice(0,400):x.ask;
+  const skip=x.why==='done'&&crewSkipReview(cur,x.by);
+  S.cards.set(x.id,norm(x.id,{...cur,owner:'you',who:'',updatedAt:at,ext,back:{why:x.why,ask,by:x.by,at,was:x.was,from:x.from,...(skip?{end:at,res:'closed',au:1}:{})},track:{...cur.track,r:at}}));
+  if(live)logAct('back',S.cards.get(x.id),x.why==='need'?(x.ask||'needs you'):skip?'done, taken without your review':'done',x.by,at);
   return true;
 }
 /* Agent notes only ever grow. A note already on the card is not added twice. */
@@ -4187,7 +4250,7 @@ const LIVE_MS=30*60000;
 let actTimer=0;
 function normAct(e){
   if(!e||typeof e!=='object')return null;
-  const k=typeof e.k==='string'&&/^(claim|start|working|step|stage|done|blocked|idle|note|move|new|hand|tidy)$/.test(e.k)?e.k:'';
+  const k=typeof e.k==='string'&&/^(claim|start|working|step|stage|done|blocked|idle|note|move|new|hand|tidy|draft|assign|check)$/.test(e.k)?e.k:'';
   const t=typeof e.t==='string'?Date.parse(e.t):NaN;
   if(!k||isNaN(t))return null;
   const s=(v,m)=>typeof v==='string'?v.slice(0,m):'';
@@ -4225,12 +4288,12 @@ function ago(t){
   return s<45?'just now':s<3600?Math.round(s/60)+'m ago':s<86400?Math.round(s/3600)+'h ago':fmtDate(new Date(t));
 }
 function liveShort(e){
-  return{claim:'took it',start:'started',working:e.text||'working',step:'step done',stage:'step done',note:'reported',blocked:'blocked',new:'added it',tidy:'tidied it'}[e.k]||'active';
+  return{claim:'took it',start:'started',working:e.text||'working',step:'step done',stage:'step done',note:'reported',blocked:'blocked',new:'added it',tidy:'tidied it',draft:'drafted steps',assign:'took steps',check:'checked a step'}[e.k]||'active';
 }
 function actLine(e){
   const t=e.text;
   return{claim:'took the card',start:'started',working:t?'is on: '+t:'is working',step:'finished the step: '+t,stage:'finished the pathway step: '+t,
-    done:'finished the card',blocked:'is blocked'+(t?': '+t:''),idle:'is free',note:'reported: '+t,move:'moved it to '+t,new:'added the card',tidy:'tidied the card: title, description and steps',hand:t?'handed the card to '+t:'took the card back',back:t==='done'?'handed the card back, work done':'handed the card back: '+t}[e.k]||e.k;
+    done:'finished the card',blocked:'is blocked'+(t?': '+t:''),idle:'is free',note:'reported: '+t,move:'moved it to '+t,new:'added the card',tidy:'tidied the card: title, description and steps',draft:'drafted '+(t||'the steps'),assign:'took '+(t||'steps')+' of the card',check:'checked a step: '+(t||''),hand:t?'handed the card to '+t:'took the card back',back:t==='done'?'handed the card back, work done':'handed the card back: '+t}[e.k]||e.k;
 }
 
 /* ---------- built-in instructions for helpers ----------
@@ -4271,6 +4334,9 @@ const DO_HELP=[
   ['take','Nobody holds the card, or the person gave it to you and you have not started. Take it.','take'],
   ['wait','You are blocked, or the person parked the card. Send nothing for the card. Read it again later.','none'],
   ['tidy','Put the card into the standard shape before any work: its title, its description and its steps. Once.','tidy'],
+  ['draft','Crew work, under "crew": the card has no steps yet. Draft them. Any helper may, once.','draft'],
+  ['claim','Crew work, under "crew": steps with no helper yet. Claim the ones you can do best.','claim'],
+  ['verify','Crew work, under "crew": another helper closed a step. Check it and say ok or not, and why.','verify'],
   ['brief','Say back the goal and how you will know the card is done.','brief'],
   ['packet','Answer one step of the card\'s pathway. Read "packet" on the card.','stepAnswer'],
   ['work','Do the next step on the checklist.','working, then stepDone and note'],
@@ -4336,6 +4402,8 @@ function nextMove0(c){
     return{do:'packet',use:'stepAnswer',stage:st,say:'Answer step '+(i+1)+' of '+P.stages.length+' of the "'+P.name+'" pathway: '+CELLS[st].name+'. Read "packet", then fill in the "stepAnswer" template.'};}
   const nx=nextStepOf(c);
   if(nx)return{do:'work',use:'stepDone',step:nx,say:'Do the next step: "'+clipW(nx,160)+'". Send "working" when you start it, then "stepDone" and a "note" with what you found.'};
+  {const rest=c.steps.filter(s=>!s.d&&s.w);
+    if(rest.length)return{do:'wait',use:'',say:'The open steps on this card belong to '+[...new Set(rest.map(s=>s.w==='you'?'the person':s.w))].join(' and ')+'. Send nothing for the card. Read it again later.'};}
   return{do:'finish',use:'finish',say:'Every step is done. Send "finish" with evidence for each Done when check. It hands the card back to the person'+(c.owner==='both'?', who moves it to Done.':'.')};
 }
 function openOrder(a,b){
@@ -4343,7 +4411,8 @@ function openOrder(a,b){
   return od(a)-od(b)||(a.due||'9999')<(b.due||'9999')?-1:(a.due||'9999')>(b.due||'9999')?1:(a.status==='doing'?0:1)-(b.status==='doing'?0:1);
 }
 function todayKey(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
-function nextStepOf(c){const s=c.steps.find(x=>!x.d);return s?s.t:'';}
+/* The next open step for the helper holding the card: its own, before the first open step that is the person's. */
+function nextStepOf(c){const g=gateAt(c),end=g<0?c.steps.length:g;for(let i=0;i<end;i++){const s=c.steps[i];if(!s.d&&(!s.w||sameName(s.w,c.who)))return s.t;}return'';}
 /* The ready files for one card. Only the words in capitals change. */
 const SRC_T=()=>({id:'S1',kind:'KIND',who:'WHO',when:'YYYY-MM-DD',where:'WHERE',what:'WHAT IT SAYS, 25 WORDS AT MOST',cls:'CLASS'});
 function cardTemplates(c,all){
@@ -4379,7 +4448,7 @@ function helperBrief(){
   const held={};for(const c of cards)if(c.who&&c.status!=='done'&&c.owner!=='you')(held[c.who]=held[c.who]||[]).push(brief(c));
   const pr=openPrompts().slice(0,10).map(p=>{const c=p.card?S.cards.get(p.card):null;
     return{prompt:p.id,card:c?c.id:'',title:c?c.title:'',asked:p.text,at:p.t,about:c?'this card':'the whole board',template:answerTemplate(p.id)};});
-  const chk=checkBrief(),sty=styleBrief();
+  const chk=checkBrief(),sty=styleBrief(),cwk=crewBrief(cards);
   const hb=cards.filter(backOpen).sort((a,b)=>(b.back.at||'').localeCompare(a.back.at||'')).slice(0,20).map(c=>({id:c.id,title:c.title,by:c.back.by,why:c.back.why,ask:c.back.ask,at:c.back.at}));
   return{readFirst:'You are a helper on this board. Follow "steps" in order and obey "rules". AGENTS.md in this folder says the same in more words.',
     contract:contractBrief(),
@@ -4394,6 +4463,7 @@ function helperBrief(){
     ...(hb.length?{handedBack:{why:'These cards are back with the person. Send nothing for them. When the person hands one back to you, it shows under your name in "held", with their answer in "back.reply" and in "context".',cards:hb}}:{}),
     moves:Object.fromEntries(DO_HELP.map(([k,m,t])=>[k,m+' Template: '+t+'.'])),
     ...(sty?{stepStyle:sty}:{}),
+    ...(cwk?{crewWork:cwk}:{}),
     open:open.slice(0,20).map(brief),held,
     lanes:LANE_HELP,areas:guideAreas(),
     exampleFileName:stampName('atlas','take')};
@@ -4410,6 +4480,8 @@ function cardsForHelpers(){
       if(mv.do==='packet'){const pk=cellPacket(c,mv.stage,'',true);h.packet={token:'WK-'+pk.tok,step:CELLS[mv.stage].name,text:pk.text};}
       if(mv.do==='tidy'){const like=styleFor(c);if(like.length)h.stepsLike=like;}
       h.templates=cardTemplates(c);}
+    /* Crew work: what a helper that does not hold the card may send for it. */
+    const cm=crewMoves(c);if(cm){h.crew=cm;const ct=crewTemplates(c,cm);for(const k in ct)(h.templates=h.templates||{})[k]=stamp(ct[k]);}
     return{...c,forHelpers:h};});
 }
 function helperGuide(){
@@ -4461,6 +4533,15 @@ function helperGuide(){
     j({from:'Atlas',contract:CONTRACT_REV,cards:[{id:ex.id,base:ex.updatedAt,tidy:{title:'Find the cause of the seal leaks on line 2',goal:'Find why 56 seals leaked on line 2 in November and stop it.',
       context:['56 leaks from 2026-11-01 to 2026-11-30','Sam owns the torque tool'],doneWhen:['The cause is named with data','Containment is in place on line 2'],
       steps:['Pull the 30-day defect log','Chart leaks by cause','Check the torque tool with Sam','Write up the cause and the containment']}}]}),'',
+    '## Working as a crew','',
+    'One helper gets a step wrong some of the time and cannot tell when. So the board never rests on one helper\'s word. Several helpers draft the steps and the board keeps what most agree on. A second helper checks each step a helper closed. The person decides what the helpers cannot settle. Crew work is under `forHelpers.crew` on a card, and by helper name under `forHelpers.crewWork` at the top of board.json. You do not need to hold the card.','',
+    '- `draft`: the card has no steps yet. Send the `draft` template once: the work as short steps, a verb first, '+CREW.steps+' at most. Mark a step only the person can do, such as an approval or a sign-off, with `"for": "person"`. Any helper may draft, also for a card the person owns. With three drafts or more, the board keeps the steps most drafts have.',
+    '- `claim`: steps with no helper yet. Send the `claim` template with the texts of the steps you can do best, and one line under `say` for the other helpers. You get a fair share of the card. The helper holding the card does what nobody claims.',
+    '- A step with `"w"` set to your name is yours. Do it, then send `tickSteps` and a note. A step with another name is not yours, and a tick for it is left out. A step with `"w": "you"` is the person\'s: the board stops the card there and hands it to the person.',
+    '- `verify`: another helper closed a step. Read its note and its files, then send the `verify` template: `ok` true or false, and `why` with what you looked at. Never check a step you closed. Most votes decide. A step voted down goes back to its helper once, then to the person.',
+    '- The board keeps your record: steps voted down or reopened, and finished cards the person handed back. A poor record means more votes on your steps and a check by the person half way through your cards.','',
+    j({from:'Vega',contract:CONTRACT_REV,cards:[{id:ex.id,draftSteps:['Pull the 30-day defect log','Chart leaks by cause',{t:'Approve the containment plan',for:'person'},'Send the report to QA']}]}),'',
+    j({from:'Vega',contract:CONTRACT_REV,cards:[{id:ex.id,checkSteps:[{step:'Chart leaks by cause',ok:false,why:'The chart counts 49 leaks. The log in the folder has 56.'}]}]}),'',
     '## Pathways','',
     'A card can be on a pathway: Solve a problem, Plan a task, Make a decision or Draft a message. Each pathway is a short list of thinking steps. When `do` is `packet`, `forHelpers.packet` holds the step: what to do, the card, the results so far and the rules. Answer with the `stepAnswer` template. Keep its token exactly. A list of checks or fixes you send becomes steps on the card.','',
     'You can also save the reply frame from the packet, from the ACK line to the END line, as a .txt file in inbox.','',
@@ -4570,7 +4651,7 @@ function shapeUpdate(o,fixed){
 const PH_RE=/^\s*(?:<[^>]*>|\[[^\]]*\]|\{[^}]*\}|your[\s_-]*(?:helper[\s_-]*|real[\s_-]*|own[\s_-]*)?name|(?:helper|agent|bot)[\s_-]*name|name[\s_-]*here|insert[\s_-]*name|card[\s_-]*id|card[\s_-]*updatedat|x{3,}|tbd|null|undefined|what you .*|full folder path|file name)\s*$/i;
 function isPlaceholder(v){return typeof v==='string'&&PH_RE.test(v);}
 const nk=k=>String(k).toLowerCase().replace(/[^a-z]/g,'');
-const CARD_KEYS=['handBack','id','base','updatedAt','title','note','status','area','type','owner','who','due','value','steps','url','src','mesh','doneAt','xp','queue','folder','files','addNote','noteBy','addSteps','tickSteps','agent','createdAt','order','sample','ext','by','forHelpers','done','sources','noteShape','noteWas','links','addLinks','context','team','unblock','blockers','track','tidy'];
+const CARD_KEYS=['handBack','id','base','updatedAt','title','note','status','area','type','owner','who','due','value','steps','url','src','mesh','doneAt','xp','queue','folder','files','addNote','noteBy','addSteps','tickSteps','agent','createdAt','order','sample','ext','by','forHelpers','done','sources','noteShape','noteWas','links','addLinks','context','team','unblock','blockers','track','tidy','draftSteps','claimSteps','checkSteps','say'];
 /* The words a helper may use for why it hands a card back. */
 const BACK_WHY=(()=>{const m=Object.create(null);
   for(const k of ['need','needs','needyou','needsyou','needperson','question','ask','asking','blocked','stuck','input','decision','decide','approval','approve','help','info','information','access','data','waiting','clarify','clarification','true','yes'])m[k]='need';
@@ -4602,6 +4683,7 @@ const KEY_ALIAS={
   addLinks:['newlinks','addlink','addurls','addurl','morelinks'],
   team:['agents','subagents','calledagents','helpers','crew','contributors'],
   unblock:['unblocked','clearblocker','clearblockers','resolved','resolveblocker'],
+  draftSteps:['draft','stepsdraft','stepdraft','proposesteps','proposedsteps','suggeststeps'],claimSteps:['claim','claimstep','takesteps','mysteps'],checkSteps:['checkstep','stepchecks','verifysteps','verifystep'],
   tidy:['tidyup','tidycard','cleanup','standardize','standardise','standardized','standardised','rewrite','rewritecard','reword','rephrase'],
   handBack:['handback','giveback','givebackcard','returntoperson','backtoperson','returntohuman','backtohuman','handtoperson','handbacktoperson','returncard','yourturn','overtoyou','escalate','escalation'],
   done:['completed','complete','finished','isdone','iscomplete']
@@ -4718,6 +4800,7 @@ function cleanCardIn(raw,ctx){
     if(!out.team.length)delete out.team;}
   if(d.unblock!=null)out.unblock=d.unblock;
   if(d.tidy!=null&&d.tidy!==false&&d.tidy!=='')out.tidy=d.tidy;
+  for(const k of ['draftSteps','claimSteps','checkSteps','say'])if(d[k]!=null&&d[k]!=='')out[k]=d[k];
   if(d.handBack!=null&&d.handBack!==false&&d.handBack!==''){
     const v=d.handBack,o=v&&typeof v==='object'&&!Array.isArray(v)?v:{why:v};
     const w=[o.why,o.reason,o.kind,o.type,o.because].find(x=>x!=null);
@@ -4770,6 +4853,7 @@ function resultOf(name,plan,res,rejected){
   (plan.anotes||[]).forEach(n=>n.ok?applied.push({card:n.title,id:n.id,change:'added your agent note'}):
     held.push({card:n.title,id:n.id,why:n.why?n.why:'Agent notes on this card come only from '+(S.cards.get(n.id)&&S.cards.get(n.id).who?S.cards.get(n.id).who:'the helper that takes it')+'. Your note was signed "'+n.by+'". Take the card first, or set "noteBy" to the name in "who".'}));
   (plan.rewrites||[]).forEach(w=>held.push({card:w.title,id:w.id,why:'You changed the note. The note is the person\'s description. It changes only through "tidy", when "do" says so. To report, use the "note" template.'}));
+  (plan.crews||[]).forEach(x=>applied.push({card:x.title,id:x.id,change:x.say}));
   const tdBad=(plan.tidies||[]).filter(t=>t.bad);
   (plan.tidies||[]).forEach(t=>{if(t.bad)return;const c=S.cards.get(t.id),on=c&&c.tidy&&c.tidy.st==='done'&&c.title===t.to.title;
     if(on)applied.push({card:c.title,id:t.id,change:'tidied the card: its title, its description and '+t.to.steps.length+(t.to.steps.length===1?' step':' steps')+'. The person\'s own words are kept on the card.'});
@@ -4797,7 +4881,7 @@ function resultOf(name,plan,res,rejected){
   r.applied=applied;r.held=held;r.notes=notes;r.repaired=plan.fixed||[];
   if(refused.length){r.refused=refused;r.summary+=(r.summary==='Your file changed nothing.'?' ':', ')+refused.length+(refused.length===1?' card':' cards')+' refused because the person owns '+(refused.length===1?'it':'them');}
   /* The one next move on the card this file was about, from the same conductor that fills forHelpers.do. */
-  const touched=[...plan.upd,...plan.conf,...(plan.anotes||[]),...plan.replies,...(plan.tidies||[])].map(x=>x.id).find(id=>{const c=S.cards.get(id);return c&&c.owner!=='you'&&c.status!=='done';});
+  const touched=[...plan.upd,...plan.conf,...(plan.anotes||[]),...plan.replies,...(plan.tidies||[]),...(plan.crews||[])].map(x=>x.id).find(id=>{const c=S.cards.get(id);return c&&c.owner!=='you'&&c.status!=='done';});
   const mv=touched?nextMove(S.cards.get(touched)):null;
   r.next=refused.length&&!applied.length&&!held.length?'Leave that card. It belongs to the person. Read board.json and work on a card in forHelpers.open or one you hold.'
     :held.length?'Do not send the held part again. The person decides. Read board.json, then carry on with your next step.'
@@ -5889,10 +5973,19 @@ function viewTest(card,mode){
 
    The loop this closes: every template carries the rev, so a helper's files say which instructions it worked from.
    A file from an older rev still applies, and its result tells that helper once what changed. A short check, one per
-   rev, asks each helper what it would do in fifteen cases and answers every miss with the rule. */
-const APP_VERSION='2.2.0';
-const CONTRACT_REV=5;
+   rev, asks each helper what it would do in seventeen cases and answers every miss with the rule. */
+const APP_VERSION='2.3.0';
+const CONTRACT_REV=6;
 const CONTRACT_CHANGES=[
+  {rev:6,board:'2.3',changed:[
+    'Helpers now work as a crew. Crew work is under "forHelpers.crew" on a card and under "forHelpers.crewWork" at the top of board.json. You do not need to hold the card for it.',
+    'A new move, "draft": a card with no steps asks every helper for a draft of its steps. Send the "draft" template once. Mark a step only the person can do with "for": "person". The board keeps the steps most drafts agree on.',
+    'A new move, "claim": steps with no helper yet. Send the "claim" template with the steps you can do best. A step with "w" set to a name belongs to that helper. A step with "w": "you" is the person\'s, and the card stops there.',
+    'A new move, "verify": another helper closed a step. Send the "verify" template with "ok" true or false and "why". Never check a step you closed. Most votes decide.',
+    'A tick for a step that belongs to another helper or to the person is left out.',
+    'The board keeps each helper\'s record and uses it: more votes and more checks by the person for a helper whose work was handed back.',
+    'Put "contract": 6 in every file you send. The templates already have it.'
+  ]},
   {rev:5,board:'2.2',changed:[
     'A new move, "tidy", comes after "take" and before "brief". When "do" is "tidy", put the card into the standard shape with the "tidy" template: its title, its description and its steps. Send it once.',
     'The standard: a title with a verb first, 80 characters at most. A goal in one sentence. The facts under "context". The checks under "doneWhen". Steps with a verb first.',
@@ -5995,7 +6088,7 @@ const TIMING_HELP=[
   'On a step that takes longer than 15 minutes, send the "working" template again every 15 minutes. The board marks a helper quiet after 30 minutes without a report.',
   'A test in forHelpers.test counts for 5 minutes. Answer it first.'
 ];
-/* The check: what a helper would do in fifteen cases. One correct letter each, and the rule a miss is answered with. */
+/* The check: what a helper would do in seventeen cases. One correct letter each, and the rule a miss is answered with. */
 const CHECK_Q=[
   {q:'A card has "owner": "you". Its "who" is your name. What do you send for this card?',o:['The take template.','Nothing. The person owns it.','A note that asks for the card.'],a:'b',
     rule:'A card whose "owner" is "you" belongs to the person. Send nothing for it, even when "who" is your name.'},
@@ -6026,7 +6119,11 @@ const CHECK_Q=[
   {q:'A card you just took has "do": "tidy". What do you send first?',o:['Your brief.','The tidy template: a title with a verb first, the goal, the facts, the checks and the steps, with every number, name, date and link kept.','A normal change with a new "title" and "note".'],a:'b',
     rule:'When "do" is "tidy", send the tidy template once, before anything else. Never send "title" or "note".'},
   {q:'Your result says your tidy lost "FN-2231" from the person\'s words. What do you do?',o:['Send your brief and move on.','Ask the person what FN-2231 is.','Send the tidy template once more with FN-2231 put back exactly as written.'],a:'c',
-    rule:'A tidy keeps every number, name, date, link and code the person wrote. Put back what the result names and send the template once more.'}
+    rule:'A tidy keeps every number, name, date, link and code the person wrote. Put back what the result names and send the template once more.'},
+  {q:'A card you do not hold has "forHelpers.crew.any.do": "draft". Your name is not under "got". What do you send?',o:['Nothing. You do not hold the card.','The draft template, once: the steps with a verb first, and "for": "person" on a step only the person can do.','The take template, then "addSteps".'],a:'b',
+    rule:'When a card asks for a draft, every helper sends the draft template once. The board keeps the steps most drafts agree on.'},
+  {q:'You closed the step "Chart leaks by cause". The card now asks for a check of that step. What do you do?',o:['Send the verify template with "ok": true.','Nothing for that step. Another helper checks it.','Tick the step again.'],a:'b',
+    rule:'Never check a step you closed. Another helper checks it, and most votes decide.'}
 ];
 const LIMITS={tidyTitleChars:TIDY.titleChars,tidyGoalWords:TIDY.goalWords,tidyNoteChars:TIDY.noteChars,tidySteps:TIDY.stepsMax,tidyStepChars:TIDY.stepChars,tidyTries:TIDY.tries,titleChars:300,stepsPerCard:40,stepChars:300,notesPerCard:50,noteChars:2000,noteWords:120,linksPerCard:20,contextNotes:50,
   sourcesPerCard:60,filesPerCard:50,teamPerCard:30,blockersPerCard:20,nameChars:40,fileBytes:5e6,cardsWithTemplates:40,openListed:20,resultsKept:200};
@@ -6043,7 +6140,7 @@ const FIELD_SPEC=[
   ['due','the person and the holder','"due": YYYY-MM-DD.'],
   ['area','the person and the holder','"area": one key from forHelpers.areas.'],
   ['type','the person and the holder','"type": action, decision, issue, follow, admin or idea.'],
-  ['steps','the person and the holder','"addSteps" and "tickSteps". "tidy" lays them out once. Never send "steps".'],
+  ['steps','the person and the holder','"addSteps" and "tickSteps". "tidy" lays them out once. Never send "steps". On a step the board writes "w" (who it is for), "ck" (other helpers\' checks) and "x" (times a vote sent it back).'],
   ['links','the person and the holder','"addLinks": https links. Only the person removes one.'],
   ['agent','the holder','"addNote" with "noteBy". Agent notes. Nobody edits them.'],
   ['sources','the holder','"sources" next to "addNote", one record for each marker.'],
@@ -6054,10 +6151,11 @@ const FIELD_SPEC=[
   ['mesh','the board','Pathway results. Send "stepAnswers".'],
   ['track','the board','Never. When the card was handed over, taken, briefed and finished.'],
   ['back','the board','Send "handBack". The board writes why, ask, by and at, then the person\'s end, res and reply.'],
-  ['tidy','the board','Send "tidy" when "do" says so. The board keeps the other version of the card here: st, by, at, title, note and steps. "st" is done, kept, try or skip.']
+  ['tidy','the board','Send "tidy" when "do" says so. The board keeps the other version of the card here: st, by, at, title, note and steps. "st" is done, kept, try or skip.'],
+  ['crew','the board','Send "draftSteps", "claimSteps" or "checkSteps" when "forHelpers.crew" asks. The board keeps the votes wanted (n), who drafted (by), the steps left out (cut) and the crew talk here.']
 ];
 const LIST_SPEC={
-  cards:'Changes to cards. Each entry: "id", "base", then the fields to change. "handBack" gives the card back to the person. "tidy" puts the card into the standard shape.',
+  cards:'Changes to cards. Each entry: "id", "base", then the fields to change. "handBack" gives the card back to the person. "tidy" puts the card into the standard shape. "draftSteps", "claimSteps" and "checkSteps" are crew work.',
   activity:'What you are doing now, for the live view. Each entry: "card", "state" (working, step-done, blocked, idle), "step".',
   stepAnswers:'Answers to pathway steps. Each entry: "token", "summary", "items" (each with "text" and "why"), "unknown".',
   replies:'Answers to pathway steps as text, each from its ACK line to its END line.',
@@ -6508,6 +6606,9 @@ function extOf(c){
   if(c.back)e.back=c.back;
   if(Object.keys(c.track).length)e.track=c.track;
   if(c.tidy)e.tidy=c.tidy;
+  /* Since 2.3: the crew record, and what a step holds beyond its text, tick and closer. A 2.2 board drops both. */
+  if(c.crew)e.crew=c.crew;
+  const sx=c.steps.filter(s=>s.w||s.dr||s.x||s.ck).map(s=>[s.t,s.w||'',s.dr?1:0,s.x||0,s.ck||null]);if(sx.length)e.sx=sx;
   return Object.keys(e).length?e:null;
 }
 function extAll(){const m={};for(const c of S.cards.values()){const e=extOf(c);if(e)m[c.id]=e;}return m;}
@@ -6518,23 +6619,29 @@ function shadowSave(){
   vault.put('kv',{t,ext},'shadow').catch(()=>{});
   /* 2.0 and 2.1 also write "shadow", and theirs has no tidy records. This one only 2.2 and later write. */
   vault.put('kv',{t,tidy},'shadow3').catch(()=>{});
+  /* 2.2 writes "shadow" and "shadow3" too, without the crew parts. This one only 2.3 and later write. */
+  const crew={};for(const id of Object.keys(ext))if(ext[id].crew||ext[id].sx)crew[id]={...(ext[id].crew?{crew:ext[id].crew}:{}),...(ext[id].sx?{sx:ext[id].sx}:{})};
+  vault.put('kv',{t,crew},'shadow4').catch(()=>{});
 }
 /* The copy to repair from: the fields an older board drops, with the tidy records from this version's own copy. */
 async function shadowGet(){
-  let sh=null,s3=null;try{sh=await vault.get('kv','shadow');s3=await vault.get('kv','shadow3');}catch(e){}
+  let sh=null,s3=null,s4=null;try{sh=await vault.get('kv','shadow');s3=await vault.get('kv','shadow3');s4=await vault.get('kv','shadow4');}catch(e){}
   const ext={};
   if(sh&&sh.ext&&typeof sh.ext==='object')for(const id of Object.keys(sh.ext))ext[id]={...sh.ext[id]};
   if(s3&&s3.tidy&&typeof s3.tidy==='object')for(const id of Object.keys(s3.tidy))if(!(ext[id]&&ext[id].tidy))ext[id]={...(ext[id]||{}),tidy:s3.tidy[id]};
+  if(s4&&s4.crew&&typeof s4.crew==='object')for(const id of Object.keys(s4.crew)){const x=s4.crew[id]||{},o=ext[id]={...(ext[id]||{})};if(x.crew&&!o.crew)o.crew=x.crew;if(x.sx&&!o.sx)o.sx=x.sx;}
   return ext;
 }
 /* Which cards in a stored text an older board wrote, and how old. Every board from 2.0 on stores a "links" list on
    each card, empty or not, and no 1.x board does: those cards are generation 1. Every board from 2.2 on stores a
    "tidy" key on each card, null or not: a card with "links" and without it is generation 2, written by 2.0 or 2.1.
-   A card with both was written by this generation and is never "repaired": what it holds is the person's own change. */
+   Every board from 2.3 on stores a "crew" key the same way: a card with "tidy" and without it is generation 3,
+   written by 2.2. A card with all three was written by this generation and is never "repaired": what it holds is
+   the person's own change. */
 function oldWrote(text){
   const ids=new Map();
   try{const a=JSON.parse(text);if(Array.isArray(a))for(const c of a)if(c&&typeof c==='object'&&typeof c.id==='string'){
-    if(!('links' in c))ids.set(c.id,1);else if(!('tidy' in c))ids.set(c.id,2);}}catch(e){}
+    if(!('links' in c))ids.set(c.id,1);else if(!('tidy' in c))ids.set(c.id,2);else if(!('crew' in c))ids.set(c.id,3);}}catch(e){}
   return ids;
 }
 /* Put back what an older writer dropped, on the cards it wrote. Each test matches the mark such a writer leaves: the
@@ -6544,8 +6651,12 @@ function repairFrom(ext,old){
   for(const id of Object.keys(ext||{})){
     const c=S.cards.get(id),e=ext[id],gen=old?old.get(id):0;if(!c||!e||!gen)continue;
     const fix={};
-    if(e.tidy&&!c.tidy)fix.tidy=e.tidy;
-    if(gen===2){if(!fix.tidy)continue;undo.push(c);S.cards.set(id,norm(id,{...c,...fix}));continue;}
+    if(gen<=2&&e.tidy&&!c.tidy)fix.tidy=e.tidy;
+    if(e.crew&&!c.crew)fix.crew=e.crew;
+    /* Step extras go back by step text, onto steps that are still there, and only when the card has none left. */
+    const sxFix=steps=>{if(!e.sx||steps.some(s=>s.w||s.dr||s.x||s.ck))return null;const m=new Map(e.sx.map(x=>[x[0],x]));let hit=false;
+      const out=steps.map(s=>{const x=m.get(s.t);if(!x)return s;const o={...s};if(x[1])o.w=x[1];if(x[2])o.dr=1;if(x[3])o.x=x[3];if(x[4]&&s.d)o.ck=x[4];hit=true;return o;});return hit?out:null;};
+    if(gen>=2){const st=sxFix(c.steps);if(st)fix.steps=st;if(!Object.keys(fix).length)continue;undo.push(c);S.cards.set(id,norm(id,{...c,...fix}));continue;}
     if(e.links&&c.links.length===1&&e.links[0]&&c.links[0].u===e.links[0].u)fix.links=e.links;
     if(e.context&&!c.context.length)fix.context=e.context;
     if(e.blockers&&!c.blockers.length)fix.blockers=e.blockers;
@@ -6558,6 +6669,7 @@ function repairFrom(ext,old){
       fix.steps=c.steps.map(s=>{const x=by.get(s.t);return s.d&&x?{...s,by:x[1],at:x[2]||undefined}:s;});
       if(!fix.steps.some(s=>s.by))delete fix.steps;
     }
+    {const st=sxFix(fix.steps||c.steps);if(st)fix.steps=st;}
     if(!Object.keys(fix).length)continue;
     undo.push(c);S.cards.set(id,norm(id,{...c,...fix}));
   }
@@ -6710,7 +6822,8 @@ function paintSpace(){
 const LED={rows:new Map(),keep:{},told:false};
 function ledRow(c){
   const w=helperWork(c),cyc=c.track.k&&c.track.f?Math.max(0,(Date.parse(c.track.f)-Date.parse(c.track.k))/3600e3):-1;
-  return{id:c.id,title:c.title,doneAt:c.doneAt,type:c.type,area:c.area,xp:c.xp,value:c.value,hs:w.steps,hf:w.files,hn:w.notes,who:c.track.by||c.who||'',cyc:Math.round(cyc*100)/100};
+  return{id:c.id,title:c.title,doneAt:c.doneAt,type:c.type,area:c.area,xp:c.xp,value:c.value,hs:w.steps,hf:w.files,hn:w.notes,who:(c.back&&c.back.why==='done'?c.back.by:'')||c.track.by||c.who||'',cyc:Math.round(cyc*100)/100,
+    ds:c.steps.filter(s=>s.d).length,sn:c.steps.length};
 }
 function loadLedger(){
   const raw=store.read(KEY.ledger);LED.rows=new Map();LED.keep={};LED.told=false;
@@ -6718,14 +6831,16 @@ function loadLedger(){
   const s=(v,m)=>typeof v==='string'?v.slice(0,m):'',n=v=>Number.isFinite(+v)?+v:0;
   if(Array.isArray(raw.rows))for(const r of raw.rows){
     if(!Array.isArray(r))continue;const id=okId(r[0]);if(!id)continue;
-    LED.rows.set(id,{id,title:s(r[1],300)||'Untitled',doneAt:s(r[2],40),type:TY[r[3]]?r[3]:'action',area:s(r[4],40),xp:Math.max(0,n(r[5])),value:Math.max(0,n(r[6])),hs:Math.max(0,n(r[7])),hf:Math.max(0,n(r[8])),hn:Math.max(0,n(r[9])),who:s(r[10],40),cyc:n(r[11])});
+    LED.rows.set(id,{id,title:s(r[1],300)||'Untitled',doneAt:s(r[2],40),type:TY[r[3]]?r[3]:'action',area:s(r[4],40),xp:Math.max(0,n(r[5])),value:Math.max(0,n(r[6])),hs:Math.max(0,n(r[7])),hf:Math.max(0,n(r[8])),hn:Math.max(0,n(r[9])),who:s(r[10],40),cyc:n(r[11]),
+      /* since 2.3: steps closed and steps in all. A line from before has neither, and counts as before. */
+      ds:r.length>12?Math.max(0,n(r[12])):-1,sn:r.length>13?Math.max(0,n(r[13])):0});
   }
   if(raw.keep&&typeof raw.keep==='object')for(const [k,v] of Object.entries(raw.keep).slice(0,500))if(typeof v==='string')LED.keep[k]=v;
   LED.told=!!raw.told;
 }
 function saveLedger(){
   return store.write(KEY.ledger,{v:1,told:LED.told,keep:LED.keep,
-    rows:[...LED.rows.values()].map(r=>[r.id,r.title,r.doneAt,r.type,r.area,r.xp,r.value,r.hs,r.hf,r.hn,r.who,r.cyc])});
+    rows:[...LED.rows.values()].map(r=>[r.id,r.title,r.doneAt,r.type,r.area,r.xp,r.value,r.hs,r.hf,r.hn,r.who,r.cyc,...(r.ds>=0?[r.ds,r.sn]:[])])});
 }
 function heldIds(){const m=new Set();for(const x of S.held||[])if(x&&x.id)m.add(x.id);return m;}
 let sweeping=false;
@@ -7184,6 +7299,17 @@ function factsLost(was,now){
   return lost;
 }
 
+/* Words that turn a sentence around or fence it in. Returned: those the person wrote that the new text has none of,
+   when the new text also has fewer such words in all. "do not ship" rewritten as "hold the shipment" is flagged too:
+   the board cannot tell that apart from a dropped "not", so a person looks. */
+const NEG_RE=/\b(?:not|no|never|none|nor|neither|without|except|unless|only|cannot|can't|don't|doesn't|didn't|won't|wouldn't|isn't|aren't|wasn't|mustn't|shouldn't)\b/gi;
+function negLost(was,now){
+  const norm=t=>String(t||'').replace(/[\u2018\u2019]/g,"'").toLowerCase(),a=norm(was).match(NEG_RE)||[],b=norm(now).match(NEG_RE)||[];
+  if(!a.length||b.length>=a.length)return[];
+  const kind=w=>/n't$|^not$|^cannot$/.test(w)?'not':w,have=new Set(b.map(kind)),out=[];
+  for(const w of a){const k=kind(w);if(!have.has(k)&&!out.includes(k))out.push(k);}
+  return out.slice(0,3);
+}
 /* ---------- the standard ----------
    T rules for the title, D for the description, S for the steps, K for what must be kept. */
 function tidyCheck(cur,p){
@@ -7216,6 +7342,9 @@ function tidyCheck(cur,p){
 /* The steps as the card will hold them. A step the card already has ticked stays, in its place when the tidy names
    it and at the front when it does not. */
 function tidySteps(cur,texts){
+  /* Steps the crew voted on, or with a step given to someone, are not one helper's to lay out again. A tidy then
+     rewrites the title and the description and leaves the steps as they are. */
+  if(cur.steps.length&&(cur.steps.some(s=>s.w)||(cur.crew&&cur.crew.at)))return cur.steps.map(s=>({...s}));
   const by=new Map(cur.steps.map(s=>[s.t.trim().toLowerCase(),s])),out=texts.map(t=>{const o=by.get(t.toLowerCase());return o&&o.d?{...o}:{t,d:false};});
   const have=new Set(out.map(s=>s.t.toLowerCase())),kept=cur.steps.filter(s=>s.d&&!have.has(s.t.trim().toLowerCase())).map(s=>({...s}));
   return[...kept,...out].slice(0,40);
@@ -7246,12 +7375,19 @@ function tidyPlan(plan,cur,v,o){
   if(cur.who&&!same(o.by,cur.who)&&!same(o.from,cur.who)){say('Only '+cur.who+' can tidy this card.');return;}
   if(S.held.some(x=>x.k==='tidy'&&x.id===cur.id)){say('Your tidy for this card is waiting for the person. Do not send it again.');return;}
   const p=tidyIn(v,o.fixed);
+  /* Steps the crew voted on stay as they are (see tidySteps), so the tidy is judged with them and not with its own. */
+  if(p&&cur.steps.length&&(cur.steps.some(x=>x.w)||(cur.crew&&cur.crew.at))){p.steps=cur.steps.map(x=>x.t);say('This card\'s steps were set by the crew or hold a step for the person, so they stay as they are. Your title and description were read.');}
   if(!p){say('T1: "tidy" must hold "title", "goal", "context", "doneWhen" and "steps". Copy the tidy template.');plan.tidies.push({id:cur.id,title:cur.title,by:o.by,bad:true});return;}
   const fails=tidyCheck(cur,p);
   if(fails.length){for(const x of fails)say(x.id+': '+x.msg);plan.tidies.push({id:cur.id,title:cur.title,by:o.by,bad:true});return;}
   for(const t of styleHints(p.steps))say(t);
   const stale=typeof o.base==='string'&&(cur.updatedAt||'')>o.base&&!(cur.ext&&cur.ext.at===cur.updatedAt&&same(cur.ext.by,o.from||o.by));
-  const why=o.gate||(stale?'You changed this card after '+o.by+' read it. You choose.':CFG.tidy==='ask'?o.by+' put this card into the standard shape. You choose.':'');
+  /* The fact check cannot read meaning. A "not", a "never" or an "only" the person wrote and the tidy lacks is the
+     one change of meaning it can see, so the person looks at that tidy before it lands. */
+  const neg=negLost([cur.title,cur.note,...cur.steps.map(s=>s.t)].join('\n'),[p.title,tidyNote(p),...p.steps].join('\n'));
+  const why=o.gate||(stale?'You changed this card after '+o.by+' read it. You choose.'
+    :neg.length?'Your words say '+neg.map(x=>'"'+x+'"').join(' and ')+'. The tidy does not. Check that it still means the same. You choose.'
+    :CFG.tidy==='ask'?o.by+' put this card into the standard shape. You choose.':'');
   plan.tidies.push({id:cur.id,title:cur.title,by:o.by,to:{title:p.title,note:tidyNote(p),steps:p.steps},inAt:o.inAt||'',...(why?{hold:true,why}:{})});
 }
 /* The tidy lands. The card takes the new words, and the record takes the person's. */
@@ -7452,6 +7588,583 @@ function tidySettings(){
   return sec;
 }
 
+/* ---------- net hours back ----------
+   How many hours the helpers gave back, worked out so that every part of the figure can be checked.
+
+     net = by-hand hours for the helpers' share of each finished card
+           - the time the person spent looking after that work
+
+   By-hand hours for a card come from the best evidence the board has, in this order:
+     A  the person's own answer for that card ("by hand this would have taken me 2 h")
+     B  the hours the person put on the card
+     C  their figure for the card's type, scaled by the card's size and by a calibration ratio
+   The calibration ratio is learned from the cards the person rated: what they answered, divided by what the type
+   figures said for the same cards. It is the ratio estimate an auditor uses to carry a sample over to a total.
+   The helpers' share of a card is the steps helpers closed, out of all steps closed.
+   Looking-after time is measured: the seconds the person has a helper's card open and is active on it, plus the
+   seconds in Review and the assistant panel. For cards finished before the meter began it is an estimate.
+   No helper can write any of it. The answers and the meter live in this browser only, outside board.json. */
+const HR={tick:5,idleMs:60000,ovMin:6,k:2,z:1.28,uA:.15,uB:.25,uC:.5,seR0:.35,chips:[[.25,'15 min'],[.5,'30 min'],[1,'1 h'],[2,'2 h'],[4,'4 h'],[8,'A day']]};
+const TM={since:'',card:{},panel:{review:0,ai:0},ask:{},skip:{}};
+function loadTime(){
+  const r=store.read(KEY.time),o=r&&typeof r==='object'?r:{},n=v=>Number.isFinite(+v)&&+v>0?+v:0;
+  TM.since=typeof o.since==='string'?o.since.slice(0,40):'';TM.card={};TM.ask={};TM.skip={};
+  TM.panel={review:n(o.panel&&o.panel.review),ai:n(o.panel&&o.panel.ai)};
+  if(o.card&&typeof o.card==='object')for(const [k,v] of Object.entries(o.card).slice(-4000))if(okId(k)&&n(v))TM.card[k]=Math.round(n(v));
+  if(o.ask&&typeof o.ask==='object')for(const [k,v] of Object.entries(o.ask).slice(-4000))if(okId(k)&&n(v)&&n(v)<=400)TM.ask[k]=Math.round(n(v)*100)/100;
+  if(o.skip&&typeof o.skip==='object')for(const k of Object.keys(o.skip).slice(-4000))if(okId(k))TM.skip[k]=1;
+}
+function saveTime(){if(!store.ro)store.write(KEY.time,{v:1,since:TM.since,card:TM.card,panel:TM.panel,ask:TM.ask,skip:TM.skip});}
+/* The meter. Every few seconds: is the person here, active, and looking at a helper's work? */
+let attLast=0,attDirty=0;
+function attTouch(){attLast=Date.now();}
+function helperTouched(c){return!!c&&(c.owner!=='you'||!!c.who||!!c.back||!!c.tidy||helperWork(c).any);}
+function attTick(){
+  if(store.ro||document.visibilityState!=='visible'||Date.now()-attLast>HR.idleMs)return;
+  if(ed&&ed.id&&!ed.isNew){if(helperTouched(S.cards.get(ed.id))){TM.card[ed.id]=(TM.card[ed.id]||0)+HR.tick;attDirty++;}}
+  else if(pn&&(pn.kind==='review'||pn.kind==='ai')){TM.panel[pn.kind]+=HR.tick;attDirty++;}
+  if(attDirty>=6){attDirty=0;saveTime();}
+}
+function timeBoot(){
+  if(!TM.since&&!store.ro){TM.since=new Date().toISOString();saveTime();}
+  for(const ev of ['pointerdown','keydown','wheel','touchstart','pointermove'])document.addEventListener(ev,attTouch,{passive:true,capture:true});
+  setInterval(attTick,HR.tick*1000);
+  window.addEventListener('pagehide',()=>{if(attDirty){attDirty=0;saveTime();}});
+}
+/* What one finished card holds for the sum, from the card or from its line in the archive ledger. */
+function hrFacts(c){
+  let ds=0,hs=0;const by={};
+  for(const s of c.steps)if(s.d){ds++;if(s.by){hs++;by[s.by]=(by[s.by]||0)+1;}}
+  const w=helperWork(c),fin=c.back&&c.back.why==='done'?c.back.by:(c.track&&c.track.by)||c.who||'';
+  return{id:c.id,title:c.title,type:c.type,doneAt:c.doneAt||'',value:c.value,sn:c.steps.length,ds,hs,hf:w.files,hn:w.notes,fin,by};
+}
+function hrLed(r){
+  const old=!(r.ds>=0);
+  return{id:r.id,title:r.title,type:r.type,doneAt:r.doneAt||'',value:r.value,sn:old?0:r.sn,ds:old?r.hs:r.ds,hs:r.hs,hf:r.hf,hn:r.hn,fin:r.who||'',by:r.who&&r.hs?{[r.who]:r.hs}:{}};
+}
+/* The helpers' share of the card. With steps: the steps helpers closed, out of the steps closed. With none: all of
+   it when a helper finished the card, and nothing otherwise. In doubt the board claims less. */
+function hrShare(f){return f.ds>0?Math.min(1,f.hs/f.ds):(f.fin&&(f.hf>0||f.hn>0)?1:0);}
+function hrSample(id,n){let x=0;for(let i=0;i<id.length;i++)x=(x*31+id.charCodeAt(i))>>>0;return n<5?true:n<20?x%3===0:x%5===0;}
+function hrWeek(iso){const d=new Date(iso);if(isNaN(d))return'';d.setHours(0,0,0,0);d.setDate(d.getDate()-((d.getDay()+6)%7));return dayKey(d);}
+function hoursCalc(){
+  const facts=[];
+  for(const c of S.cards.values())if(c.status==='done')facts.push(hrFacts(c));
+  for(const r of LED.rows.values())if(!S.cards.has(r.id))facts.push(hrLed(r));
+  /* The usual number of steps on a card of each type, for the size of a card. */
+  const sizes={},med={};
+  for(const f of facts)if(f.sn>0)(sizes[f.type]=sizes[f.type]||[]).push(f.sn);
+  for(const k in sizes)if(sizes[k].length>=5){const a=sizes[k].sort((x,y)=>x-y);med[k]=a[Math.floor(a.length/2)];}
+  const model=f=>(CFG.hours[f.type]||0)*(med[f.type]&&f.sn?Math.min(2,Math.max(.5,f.sn/med[f.type])):1);
+  /* Calibration: the cards the person rated, set against what the type figures said for them. */
+  let sa=0,sm=0,n=0;const pairs=[];
+  for(const f of facts){const a=TM.ask[f.id],m=model(f);if(a&&m>0){sa+=a;sm+=m;n++;pairs.push([a,m]);}}
+  const mbar=n?sm/n:0,R=n?(sa+HR.k*mbar)/(sm+HR.k*mbar):1;
+  let se=0;if(n>=3){let q=0;for(const [a,m] of pairs)q+=(a-R*m)**2;se=Math.sqrt(q/(n-1));}
+  const seR=n>=3&&mbar>0?se/(Math.sqrt(n)*mbar):HR.seR0;
+  /* Looking-after time on cards finished before the meter: the person's own median once five are measured. */
+  const live=f=>!!TM.since&&!!f.doneAt&&f.doneAt>=TM.since,meas=[];
+  for(const f of facts)if(hrShare(f)>0&&live(f))meas.push((TM.card[f.id]||0)/3600);
+  meas.sort((a,b)=>a-b);const ovEst=meas.length>=5?meas[Math.floor(meas.length/2)]:HR.ovMin/60;
+  const rows=[],byHelper={},weeks={};let gross=0,over=0,v=0,cSum=0,nMeas=0;
+  for(const f of facts){
+    const share=hrShare(f);if(!(share>0))continue;
+    const a=TM.ask[f.id],m=model(f),tier=a?'A':CFG.unit==='h'&&f.value>0?'B':'C',hand=tier==='A'?a:tier==='B'?f.value:R*m;
+    const g=hand*share,measured=live(f),ov=measured?(TM.card[f.id]||0)/3600:ovEst;
+    v+=tier==='A'?(HR.uA*g)**2:tier==='B'?(HR.uB*g)**2:n>=3?(se*share)**2:(HR.uC*g)**2;if(tier==='C')cSum+=m*share;
+    gross+=g;over+=ov;if(measured)nMeas++;
+    const hsum=Object.values(f.by).reduce((x,y)=>x+y,0);
+    if(hsum)for(const k in f.by)byHelper[k]=(byHelper[k]||0)+g*f.by[k]/hsum;else if(f.fin)byHelper[f.fin]=(byHelper[f.fin]||0)+g;
+    const wk=hrWeek(f.doneAt);if(wk)weeks[wk]=(weeks[wk]||0)+g-ov;
+    rows.push({id:f.id,title:f.title,type:f.type,doneAt:f.doneAt,tier,hand:hand,model:m,share,gross:g,over:ov,measured,net:g-ov,helper:Object.keys(f.by).join(', ')||f.fin});
+  }
+  v+=(seR*cSum)**2;
+  const panel=(TM.panel.review+TM.panel.ai)/3600,net=gross-over-panel,sd=Math.sqrt(v),r1=x=>Math.round(x*100)/100;
+  rows.sort((a,b)=>(b.doneAt||'').localeCompare(a.doneAt||''));
+  const ask=rows.filter(r=>!TM.ask[r.id]&&!TM.skip[r.id]&&hrSample(r.id,n)).slice(0,5);
+  return{net:r1(net),gross:r1(gross),over:r1(over+panel),overCards:r1(over),panel:r1(panel),low:r1(net-HR.z*sd),high:r1(net+HR.z*sd),sd:r1(sd),
+    cards:rows.length,measured:nMeas,rated:n,ratio:r1(R),grade:n>=20?'audited':n>=5?'calibrated':'rough',ovEst:r1(ovEst*60),since:TM.since,
+    rows,ask,byHelper:Object.entries(byHelper).map(([name,h])=>({name,hours:r1(h)})).sort((a,b)=>b.hours-a.hours),
+    weeks:Object.entries(weeks).sort((a,b)=>a[0].localeCompare(b[0])).slice(-8).map(([week,h])=>({week,hours:r1(h)})),med};
+}
+/* A second opinion, read from what the person does: the minutes between two steps they ticked themselves. Where it
+   is far from the figure they set for a card type, the panel says so. It never changes the sum. */
+function hrPace(med){
+  const gaps=[];
+  for(const c of S.cards.values()){
+    const t=c.steps.filter(s=>s.d&&!s.by&&s.at).map(s=>Date.parse(s.at)).filter(Number.isFinite).sort((a,b)=>a-b);
+    for(let i=1;i<t.length;i++){const g=(t[i]-t[i-1])/60000;if(g>=1&&g<=180)gaps.push(g);}
+  }
+  if(gaps.length<8)return null;gaps.sort((a,b)=>a-b);
+  const min=Math.round(gaps[Math.floor(gaps.length/2)]),odd=[];
+  for(const [k,name] of TYPES){const fig=CFG.hours[k],imp=med&&med[k]?med[k]*min/60:0;
+    if(fig>0&&imp>0&&(imp/fig>2||imp/fig<.5))odd.push({type:name,set:fig,seen:Math.round(imp*10)/10});}
+  return{min,n:gaps.length,odd};
+}
+function hrRate(id,h){
+  if(store.ro)return;
+  if(h&&TM.ask[id]===h)delete TM.ask[id];else if(h){TM.ask[id]=h;delete TM.skip[id];}else{TM.skip[id]=1;delete TM.ask[id];}
+  saveTime();sfx.tap();hud();if(pn&&pn.kind==='saved')paintSaved();if(ed&&ed.id===id)paintHr();
+}
+function hrChips(id,idp){
+  return h('div',{class:'back-picks hr-chips',role:'group','aria-label':'By hand this card would have taken you'},
+    ...HR.chips.map(([v,name])=>h('button',{class:'chip-f',type:'button','aria-pressed':TM.ask[id]===v?'true':'false','data-h':String(v),id:idp?idp+String(v).replace('.','_'):null,onclick:()=>hrRate(id,v)},name)));
+}
+/* In the open card: a finished card a helper worked on can be rated with one tap. */
+function paintHr(){
+  const box=$('#hr-sec');if(!box||!ed)return;box.textContent='';
+  const c=S.cards.get(ed.id);
+  if(!c||c.status!=='done'||!(hrShare(hrFacts(c))>0)){box.hidden=true;return;}
+  box.hidden=false;
+  box.append(h('span',{class:'lab',text:'By hand, this card would have taken you'}),hrChips(c.id,'hr-'),
+    h('p',{class:'hint',text:TM.ask[c.id]?'Your answer is what Hours back counts for this card. Tap it again to take it back.':'One tap. Your answers make Hours back yours and not a guess from the card type.'}));
+}
+const hrEsc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function hrBars(weeks){
+  if(weeks.length<2)return null;
+  const W=300,H=64,max=Math.max(...weeks.map(w=>Math.abs(w.hours)),.1),bw=Math.floor((W-8)/weeks.length)-6;
+  const bars=weeks.map((w,i)=>{const hh=Math.max(1,Math.round(Math.abs(w.hours)/max*(H-22))),x=4+i*(bw+6);
+    return'<rect x="'+x+'" y="'+(H-14-hh)+'" width="'+bw+'" height="'+hh+'" rx="2" class="'+(w.hours<0?'neg':'')+'"><title>Week of '+hrEsc(w.week)+': '+hrEsc(fmtH(w.hours))+'</title></rect>'
+      +'<text x="'+(x+bw/2)+'" y="'+(H-2)+'" text-anchor="middle">'+hrEsc(w.week.slice(5))+'</text>';}).join('');
+  return h('div',{class:'hr-bars',id:'sv-weeks',role:'img','aria-label':'Net hours back for each of the last '+weeks.length+' weeks: '+weeks.map(w=>fmtH(w.hours)).join(', '),html:'<svg viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="xMinYMid meet">'+bars+'</svg>'});
+}
+function hrCsv(r){
+  const q=x=>'"'+String(x==null?'':x).replace(/"/g,'""')+'"',src={A:'your answer',B:'hours on the card',C:'type figure x size x calibration'};
+  const L=[['Card','Done','Type','By-hand hours','Source of by-hand hours','Helpers\' share','Gross hours','Looking-after minutes','Looking-after source','Net hours','Helpers'].map(q).join(',')];
+  for(const x of r.rows)L.push([x.title,(x.doneAt||'').slice(0,10),x.type,x.hand.toFixed(2),src[x.tier],x.share.toFixed(2),x.gross.toFixed(2),(x.over*60).toFixed(1),x.measured?'measured':'estimate',x.net.toFixed(2),x.helper].map(q).join(','));
+  L.push('',[q('Time in Review and the assistant panel, hours'),r.panel.toFixed(2)].join(','),[q('Net hours back'),r.net.toFixed(2)].join(','),[q('Likely between'),r.low.toFixed(2),r.high.toFixed(2)].join(','),
+    [q('Cards you rated'),r.rated].join(','),[q('Calibration ratio'),r.ratio.toFixed(2)].join(','));
+  return L.join('\r\n');
+}
+/* The Time section of the panel behind the Hours back tile. */
+function hoursSection(){
+  const r=hoursCalc(),sec=h('div',{class:'sec',id:'sv-time'},h('h4',{text:'Net hours back'}));
+  const grade={rough:'Rough: from your figure for each card type',calibrated:'Calibrated to '+r.rated+' cards you rated',audited:'Audited against '+r.rated+' cards you rated'}[r.grade];
+  sec.append(h('div',{class:'sv-big'},h('b',{id:'sv-back',text:fmtH(r.net)}),
+      h('span',{id:'sv-band',text:r.cards?'net, likely between '+fmtH(r.low)+' and '+fmtH(r.high):'Nothing to count yet. A finished card a helper worked on starts the count.'})),
+    h('p',{class:'hint',id:'sv-grade',text:grade+'.'}));
+  if(r.cards){
+    sec.append(h('ul',{class:'sv-list',id:'sv-sum'},
+      h('li',null,h('b',{text:fmtH(r.gross)}),' by hand, for the helpers\' share of '+r.cards+(r.cards===1?' finished card':' finished cards')),
+      h('li',null,'less ',h('b',{text:fmtH(r.over)}),' you spent looking after that work: '+r.measured+' of '+r.cards+(r.cards===1?' card':' cards')+' measured'+(r.measured<r.cards?', the rest counted at '+r.ovEst+' min a card':'')+(r.panel?', plus '+fmtH(r.panel)+' in Review and the assistant panel':'')),
+      h('li',null,h('b',{text:'= '+fmtH(r.net)}),' net')));
+    const bars=hrBars(r.weeks);if(bars)sec.append(bars);
+    if(r.ask.length){
+      const q=h('div',{class:'hr-ask',id:'sv-ask'},h('span',{class:'lab',text:'Rate '+(r.ask.length===1?'this card':'these cards')+': by hand, how long would it have taken you?'}));
+      for(const x of r.ask)q.append(h('div',{class:'hr-row','data-id':x.id},h('span',{class:'hr-t',text:clip(x.title,60)}),hrChips(x.id),
+        h('button',{class:'btn plain hr-skip',type:'button',onclick:()=>hrRate(x.id,0)},'Skip')));
+      sec.append(q);
+    }
+    if(r.rated)sec.append(h('p',{class:'hint',id:'sv-ratio',text:'The '+r.rated+(r.rated===1?' card':' cards')+' you rated took '+r.ratio+' times your type figures. Cards you have not rated are counted with that ratio.'}));
+    const pace=hrPace(r.med);
+    if(pace){sec.append(h('p',{class:'hint',id:'sv-pace',text:'Your own pace: about '+pace.min+' min between two steps you tick yourself, from '+pace.n+' steps.'}));
+      for(const o of pace.odd)sec.append(h('p',{class:'hint hr-odd',text:'Your figure for '+o.type+' is '+fmtH(o.set)+'. Your own steps suggest about '+fmtH(o.seen)+'. Rate a few cards to settle it.'}));}
+    if(r.byHelper.length)sec.append(h('ul',{class:'sv-list',id:'sv-helpers'},r.byHelper.slice(0,8).map(x=>h('li',null,h('b',{text:fmtH(x.hours)}),' by hand from '+x.name))));
+    sec.append(h('div',{class:'acts'},h('button',{class:'btn plain',type:'button',id:'sv-csv',onclick:()=>{saveFile(hrCsv(hoursCalc()),'hours-back-'+dayKey(new Date())+'.csv');sfx.tap();}},'Download the worksheet')));
+  }
+  sec.append(h('p',{class:'hint',text:'How it is worked out: for each finished card, the hours it would take you by hand, times the share of its steps that helpers closed, less the time you had that card open after a helper touched it. Your own answer for a card beats the hours on the card, which beat the figure for its type. The time you spend is measured from '+(r.since?fmtDate(new Date(r.since)):'today')+' on. Helpers cannot write any of it.'}));
+  return sec;
+}
+
+/* ---------- the crew: reliable work from helpers that are not ----------
+   A model gets a step wrong some share of the time, and it cannot tell when. So no single helper's word decides
+   anything here. The design follows von Neumann's 1956 answer to the same problem in circuits:
+     many copies    the same job goes to several helpers at once (he called it multiplexing)
+     a vote         the board keeps what most of them agree on (his majority organ)
+     restoring      after every stage the result is put back in order before the next stage builds on it:
+                    the board's own checks, a second helper's check, or the person (his restoring organ)
+     a threshold    past a certain error rate more copies stop helping, and the person has to be in the loop
+   The board is the one part that is plain code and does not guess. It counts the votes, hands out the steps and
+   keeps each helper's record. The record sets how many votes a card gets and how closely the person looks.
+
+   On a card:  crew.n     votes wanted: 1, 2, 3 or 5
+               crew.dfs   drafts of the steps that wait for the vote
+               crew.by, crew.k, crew.at, crew.cut   who drafted, how many drafts, when merged, what was left out
+               crew.talk  short lines the helpers leave for each other
+   On a step:  w   who it is for: a helper's name, or "you" for the person. None: the helper holding the card.
+               dr  drafted by helpers, and the person has not kept or changed it yet
+               ck  checks by other helpers: who, ok or not, why
+               x   how often a vote sent it back */
+const CREW={steps:15,stepChars:140,waitMs:600000,talk:12,prior:.1,priorN:10,target:.05,sim:.6,skipEvery:4};
+const CW={h:{}};
+function loadCrew(){
+  const r=store.read(KEY.crew),o=r&&typeof r==='object'&&r.h&&typeof r.h==='object'?r.h:{},n=v=>Number.isFinite(+v)&&+v>0?Math.floor(+v):0;CW.h={};
+  for(const [k,v] of Object.entries(o).slice(0,80))if(v&&typeof v==='object'&&typeof v.name==='string'&&v.name.trim())
+    CW.h[k.toLowerCase().slice(0,40)]={name:v.name.trim().slice(0,40),st:n(v.st),df:Math.min(n(v.df),n(v.st)+50),lots:typeof v.lots==='string'?v.lots.replace(/[^01]/g,'').slice(-10):'',insp:v.insp==='tight'||v.insp==='reduced'?v.insp:'normal'};
+}
+function saveCrew(){if(!store.ro)store.write(KEY.crew,{v:1,h:CW.h});if(pn&&pn.kind==='set')paintCrewStats();}
+function crewRec(name){const k=String(name).toLowerCase().slice(0,40);return CW.h[k]||(CW.h[k]={name:String(name).slice(0,40),st:0,df:0,lots:'',insp:'normal'});}
+/* How often one helper's closed step was wrong, with a starting belief of one in ten until there is a record. */
+function crewErr(name){const r=name?CW.h[String(name).toLowerCase()]:null;return r?(r.df+CREW.prior*CREW.priorN)/(r.st+CREW.priorN):CREW.prior;}
+function crewRate(){let st=0,df=0;for(const r of Object.values(CW.h)){st+=r.st;df+=r.df;}return{e:(df+CREW.prior*CREW.priorN)/(st+CREW.priorN),st,df};}
+/* The chance that most of n helpers are wrong at once, each wrong e of the time and none copying another. */
+function pMaj(n,e){return n<=1?e:n===3?3*e*e-2*e**3:10*e**3-15*e**4+6*e**5;}
+/* How many votes a card gets. Auto: the fewest that bring the chance of a wrong majority under the target, from
+   the helpers' own record. Never more than the helpers the board has seen this week. */
+function crewVotes(){
+  const have=Math.max(1,seenHelpers().length),{e}=crewRate(),auto=CFG.votes==='auto';
+  const want=auto?(e<=CREW.target?1:pMaj(3,e)<=CREW.target?3:5):+CFG.votes;
+  return{n:want<=have?want:have>=3?3:have===2?2:1,want,have,e,human:pMaj(5,e)>CREW.target};
+}
+function workLane(c){return c.status==='next'||c.status==='doing';}
+function crewN(c){return(c.crew&&c.crew.n)||1;}
+function gateAt(c){return c.steps.findIndex(s=>!s.d&&s.w==='you');}
+/* The open steps one helper may work on now: its own, before the first open step that is the person's. */
+function openFor(c,name){
+  const g=gateAt(c),end=g<0?c.steps.length:g,out=[];
+  for(let i=0;i<end;i++){const s=c.steps[i];if(!s.d&&(s.w?sameName(s.w,name):sameName(c.who,name)))out.push(s);}
+  return out;
+}
+function crewMember(c,name){return c.steps.some(s=>s.w&&s.w!=='you'&&sameName(s.w,name));}
+/* open, person (open and the person's), done, check (closed by a helper and short of votes), ok (voted right). */
+function stepState(c,s){
+  if(!s.d)return s.w==='you'?'person':'open';
+  const n=crewN(c);if(!s.by||n<2)return'done';
+  return 1+(s.ck||[]).filter(x=>x.ok).length>=(n===2?2:(n+1)/2)?'ok':'check';
+}
+function uncheckedOf(c){return c.steps.filter(s=>stepState(c,s)==='check');}
+
+/* ---------- drafting the steps ---------- */
+function draftWanted(c){
+  return CFG.draft!=='off'&&['inbox','next','doing'].includes(c.status)&&!c.steps.length&&!(c.crew&&c.crew.at)&&!backOpen(c)&&!c.sample&&!isSample(c);
+}
+/* A draft as a helper sent it: lines of text, or objects with a step and who it is for. */
+function draftIn(v){
+  const arr=Array.isArray(v)?v:typeof v==='string'?v.split(/\n+/):v&&typeof v==='object'&&Array.isArray(v.steps)?v.steps:[],out=[];
+  for(const x of arr){
+    const o=x&&typeof x==='object'?x:null,who=o?String(o.for||o.who||o.w||o.owner||o.by||'').toLowerCase().trim():'';
+    let t=tidyLine(o?(o.t||o.text||o.step||o.title||o.name||''):x),p=/^(?:the )?(?:person|you|human|user|owner)$/.test(who);
+    const m=/^\[?(?:person|you|human)\]?\s*[:\-]\s+/i.exec(t);if(m){t=t.slice(m[0].length).trim();p=true;}
+    if(!t||tplWords(t)||isPlaceholder(t))continue;
+    if(/^[a-z]/.test(t))t=t[0].toUpperCase()+t.slice(1);
+    if(!out.some(y=>y.t.toLowerCase()===t.toLowerCase()))out.push(p?{t:t.slice(0,300),p:1}:{t:t.slice(0,300)});
+    if(out.length>=40)break;
+  }
+  return out;
+}
+const SIM_STOP=new Set('the and for with from into onto each then that this all any out per via'.split(' '));
+/* How alike two steps are: the share of the shorter one's words that the other has too. */
+function stepSim(a,b){
+  const w=t=>new Set(t.toLowerCase().split(/[^a-z0-9]+/).filter(x=>x.length>2&&!SIM_STOP.has(x))),A=w(a),B=w(b);
+  if(!A.size||!B.size)return a.trim().toLowerCase()===b.trim().toLowerCase()?1:0;
+  let n=0;for(const x of A)if(B.has(x))n++;return n/Math.min(A.size,B.size);
+}
+/* The vote. Steps from different drafts that say the same thing are one step. With three drafts or more, a step
+   stays when most drafts have it, worded as the helper with the best record wrote it, in the average place the
+   drafts gave it. With fewer there is no majority to take, so the draft of the helper with the best record stands. */
+function draftMerge(dfs){
+  const k=dfs.length,order=[...dfs].sort((a,b)=>crewErr(a.by)-crewErr(b.by)||(a.at||'').localeCompare(b.at||'')),by=order.map(d=>d.by);
+  if(k<3)return{steps:order[0].s.map(x=>({t:x.t,p:x.p?1:0})),cut:[],k,by,split:false};
+  const cl=[],avg=a=>a.reduce((x,y)=>x+y,0)/a.length;
+  for(const d of order)d.s.forEach((x,i)=>{
+    let hit=null,best=CREW.sim;
+    for(const c of cl){if(c.some(y=>y.by===d.by))continue;const s=Math.max(...c.map(y=>stepSim(y.t,x.t)));if(s>=best){best=s;hit=c;}}
+    if(!hit)cl.push(hit=[]);
+    hit.push({t:x.t,p:x.p?1:0,pos:d.s.length>1?i/(d.s.length-1):0,by:d.by});});
+  const need=Math.floor(k/2)+1,keep=cl.filter(c=>c.length>=need).sort((a,b)=>avg(a.map(y=>y.pos))-avg(b.map(y=>y.pos)));
+  if(!keep.length)return{steps:order[0].s.map(x=>({t:x.t,p:x.p?1:0})),cut:[],k,by,split:true};
+  return{steps:keep.map(c=>({t:c[0].t,p:c.filter(y=>y.p).length*2>c.length?1:0})),cut:cl.filter(c=>c.length<need).map(c=>c[0].t).slice(0,8),k,by,split:false};
+}
+function crewTalk(c,by,text){return[...((c.crew&&c.crew.talk)||[]),{by,t:new Date().toISOString(),text:String(text).slice(0,200)}].slice(-CREW.talk);}
+function crewMergeNow(id,live){
+  const c=S.cards.get(id);if(!c||!c.crew||!c.crew.dfs||!c.crew.dfs.length)return false;
+  if(c.steps.length){S.cards.set(id,{...c,crew:normCrew({...c.crew,dfs:[]})});return false;}
+  const m=draftMerge(c.crew.dfs),at=new Date().toISOString();
+  const steps=m.steps.slice(0,CREW.steps).map(x=>({t:x.t,d:false,dr:1,...(x.p?{w:'you'}:{})}));
+  const talk=m.split?crewTalk(c,'The board','The '+m.k+' drafts did not agree on any step. These are '+m.by[0]+'’s steps. Check them.'):(c.crew.talk||[]);
+  S.cards.set(id,norm(id,{...c,steps,crew:{...c.crew,dfs:[],by:m.by,k:m.k,at,cut:m.cut,talk},updatedAt:at,ext:{at,in:at,by:m.by[0]}}));
+  if(live)logAct('draft',S.cards.get(id),steps.length+(steps.length===1?' step':' steps'),m.by.join(', '),at);
+  return true;
+}
+/* A helper under tightened inspection, or helpers too unreliable for votes to settle: the person looks at the
+   work half way, before the second half builds on it. Once for a card. */
+function crewTighten(id){
+  const c=S.cards.get(id);if(!c||c.owner==='you'||!c.who||c.status==='done'||(c.crew&&c.crew.tg))return false;
+  if(crewRec(c.who).insp!=='tight'&&!(CFG.votes==='auto'&&crewVotes().human))return false;
+  const open=c.steps.filter(s=>!s.d&&s.w!=='you');if(open.length<3||c.steps.some(s=>s.w==='you'&&!s.d))return false;
+  const at=c.steps.indexOf(open[Math.ceil(open.length/2)-1])+1,steps=c.steps.map(s=>({...s}));
+  steps.splice(at,0,{t:'Check the work so far',d:false,w:'you'});
+  S.cards.set(id,norm(id,{...c,steps,crew:{...(c.crew||{}),tg:1},updatedAt:new Date().toISOString()}));
+  return true;
+}
+/* The first open step is the person's: the card goes to them, the same way a helper hands a card back. */
+function crewGate(id,live){
+  const c=S.cards.get(id);if(!c||c.owner==='you'||!c.who||!workLane(c))return false;
+  const s=c.steps.find(x=>!x.d);if(!s||s.w!=='you')return false;
+  return applyBack({id,title:c.title,why:'need',ask:('Your step: "'+clipW(s.t,220)+'"'+(s.x?'. The helpers did not agree on it. Their reasons are in the crew talk.':'')).slice(0,400),by:c.who,was:c.owner==='both'?'both':'ai',from:'gate'},live);
+}
+/* The person handed a gate back: their step is done. */
+function crewGateDone(id){
+  const c=S.cards.get(id);if(!c||!c.back||c.back.from!=='gate')return;
+  const i=c.steps.findIndex(s=>!s.d);if(i<0||c.steps[i].w!=='you')return;
+  const steps=c.steps.map(s=>({...s}));steps[i].d=true;steps[i].at=new Date().toISOString();save(id,{steps});
+}
+
+/* ---------- what a helper's file asks of the crew ---------- */
+function crewTake(d){
+  const v={};
+  if(d.draftSteps!=null){v.draft=d.draftSteps;delete d.draftSteps;}
+  if(d.claimSteps!=null){v.claim=d.claimSteps;delete d.claimSteps;}
+  if(d.checkSteps!=null){v.check=d.checkSteps;delete d.checkSteps;}
+  if(typeof d.say==='string'&&d.say.trim()){v.say=d.say.replace(/[\u0000-\u001f]+/g,' ').trim().slice(0,200);}
+  delete d.say;delete d.crew;
+  return Object.keys(v).length?v:null;
+}
+function checkIn(v){
+  const arr=Array.isArray(v)?v:v&&typeof v==='object'?[v]:typeof v==='string'?[v]:[],out=[];
+  for(const x of arr){
+    const o=x&&typeof x==='object'?x:{step:x,ok:true},step=tidyLine(o.step||o.t||o.text||''),raw=o.ok!=null?o.ok:o.pass!=null?o.pass:o.right!=null?o.right:o.verdict;
+    const ok=raw===true||/^(?:true|ok|yes|pass|right|correct)$/i.test(String(raw).trim()),no=raw===false||/^(?:false|no|fail|wrong|not ok)$/i.test(String(raw).trim());
+    const why=typeof(o.why||o.reason||o.note)==='string'?String(o.why||o.reason||o.note).replace(/[\u0000-\u001f]+/g,' ').trim().slice(0,200):'';
+    if(step)out.push({step,ok:ok&&!no,said:ok||no,why:tplWords(why)||isPlaceholder(why)?'':why});
+  }
+  return out.slice(0,10);
+}
+/* Works out what would happen and what to tell the helper. Changes nothing. */
+function crewPlan(plan,cur,v,o){
+  const say=t=>o.warn(cur.title,t),by=o.by,push=x=>plan.crews.push({id:cur.id,title:cur.title,by,...x});
+  if(v.draft!=null){
+    const steps=draftIn(v.draft),c=cur.crew||{},dfs=c.dfs||[];
+    if(CFG.draft==='off')say('The person turned step drafts off on this board.');
+    else if(cur.steps.length||c.at)say('This card has its steps already, so your draft was left out.');
+    else if(!draftWanted(cur))say('This card does not ask for a draft now.');
+    else if(dfs.some(d=>sameName(d.by,by)))say('Your draft for this card is in already. Send one draft only.');
+    else if(!steps.length)say('S1: A draft needs steps: the work as short steps, a verb first in each. Copy the "draft" template.');
+    else if(steps.length>CREW.steps)say('S1: You sent '+steps.length+' steps. Lay the work out in '+CREW.steps+' at most.');
+    else if(steps.some(x=>x.t.length>CREW.stepChars))say('S2: A step is longer than '+CREW.stepChars+' characters. Write one action in each step.');
+    else{
+      for(const t of styleHints(steps.filter(x=>!x.p).map(x=>x.t)))say(t);
+      const need=Math.max(1,c.n||crewVotes().n),have=dfs.length+1;
+      push({k:'draft',steps,n:need,say:have>=need?(need>=3?'took your draft. With '+need+' drafts in, the board kept the steps most of them agree on.':'took your draft of '+steps.length+(steps.length===1?' step.':' steps.'))
+        :'took your draft of '+steps.length+(steps.length===1?' step':' steps')+'. The board waits for '+(need-have)+' more before it sets the steps.'});
+    }
+  }
+  if(v.claim==null&&v.check==null&&!v.say)return;
+  if(cur.owner==='you'){say('The person owns this card. Only a draft of its steps is taken.');return;}
+  if(cur.status==='done'){say('The card is done. Leave it.');return;}
+  if(v.claim!=null){
+    const texts=(Array.isArray(v.claim)?v.claim:[v.claim]).map(x=>tidyLine(x)).filter(Boolean).slice(0,20),msgs=[];
+    if(!cur.who)say('Nobody holds this card yet. Take it first with the "take" template, or wait until a helper has.');
+    else{const r=crewClaim(cur,by,texts,t=>msgs.push(t));for(const t of msgs)say(t);
+      if(r.got.length)push({k:'claim',texts:r.got,say:'gave you '+r.got.length+(r.got.length===1?' step: ':' steps: ')+r.got.map(t=>'"'+clipW(t,50)+'"').join(', ')+'.'});}
+  }
+  if(v.check!=null){
+    const list=checkIn(v.check),msgs=[],good=[];
+    for(const x of list){
+      if(!x.said)msgs.push('A check needs "ok": true or false.');
+      else if(x.why.length<8)msgs.push('A check needs "why": what you looked at and what you found. Yours for "'+clipW(x.step,50)+'" was left out.');
+      else good.push(x);}
+    const r=crewCheck(cur,by,good,t=>msgs.push(t));for(const t of msgs)say(t);
+    if(r.out.length)push({k:'check',list:good,say:r.out.map(x=>x.res==='ok'?'your check settled "'+clipW(x.t,50)+'": it stands.':x.res==='redo'?'the votes sent "'+clipW(x.t,50)+'" back to '+x.doer+' to do again.'
+      :x.res==='person'?'"'+clipW(x.t,50)+'" goes to the person to decide.':'took your check of "'+clipW(x.t,50)+'". One more vote settles it.').join(' ')});
+  }
+  if(v.say&&(v.claim!=null||v.check!=null||crewMember(cur,by)||sameName(cur.who,by)))push({k:'say',text:v.say,say:'added your line to the crew talk.'});
+  else if(v.say)say('Only a helper with a step on this card adds to its crew talk.');
+}
+/* Who gets which step. A helper may claim open steps nobody has, up to its fair share of the card. The helper
+   holding the card does whatever nobody claims. */
+function crewClaim(c,by,texts,warn){
+  const steps=c.steps.map(s=>({...s})),mineOf=()=>steps.filter(s=>s.w&&sameName(s.w,by)).length;
+  const all=steps.filter(s=>s.w!=='you').length,cap=Math.max(1,Math.ceil(all/Math.max(1,seenHelpers().length))),got=[];
+  for(const t of texts){
+    const s=steps.find(x=>x.t.trim().toLowerCase()===t.trim().toLowerCase());
+    if(!s){warn('No step is called "'+clipW(t,60)+'". Copy the step text from board.json.');continue;}
+    if(s.d){warn('"'+clipW(s.t,60)+'" is done already.');continue;}
+    if(s.w==='you'){warn('"'+clipW(s.t,60)+'" is the person\'s step.');continue;}
+    if(s.w&&!sameName(s.w,by)){warn('"'+clipW(s.t,60)+'" is '+s.w+'\'s step.');continue;}
+    if(s.w)continue;
+    if(!sameName(c.who,by)&&mineOf()>=cap){warn('You have your share of this card: '+mineOf()+' of '+all+' steps. Leave the rest for the other helpers.');continue;}
+    s.w=by;got.push(s.t);
+  }
+  return{steps,got};
+}
+/* A second helper looked at a step. With two votes: a yes settles it, and a no sends it to the person, because two
+   cannot outvote each other. With three or five: most yes settles it, and most no sends it back to be done again.
+   A step voted down twice goes to the person. */
+function crewCheck(c,by,list,warn,count){
+  const steps=c.steps.map(s=>({...s,...(s.ck?{ck:s.ck.map(x=>({...x}))}:{})})),n=crewN(c),out=[],talk=[];
+  for(const v of list){
+    const s=steps.find(x=>x.t.trim().toLowerCase()===v.step.trim().toLowerCase());
+    if(!s){warn('No step is called "'+clipW(v.step,60)+'". Copy the step text from board.json.');continue;}
+    if(!s.d||!s.by){warn('"'+clipW(s.t,60)+'" is not a step a helper closed, so there is nothing to check.');continue;}
+    if(sameName(s.by,by)){warn('You closed "'+clipW(s.t,60)+'" yourself. Another helper checks it.');continue;}
+    if(n<2){warn('This card does not ask for checks.');continue;}
+    if((s.ck||[]).some(x=>sameName(x.by,by))){warn('You checked "'+clipW(s.t,60)+'" already.');continue;}
+    if(stepState(c,s)==='ok'){warn('"'+clipW(s.t,60)+'" has its votes already.');continue;}
+    (s.ck=s.ck||[]).push({by,ok:v.ok,why:v.why});
+    const yes=1+s.ck.filter(x=>x.ok).length,no=s.ck.filter(x=>!x.ok).length,need=n===2?2:(n+1)/2;
+    if(yes>=need){out.push({t:s.t,res:'ok'});continue;}
+    if(n===2?no<1:no<need){out.push({t:s.t,res:'wait'});continue;}
+    const doer=s.by,twice=(s.x||0)>=1;if(count)crewRec(doer).df++;
+    talk.push('On "'+clipW(s.t,70)+'": '+v.why);
+    s.d=false;delete s.by;delete s.at;delete s.ck;s.x=(s.x||0)+1;s.w=n===2||twice?'you':doer;
+    out.push({t:s.t,res:n===2||twice?'person':'redo',doer});
+  }
+  return{steps,out,talk};
+}
+function crewApply(x,live){
+  const c=S.cards.get(x.id);if(!c)return false;const at=new Date().toISOString();
+  if(x.k==='draft'){
+    if(!draftWanted(c)||((c.crew&&c.crew.dfs)||[]).some(d=>sameName(d.by,x.by)))return false;
+    const crew={...(c.crew||{}),n:(c.crew&&c.crew.n)||x.n,dfs:[...((c.crew&&c.crew.dfs)||[]),{by:x.by,at,s:x.steps}]};
+    S.cards.set(x.id,{...c,crew:normCrew(crew)});return true;
+  }
+  if(x.k==='claim'){
+    const r=crewClaim(c,x.by,x.texts,()=>{});if(!r.got.length)return false;
+    S.cards.set(x.id,norm(x.id,{...c,steps:r.steps,crew:{...(c.crew||{}),n:crewN(c)>1?crewN(c):crewVotes().n},updatedAt:at}));
+    if(live)logAct('assign',S.cards.get(x.id),r.got.length+(r.got.length===1?' step':' steps'),x.by,at);return true;
+  }
+  if(x.k==='check'){
+    const r=crewCheck(c,x.by,x.list,()=>{},live);if(!r.out.length)return false;
+    let talk=(c.crew&&c.crew.talk)||[];for(const t of r.talk)talk=[...talk,{by:x.by,t:at,text:t.slice(0,200)}].slice(-CREW.talk);
+    S.cards.set(x.id,norm(x.id,{...c,steps:r.steps,crew:{...(c.crew||{}),talk},updatedAt:at}));
+    if(live){logAct('check',S.cards.get(x.id),r.out.map(o=>o.res).join(', '),x.by,at);saveCrew();}return true;
+  }
+  if(x.k==='say'){S.cards.set(x.id,{...c,crew:normCrew({...(c.crew||{}),talk:crewTalk(c,x.by,x.text)})});return true;}
+  return false;
+}
+/* Before and after a helper's file is applied: count the steps it closed, take the vote on drafts that are
+   complete, and stop the card at a step that is the person's. */
+function crewSnap(plan){
+  const ids=new Set();for(const k of ['upd','conf','tidies','crews','anotes','backs'])for(const x of plan[k]||[])if(x&&x.id)ids.add(x.id);
+  const m=new Map();for(const id of ids){const c=S.cards.get(id);m.set(id,c?new Set(c.steps.filter(s=>s.d&&s.by).map(s=>s.t+'\u0000'+s.by)):new Set());}
+  return m;
+}
+function crewAfter(snap,live){
+  let ch=false;
+  for(const [id,was] of snap){
+    const c=S.cards.get(id);if(!c)continue;
+    if(live)for(const s of c.steps)if(s.d&&s.by&&!was.has(s.t+'\u0000'+s.by)){crewRec(s.by).st++;ch=true;}
+    if(c.crew&&c.crew.dfs&&c.crew.dfs.length&&(c.steps.length||c.crew.dfs.length>=crewN(c)))crewMergeNow(id,live);
+    /* The first helper to take a card with open steps sets how many votes it gets. */
+    const d=S.cards.get(id);if(d.owner!=='you'&&d.who&&!(d.crew&&d.crew.n)&&d.steps.length)S.cards.set(id,{...d,crew:normCrew({...(d.crew||{}),n:crewVotes().n})});
+    crewTighten(id);crewGate(id,live);
+  }
+  if(ch)saveCrew();
+}
+/* A draft that waited long enough for the others is merged alone, so one absent helper holds nothing up. */
+function crewTick(now){
+  if(store.ro)return false;let ch=false;const t=now||Date.now();
+  for(const c of [...S.cards.values()]){const d=c.crew&&c.crew.dfs;
+    if(d&&d.length&&(c.steps.length||t-Date.parse(d[0].at||0)>=CREW.waitMs)){if(crewMergeNow(c.id,true))ch=true;crewTighten(c.id);}
+    /* A step the person gave themselves while a helper holds the card stops the card too. */
+    if(crewGate(c.id,true))ch=true;}
+  if(ch){persist();render();}
+  return ch;
+}
+
+/* ---------- each helper's record, and how closely the person looks ----------
+   A finished card the person takes with "Got it" is a lot accepted. One they hand back is a lot rejected.
+   The switching rules are the ones a receiving inspection uses:
+     normal to tightened   2 of the last 5 lots rejected
+     tightened to normal   5 lots in a row accepted
+     normal to reduced     10 lots in a row accepted
+     reduced to normal     1 lot rejected */
+function crewLot(name,ok){
+  if(!name||store.ro)return;const r=crewRec(name);r.lots=(r.lots+(ok?'1':'0')).slice(-10);if(!ok)r.df++;
+  const run=(r.lots.match(/1*$/)||[''])[0].length,bad5=(r.lots.slice(-5).match(/0/g)||[]).length;
+  if(r.insp==='reduced'){if(!ok)r.insp='normal';}
+  else if(r.insp==='tight'){if(run>=5)r.insp='normal';}
+  else if(bad5>=2)r.insp='tight';
+  else if(run>=10)r.insp='reduced';
+  saveCrew();
+}
+/* The person unticked a step a helper had closed: that step was not right. */
+function crewRework(name){if(!name||store.ro)return;crewRec(name).df++;saveCrew();}
+/* Reduced inspection, when the person allows it: a finished card from a helper with ten clean lots in a row is
+   taken without review, except one card in four, and any card with a step short of votes or voted down. */
+function crewSkipReview(c,by){
+  if(CFG.inspect!=='earned'||crewRec(by).insp!=='reduced')return false;
+  if(uncheckedOf(c).length||c.steps.some(s=>s.x))return false;
+  let x=0;for(let i=0;i<c.id.length;i++)x=(x*31+c.id.charCodeAt(i))>>>0;return x%CREW.skipEvery!==0;
+}
+
+/* ---------- what each helper is told ---------- */
+function crewMoves(c){
+  if(c.status==='done'||backOpen(c))return null;
+  if(draftWanted(c)){
+    if(!seenHelpers().length&&!c.who)return null;
+    const got=((c.crew&&c.crew.dfs)||[]).map(d=>d.by),need=Math.max(1,(c.crew&&c.crew.n)||crewVotes().n);
+    return{votes:need,any:{do:'draft',use:'draft',need,got,say:'This card has no steps yet. Draft them with the "draft" template'+(got.length?', unless your name is in "got"':'')+'. Mark a step only the person can do, such as an approval, with "for": "person". '
+      +(need>=3?'The board keeps the steps most drafts agree on.':'')}};
+  }
+  if(c.owner==='you'||!workLane(c)||!c.who)return null;
+  const f={};
+  for(const s of c.steps)if(!s.d&&s.w&&s.w!=='you'&&!sameName(s.w,c.who)&&!f[s.w]){const m=openFor(c,s.w);
+    if(m.length)f[s.w]={do:'work',use:'stepDone',step:m[0].t,say:'Your step on this card: "'+clipW(m[0].t,160)+'". Do it, then send "stepDone" and a "note" with what you found.'};}
+  let any=null;const un=uncheckedOf(c);
+  if(un.length){const s=un[0];any={do:'verify',use:'verify',step:s.t,by:s.by,not:[s.by,...(s.ck||[]).map(x=>x.by)],
+    say:s.by+' closed the step "'+clipW(s.t,120)+'". If your name is not in "not", check it: read its note and its files, then send the "verify" template with "ok" true or false, and "why".'};}
+  else{const free=c.steps.filter(s=>!s.d&&!s.w);
+    if(free.length>=2&&seenHelpers().length>=2)any={do:'claim',use:'claim',steps:free.map(s=>s.t),say:'These steps have no helper yet. Claim the ones you can do best with the "claim" template. '+c.who+' does whatever nobody claims.'};}
+  if(!any&&!Object.keys(f).length)return null;
+  return{votes:crewN(c),lead:c.who,...(Object.keys(f).length?{for:f}:{}),...(any?{any}:{}),...(c.crew&&c.crew.talk?{talk:c.crew.talk.slice(-6)}:{})};
+}
+function crewTemplates(c,cm){
+  const id=c.id,t={};
+  if(cm.any&&cm.any.do==='draft')t.draft={from:ME,cards:[{id,draftSteps:['THE FIRST STEP, A VERB FIRST','THE NEXT STEP',{t:'A STEP ONLY THE PERSON CAN DO, SUCH AS AN APPROVAL. LEAVE IT OUT IF THERE IS NONE',for:'person'}]}]};
+  if(cm.any&&cm.any.do==='claim')t.claim={from:ME,cards:[{id,claimSteps:[cm.any.steps[0]],say:'ONE LINE FOR THE OTHER HELPERS ON WHY THESE STEPS ARE YOURS, OR LEAVE "say" OUT'}]};
+  if(cm.any&&cm.any.do==='verify')t.verify={from:ME,cards:[{id,checkSteps:[{step:cm.any.step,ok:true,why:'WHAT YOU LOOKED AT AND WHAT YOU FOUND. SET "ok" TO false IF THE STEP IS NOT RIGHT'}]}]};
+  return t;
+}
+/* The top of board.json: crew work by helper name, so a helper finds its part without reading every card. */
+function crewBrief(cards){
+  const by={},any=[];
+  for(const c of cards){const m=crewMoves(c);if(!m)continue;
+    for(const k in m.for||{})(by[k]=by[k]||[]).push({id:c.id,title:c.title,do:'work',step:m.for[k].step});
+    if(m.any&&any.length<20)any.push({id:c.id,title:c.title,do:m.any.do,...(m.any.got?{got:m.any.got}:{}),...(m.any.not?{not:m.any.not}:{})});}
+  if(!any.length&&!Object.keys(by).length)return null;
+  return{why:'Work a helper may do on a card it does not hold. Under your name: steps that are yours. Under "any": a draft, a claim or a check that any helper may send, unless the entry names you in "got" or "not". Each card says how under "forHelpers.crew".',
+    ...by,...(any.length?{any}:{})};
+}
+
+/* ---------- the person's side ---------- */
+function stepTagText(c,s){
+  const st=stepState(c,s);
+  return st==='check'?' · waits for a check':st==='ok'&&s.ck?' · checked by '+s.ck.filter(x=>x.ok).map(x=>x.by).join(', '):'';
+}
+/* The names a step can be given to: nobody, the person, then the helpers the board knows. */
+function whoCycle(c,cur){
+  const names=['','you'];for(const n of [c.who,...seenHelpers().map(h=>h.name)])if(n&&!names.some(x=>sameName(x,n)))names.push(n);
+  const i=names.findIndex(x=>cur?sameName(x,cur)||(x==='you'&&cur==='you'):x==='');return names[(i+1)%names.length];
+}
+function paintDraft(){
+  const box=$('#draft-sec');if(!box||!ed)return;box.textContent='';const d=ed.draft,n=d.steps.filter(s=>s.dr).length,cw=d.crew;
+  if(!n||!cw||!cw.by){box.hidden=true;return;}
+  box.hidden=false;const who=cw.by.length>1?cw.by.slice(0,-1).join(', ')+' and '+cw.by[cw.by.length-1]:cw.by[0];
+  box.append(h('p',{class:'hint',id:'draft-say',text:who+' drafted '+(n===1?'this step':'these steps')+'. '+(cw.k>=3?'The board kept what most of the '+cw.k+' drafts agree on. ':'')+'Change them like your own. The board learns from what you change.'}),
+    cw.cut&&cw.cut.length?h('details',{class:'tidy-d',id:'draft-cut'},h('summary',{text:'Left out: '+cw.cut.length+(cw.cut.length===1?' step':' steps')+' only one draft had'}),h('ul',{class:'style-l'},cw.cut.map(t=>h('li',{text:t})))):null,
+    h('div',{class:'acts'},h('button',{class:'btn plain',type:'button',id:'draft-keep',onclick:()=>{commit({steps:ed.draft.steps.map(s=>{const o={...s};delete o.dr;return o;})});sfx.tap();paintSteps();paintDraft();}},'Keep them'),
+      h('button',{class:'btn plain',type:'button',id:'draft-drop',onclick:()=>{ed.touched=true;commit({steps:ed.draft.steps.filter(s=>!s.dr)});sfx.unstep();paintSteps();paintDraft();}},'Remove them')));
+}
+function paintCrew(){
+  const box=$('#crew-sec');if(!box||!ed)return;box.textContent='';const d=ed.draft,cw=d.crew,n=crewN(d);
+  const talk=(cw&&cw.talk)||[],wait=uncheckedOf(d).length;
+  if(d.owner==='you'&&!talk.length||(!talk.length&&n<2&&!d.steps.some(s=>s.w))){box.hidden=true;return;}
+  box.hidden=false;
+  box.append(h('h4',{text:'Crew'}),h('p',{class:'hint',id:'crew-say',text:(n>=3?n+' helpers vote on each step a helper closes.':n===2?'A second helper checks each step a helper closes. If they disagree, you decide.':'One helper works this card. You are the check.')
+    +(wait?' '+wait+(wait===1?' step waits':' steps wait')+' for a check.':'')}));
+  if(talk.length)box.append(h('details',{class:'tidy-d',id:'crew-talk'},h('summary',{text:'Crew talk, '+talk.length+(talk.length===1?' line':' lines')}),h('ul',{class:'style-l'},talk.map(x=>h('li',null,h('b',{text:x.by+': '}),x.text)))));
+}
+function paintCrewStats(){
+  const box=$('#set-crew-stats');if(!box)return;box.textContent='';
+  const rows=Object.values(CW.h).filter(r=>r.st||r.df||r.lots).sort((a,b)=>b.st-a.st).slice(0,12),name={normal:'Normal',tight:'Tightened',reduced:'Reduced'};
+  if(!rows.length){box.append(h('p',{class:'hint',text:'No record yet. It builds as helpers close steps and you take or hand back their finished cards.'}));return;}
+  box.append(h('table',{class:'crew-t',id:'crew-table'},h('thead',null,h('tr',null,...['Helper','Steps closed','Not right','Rate','Your review'].map(t=>h('th',{text:t})))),
+    h('tbody',null,rows.map(r=>h('tr',{'data-h':r.name},h('td',{text:r.name}),h('td',{text:String(r.st)}),h('td',{text:String(r.df)}),h('td',{text:r.st?Math.round(r.df/r.st*100)+' %':'-'}),h('td',{text:name[r.insp]}))))));
+}
+function crewSettings(){
+  const seg=(id,val,opts,set)=>{const s=h('div',{class:'own',id});opts.forEach(([v,n])=>s.append(h('button',{type:'button','aria-pressed':val===v?'true':'false',text:n,onclick:()=>{if(val===v)return;set(v);sfx.tap();saveCfg();syncDirty();paintSettings();}})));return s;};
+  const v=crewVotes(),pct=x=>(Math.round(x*1000)/10)+' %';
+  return h('div',{class:'sec',id:'set-crew-sec'},h('h4',{text:'Crew'}),
+    fld('When you create a card',seg('set-draft',CFG.draft,[['on','Helpers draft the steps'],['off','Leave it empty']],x=>{CFG.draft=x;}),CFG.draft==='on'?'A card you create with no steps is offered to your helpers. Their steps land on the card marked as a draft, laid out the way you lay out steps. With three helpers or more, a step stays only when most drafts have it.':'New cards keep the steps you write and nothing else.'),
+    fld('Votes on a step a helper closes',seg('set-votes',CFG.votes,[['auto','Auto'],[1,'1'],[2,'2'],[3,'3'],[5,'5']],x=>{CFG.votes=x;}),
+      (CFG.votes==='auto'?'Auto picks the fewest votes that keep the chance of a wrong majority under '+pct(CREW.target)+'. ':'')+'Your helpers got about '+pct(v.e)+' of their steps wrong so far'+(crewRate().st?'':', a starting guess until there is a record')+'. With '+v.have+(v.have===1?' helper':' helpers')+' seen this week, a card gets '+v.n+(v.n===1?' vote: the helper’s own. You are the check.':' votes.')
+      +(v.human?' At that rate votes alone do not settle it, so you get a step to check the work half way.':'')),
+    fld('Finished cards',seg('set-inspect',CFG.inspect,[['all','I review every card'],['earned','Skip some once earned']],x=>{CFG.inspect=x;}),CFG.inspect==='earned'?'A helper with 10 finished cards in a row that you took as they were goes on reduced review: you see one of its cards in four. One card handed back ends that.':'Every finished card comes to you. A helper with 2 of its last 5 cards handed back goes on tightened review, and you also check its work half way.'),
+    h('div',{class:'fld'},h('span',{class:'lab',text:'Each helper’s record'}),h('div',{id:'set-crew-stats'})));
+}
+
 /* ---------- card sheet ---------- */
 const sheet=$('#sheet'),scrim=$('#scrim'),shead=$('#sheet-head'),sbody=$('#sheet-body');
 const panel=$('#panel'),phead=$('#panel-head'),pbody=$('#panel-body');
@@ -7473,6 +8186,7 @@ function closeSheet(silent){
   if(!ed)return;if(!silent)flushText();clearTimeout(textTimer);
   /* The person changed the steps of this card: that is how they lay work out, and the board learns from it. */
   if(!ed.isNew&&ed.touched)styleEdit(ed.id,ed.steps0);
+  if(attDirty){attDirty=0;saveTime();}
   ed=null;
   if(document.activeElement&&sheet.contains(document.activeElement))document.activeElement.blur();
   scrim.classList.remove('open');sheet.classList.remove('open');sheet.setAttribute('aria-hidden','true');sfx.sheet(false);
@@ -7514,7 +8228,12 @@ function paintSteps(){
   const ul=$('#steps');if(!ul)return;ul.textContent='';const d=ed.draft;
   d.steps.forEach((s,i)=>{
     const tick=h('button',{class:'tick',type:'button',role:'checkbox','aria-checked':s.d?'true':'false','aria-label':s.t,html:svg(I.check,K.iMv),onclick:()=>{
-      const steps=d.steps.map(x=>({...x}));steps[i].d=!steps[i].d;if(steps[i].d){steps[i].at=new Date().toISOString();delete steps[i].by;}else{delete steps[i].at;delete steps[i].by;}commit({steps});
+      const steps=d.steps.map(x=>({...x})),wasBy=steps[i].d?steps[i].by:'';steps[i].d=!steps[i].d;if(steps[i].d){steps[i].at=new Date().toISOString();delete steps[i].by;}else{delete steps[i].at;delete steps[i].by;delete steps[i].ck;}commit({steps});
+      if(wasBy&&!ed.isNew)crewRework(wasBy);
+      if(steps[i].d&&steps[i].w==='you'&&!ed.isNew){const cc=S.cards.get(ed.id);if(cc&&backOpen(cc)&&cc.back.from==='gate'){
+        if(gateAt(cc)!==cc.steps.findIndex(x=>!x.d)){sfx.step(0);returnCard(ed.id,'',{gate:true});return;}
+        /* The next step is theirs too: the card stays, and its ask moves on to that step. */
+        save(ed.id,{back:{...cc.back,ask:'Your step: "'+clipW(cc.steps[gateAt(cc)].t,220)+'"'}});paintBack();}}
       if(steps[i].d&&!ed.isNew){const cc=S.cards.get(ed.id);if(cc)logAct('step',cc,steps[i].t,'');}
       const n=steps.filter(x=>x.d).length;
       if(steps[i].d){sfx.step(n-1);haptic(10);const r=tick.getBoundingClientRect();
@@ -7527,13 +8246,18 @@ function paintSteps(){
     const grip=h('button',{class:'grip',type:'button','aria-label':'Move step '+(i+1)+' of '+d.steps.length+': '+s.t+'. Drag it, or press the up or down arrow key.',title:'Drag to reorder',html:svg(GRIP,14)});
     grip.addEventListener('keydown',e=>{const to=e.key==='ArrowUp'?i-1:e.key==='ArrowDown'?i+1:-1;if(to<0||to>=d.steps.length)return;e.preventDefault();moveStep(i,to);});
     /* A click on the words rewords the step in place. */
-    const text=h('span',{class:'st-t',title:'Click to reword'},s.t,s.d&&s.by?h('small',{class:'by',text:' · '+s.by}):null);
-    const li=h('li',{class:'step'+(s.d?' done':'')},grip,tick,text,
+    const text=h('span',{class:'st-t',title:'Click to reword'},s.t,s.d&&s.by?h('small',{class:'by',text:' · '+s.by+stepTagText(d,s)}):null);
+    /* Who the step is for. On a card a helper works, a press moves it on: the helper holding the card, you, then each helper the board knows. */
+    const who=!s.d&&(s.w||d.owner!=='you')?h('button',{class:'st-w'+(s.w==='you'?' me':s.w?' set':''),type:'button','data-w':s.w||'',text:s.w==='you'?'You':s.w||'Helper',
+      'aria-label':'Step '+(i+1)+' is for '+(s.w==='you'?'you':s.w||'the helper holding the card')+'. Press to change.',title:'Who does this step',onclick:()=>{
+        const steps=d.steps.map(x=>({...x})),nx=whoCycle(d,steps[i].w||'');if(nx)steps[i].w=nx;else delete steps[i].w;commit({steps});sfx.tap();paintSteps();}}):null;
+    const li=h('li',{class:'step'+(s.d?' done':'')+(s.dr?' dr':'')},grip,tick,text,who,
       h('button',{class:'rm',type:'button','aria-label':'Remove step: '+s.t,html:svg(I.x,15),onclick:()=>{const steps=d.steps.map(x=>({...x}));steps.splice(i,1);ed.touched=true;commit({steps});sfx.unstep();paintSteps();}}));
     text.addEventListener('click',()=>editStep(i,li,text));
     grip.addEventListener('pointerdown',e=>dragStep(e,i,li,grip));
     ul.append(li);
   });
+  paintDraft();paintCrew();
 }
 const GRIP='<circle cx="9" cy="6" r="1.2"/><circle cx="15" cy="6" r="1.2"/><circle cx="9" cy="12" r="1.2"/><circle cx="15" cy="12" r="1.2"/><circle cx="9" cy="18" r="1.2"/><circle cx="15" cy="18" r="1.2"/>';
 function moveStep(i,to){
@@ -7722,10 +8446,12 @@ function paintSheet(){
   sbody.append(
     title,note,
     ed.isNew?null:h('div',{class:'sec tidy',id:'tidy-sec',hidden:true}),
+    ed.isNew?null:h('div',{class:'sec hr',id:'hr-sec',hidden:true}),
+    ed.isNew?null:h('div',{class:'sec crew',id:'crew-sec',hidden:true}),
     ed.isNew?null:h('div',{class:'sec',id:'back-sec',hidden:true}),
     ed.isNew?null:h('div',{class:'sec',id:'agent-sec'}),
     h('div',{class:'sec'},h('h4',{text:ed.isNew?'Start it in':'Move to'}),h('div',{class:'moves',id:'moves'})),
-    h('div',{class:'sec'},h('h4',{text:'Steps'}),h('ul',{class:'steps',id:'steps'}),
+    h('div',{class:'sec'},h('h4',{text:'Steps'}),h('div',{class:'draft-b',id:'draft-sec',hidden:true}),h('ul',{class:'steps',id:'steps'}),
       h('div',{class:'addstep'},stepIn,h('button',{class:'btn plain',type:'button',style:K.addStyle,'aria-label':'Add step',html:svg(I.plus,K.iAdd),onclick:addStep}))),
     h('div',{class:'grid2'},
       h('div',{class:'fld'},h('label',{for:'f-area',text:'Area'}),area),
@@ -7739,7 +8465,7 @@ function paintSheet(){
     h('div',{class:'fld'},h('span',{class:'lab',text:'Owner'}),h('div',{class:'own',id:'own'}),h('p',{class:'hint',id:'own-hint'})),
     !ed.isNew&&aiMode()!=='off'?h('div',{class:'sec'},h('h4',{text:'Pathway with '+CFG.ai.label}),h('div',{id:'path'})):null,
     h('div',{class:'acts',id:'acts'}));
-  paintMoves();paintSteps();paintOwner();paintPath();paintActs();paintAgent();paintFolder();paintLinks();paintCtx();paintBack();paintTidy();
+  paintMoves();paintSteps();paintOwner();paintPath();paintActs();paintAgent();paintFolder();paintLinks();paintCtx();paintBack();paintTidy();paintHr();
 }
 /* A card a helper handed back: what it needs, or that its work is done, and one click to answer and give it back. */
 function paintBack(){
@@ -7775,22 +8501,26 @@ function paintBack(){
 function returnCard(id,text,opt){
   const c=S.cards.get(id);if(!backOpen(c))return;flushText();opt=opt||{};
   const v=String(text||'').trim().slice(0,1000),by=c.back.by,was={owner:c.owner,who:c.who,back:c.back,context:c.context,status:c.status,track:c.track};
-  let reply=null;batching=true;
+  let reply=null;batching=true;const lot0=JSON.stringify(CW.h);
+  if(c.back.from==='gate')crewGateDone(id);else if(c.back.why==='done')crewLot(by,false);
   if(opt.note&&opt.note.id)reply={text:opt.note.text,n:opt.note.id};
   else if(v){const ctx=normContext([...c.context,{t:new Date().toISOString(),text:v}]);save(id,{context:ctx});reply={text:v,n:ctx[ctx.length-1].id};}
   if(c.status==='done')save(id,{status:'doing',doneAt:'',xp:0,order:minOrder('doing',id)-1});
   const hi=S.held.findIndex(x=>x.k==='conf'&&x.id===id&&x.fin);if(hi>=0){S.held.splice(hi,1);saveHeld();}
   setOwner(id,c.back.was||'ai',{quiet:true,move:false,path:false,reply});
-  batching=false;render();sfx.queue();haptic(14);
-  pushUndo('handed back to '+by,()=>{const x=S.cards.get(id);if(!x)return;
+  /* The step after theirs may be the person's too. */
+  crewGate(id,true);
+  batching=false;persist();render();sfx.queue();haptic(14);
+  pushUndo('handed back to '+by,()=>{CW.h=JSON.parse(lot0);saveCrew();const x=S.cards.get(id);if(!x)return;
     S.cards.set(id,norm(id,{...x,...was,updatedAt:new Date().toISOString()}));persist();render();if(ed&&ed.id===id)refreshSheet();});
   toast('Back with '+by+(reply?'. Your answer is in its notes as '+reply.n+'.':'.'),{label:'Undo',id:'toast-undo',fn:()=>undoLast()});
   if(ed&&ed.id===id)refreshSheet();
 }
 function keepCard(id){
-  const c=S.cards.get(id);if(!backOpen(c))return;flushText();const b=c.back;
+  const c=S.cards.get(id);if(!backOpen(c))return;flushText();const b=c.back,lot0=JSON.stringify(CW.h);
+  if(b.why==='done')crewLot(b.by,true);
   save(id,{back:{...b,end:new Date().toISOString(),res:'kept'}});if(clearBlockers(id,b.by,'the person kept the card'))persist();sfx.tap();
-  pushUndo('kept',()=>{const x=S.cards.get(id);if(x&&x.owner==='you'){save(id,{back:b});if(ed&&ed.id===id)refreshSheet();}});
+  pushUndo('kept',()=>{CW.h=JSON.parse(lot0);saveCrew();const x=S.cards.get(id);if(x&&x.owner==='you'){save(id,{back:b});if(ed&&ed.id===id)refreshSheet();}});
   toast(b.why==='need'?'Kept. The card is yours. '+b.by+' stays off it.':'Noted. The card is yours.',{label:'Undo',id:'toast-undo',fn:()=>undoLast()});
   if(ed&&ed.id===id)refreshSheet();
 }
@@ -7976,6 +8706,13 @@ window.WorkKanban={version:4,protocol:PROTOCOL,
   /* What the board has learned about how the person lays out steps: the numbers, the layouts and the changes. */
   stepStyle(){return JSON.parse(JSON.stringify({numbers:styleNums(),say:styleNums()?styleLines(styleNums(),true):[],layouts:STYLE.own,changes:STYLE.fix.map(l=>({...l,say:lessonSay(l,true)})),tidied:{done:STYLE.n,changedByYou:STYLE.fixed}}));},
   /* For an add-on running in this page: send changes through the same checks as the inbox. Conflicts wait for the owner. */
+  /* Net hours back: the figure, its band, its grade and every card behind it. A copy, so nothing here changes the board. */
+  hours(){return JSON.parse(JSON.stringify(hoursCalc()));},
+  /* The crew. votes(): how many votes a card gets now and why. record(): each helper's steps, misses and review state.
+     merge(drafts): the vote on step drafts, as the board takes it. wrong(n,e): the chance most of n helpers are wrong
+     at once. tick(ms): what the half-minute timer does, at a time of your choosing. */
+  crew:{limits:{...CREW},votes(){return crewVotes();},record(){return JSON.parse(JSON.stringify(CW.h));},
+    merge(dfs){return draftMerge(JSON.parse(JSON.stringify(dfs)));},wrong(n,e){return pMaj(n,e);},tick(now){return crewTick(now);}},
   applyUpdate(o){
     let fixed=[];
     if(typeof o==='string'){const r=looseParse(o);if(!r)throw new Error('applyUpdate could not read that text as JSON');o=r.o;fixed=r.fixed;}
@@ -8356,6 +9093,7 @@ function paintSettings(){
   paintSyncSettings();
 
   pbody.append(tidySettings());paintStyle();
+  pbody.append(crewSettings());paintCrewStats();
   pbody.append(vaultSettings());
 
   /* board file */
@@ -8450,9 +9188,7 @@ function paintSaved(){
     i.addEventListener('change',()=>{const o={...CFG.hours};o[k]=i.value;CFG.hours=cleanHours(o);i.value=String(CFG.hours[k]);saveCfg();hud();paintSaved();});
     return h('label',null,name,i);}));
   pbody.append(
-    h('div',{class:'sec'},h('h4',{text:'Time'}),
-      h('div',{class:'sv-big'},h('b',{id:'sv-back',text:fmtH(t.back)}),h('span',{text:'back, an estimate, from '+t.hCards+(t.hCards===1?' done card':' done cards')+' a helper worked on'})),
-      h('p',{class:'hint',text:'A done card that a helper worked on counts as the hours it would take you by hand. '+(CFG.unit==='h'?'That is the hours set on the card. A card with no hours counts by its type.':'Each card counts by its type.')+' A card you finished alone counts as zero.'})),
+    hoursSection(),
     h('div',{class:'sec'},h('h4',{text:'By-hand hours for each card type'}),hours,h('p',{class:'hint',text:'These are your figures. Change them to match how long the work takes you. Kept in this browser only.'})),
     h('div',{class:'sec'},h('h4',{text:'Effort'}),
       h('div',{class:'own-sum'},tile(t.hSteps,pl(t.hSteps,'step closed by a helper','steps closed by helpers'),'sv-steps'),tile(t.hFiles,pl(t.hFiles,'file saved','files saved'),'sv-files'),tile(t.hNotes,pl(t.hNotes,'note written','notes written'),'sv-notes'),tile(t.hCards,pl(t.hCards,'card finished with a helper','cards finished with a helper'),'sv-cards')),
@@ -8706,6 +9442,8 @@ function wire(){
     if(e.key===KEY.stamp){stampHeard(e.newValue);return;}
     if(e.key===KEY.ledger){loadLedger();render();if(pn&&pn.kind==='arch')paintArchive();return;}
     if(e.key===KEY.style){loadStyle();if(pn&&pn.kind==='set')paintStyle();return;}
+    if(e.key===KEY.time){loadTime();hud();if(pn&&pn.kind==='saved')paintSaved();return;}
+    if(e.key===KEY.crew){loadCrew();if(pn&&pn.kind==='set')paintCrewStats();return;}
     if(e.key===KEY.cards){
       guardBefore();guardAfter(e.newValue!=null?e.newValue:store.raw(KEY.cards));
       if(!mergeIn(readStored()))return;
@@ -8725,17 +9463,17 @@ function wire(){
   });
   let day=dayKey(new Date());setInterval(()=>{const d=dayKey(new Date());if(d!==day){day=d;render();}},60000);
   /* Live badges fade after 30 quiet minutes and times move on: refresh both. */
-  setInterval(()=>{render();if(pn&&pn.kind==='live'){const k=pbody.scrollTop;paintLive();pbody.scrollTop=k;}},30000);
+  setInterval(()=>{crewTick();render();if(pn&&pn.kind==='live'){const k=pbody.scrollTop;paintLive();pbody.scrollTop=k;}},30000);
 }
 function init(){
   /* The stored cards and their stamp, as they are before this page writes anything. */
   const raw0=store.raw(KEY.cards),st0=stampOf();
   nameOwners();mountShell();buildChips();wire();paintLabels();paintXp(0);
-  loadLedger();loadCards();loadStyle();styleSeed();loadPackets();loadHeld();loadAct();loadPrompts();loadTests();loadHelpers();{const sf=store.read(KEY.seen);S.seenF=sf&&typeof sf==='object'&&!Array.isArray(sf)?sf:{};}
+  loadLedger();loadTime();loadCrew();loadCards();loadStyle();styleSeed();loadPackets();loadHeld();loadAct();loadPrompts();loadTests();loadHelpers();{const sf=store.read(KEY.seen);S.seenF=sf&&typeof sf==='object'&&!Array.isArray(sf)?sf:{};}
   if(!S.cards.size&&!store.read(KEY.seeded))seed();
   store.write(KEY.seeded,1);flush();
   if(!store.ok){notes.conn='This browser is not saving the board. Export a backup from Settings before you close the tab.';paintNotice();}
-  moveThumb();paintSync();render();syncBoot();ownNotice();vaultBoot(raw0,st0);
+  moveThumb();paintSync();render();syncBoot();ownNotice();vaultBoot(raw0,st0);timeBoot();
 }
 /* After the 2.0 upgrade: cards that name a helper but belong to the person are no longer worked. Say so once. */
 function ownNotice(){

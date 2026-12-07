@@ -20,6 +20,7 @@ function closeSheet(silent){
   if(!ed)return;if(!silent)flushText();clearTimeout(textTimer);
   /* The person changed the steps of this card: that is how they lay work out, and the board learns from it. */
   if(!ed.isNew&&ed.touched)styleEdit(ed.id,ed.steps0);
+  if(attDirty){attDirty=0;saveTime();}
   ed=null;
   if(document.activeElement&&sheet.contains(document.activeElement))document.activeElement.blur();
   scrim.classList.remove('open');sheet.classList.remove('open');sheet.setAttribute('aria-hidden','true');sfx.sheet(false);
@@ -61,7 +62,12 @@ function paintSteps(){
   const ul=$('#steps');if(!ul)return;ul.textContent='';const d=ed.draft;
   d.steps.forEach((s,i)=>{
     const tick=h('button',{class:'tick',type:'button',role:'checkbox','aria-checked':s.d?'true':'false','aria-label':s.t,html:svg(I.check,K.iMv),onclick:()=>{
-      const steps=d.steps.map(x=>({...x}));steps[i].d=!steps[i].d;if(steps[i].d){steps[i].at=new Date().toISOString();delete steps[i].by;}else{delete steps[i].at;delete steps[i].by;}commit({steps});
+      const steps=d.steps.map(x=>({...x})),wasBy=steps[i].d?steps[i].by:'';steps[i].d=!steps[i].d;if(steps[i].d){steps[i].at=new Date().toISOString();delete steps[i].by;}else{delete steps[i].at;delete steps[i].by;delete steps[i].ck;}commit({steps});
+      if(wasBy&&!ed.isNew)crewRework(wasBy);
+      if(steps[i].d&&steps[i].w==='you'&&!ed.isNew){const cc=S.cards.get(ed.id);if(cc&&backOpen(cc)&&cc.back.from==='gate'){
+        if(gateAt(cc)!==cc.steps.findIndex(x=>!x.d)){sfx.step(0);returnCard(ed.id,'',{gate:true});return;}
+        /* The next step is theirs too: the card stays, and its ask moves on to that step. */
+        save(ed.id,{back:{...cc.back,ask:'Your step: "'+clipW(cc.steps[gateAt(cc)].t,220)+'"'}});paintBack();}}
       if(steps[i].d&&!ed.isNew){const cc=S.cards.get(ed.id);if(cc)logAct('step',cc,steps[i].t,'');}
       const n=steps.filter(x=>x.d).length;
       if(steps[i].d){sfx.step(n-1);haptic(10);const r=tick.getBoundingClientRect();
@@ -74,13 +80,18 @@ function paintSteps(){
     const grip=h('button',{class:'grip',type:'button','aria-label':'Move step '+(i+1)+' of '+d.steps.length+': '+s.t+'. Drag it, or press the up or down arrow key.',title:'Drag to reorder',html:svg(GRIP,14)});
     grip.addEventListener('keydown',e=>{const to=e.key==='ArrowUp'?i-1:e.key==='ArrowDown'?i+1:-1;if(to<0||to>=d.steps.length)return;e.preventDefault();moveStep(i,to);});
     /* A click on the words rewords the step in place. */
-    const text=h('span',{class:'st-t',title:'Click to reword'},s.t,s.d&&s.by?h('small',{class:'by',text:' · '+s.by}):null);
-    const li=h('li',{class:'step'+(s.d?' done':'')},grip,tick,text,
+    const text=h('span',{class:'st-t',title:'Click to reword'},s.t,s.d&&s.by?h('small',{class:'by',text:' · '+s.by+stepTagText(d,s)}):null);
+    /* Who the step is for. On a card a helper works, a press moves it on: the helper holding the card, you, then each helper the board knows. */
+    const who=!s.d&&(s.w||d.owner!=='you')?h('button',{class:'st-w'+(s.w==='you'?' me':s.w?' set':''),type:'button','data-w':s.w||'',text:s.w==='you'?'You':s.w||'Helper',
+      'aria-label':'Step '+(i+1)+' is for '+(s.w==='you'?'you':s.w||'the helper holding the card')+'. Press to change.',title:'Who does this step',onclick:()=>{
+        const steps=d.steps.map(x=>({...x})),nx=whoCycle(d,steps[i].w||'');if(nx)steps[i].w=nx;else delete steps[i].w;commit({steps});sfx.tap();paintSteps();}}):null;
+    const li=h('li',{class:'step'+(s.d?' done':'')+(s.dr?' dr':'')},grip,tick,text,who,
       h('button',{class:'rm',type:'button','aria-label':'Remove step: '+s.t,html:svg(I.x,15),onclick:()=>{const steps=d.steps.map(x=>({...x}));steps.splice(i,1);ed.touched=true;commit({steps});sfx.unstep();paintSteps();}}));
     text.addEventListener('click',()=>editStep(i,li,text));
     grip.addEventListener('pointerdown',e=>dragStep(e,i,li,grip));
     ul.append(li);
   });
+  paintDraft();paintCrew();
 }
 const GRIP='<circle cx="9" cy="6" r="1.2"/><circle cx="15" cy="6" r="1.2"/><circle cx="9" cy="12" r="1.2"/><circle cx="15" cy="12" r="1.2"/><circle cx="9" cy="18" r="1.2"/><circle cx="15" cy="18" r="1.2"/>';
 function moveStep(i,to){
@@ -269,10 +280,12 @@ function paintSheet(){
   sbody.append(
     title,note,
     ed.isNew?null:h('div',{class:'sec tidy',id:'tidy-sec',hidden:true}),
+    ed.isNew?null:h('div',{class:'sec hr',id:'hr-sec',hidden:true}),
+    ed.isNew?null:h('div',{class:'sec crew',id:'crew-sec',hidden:true}),
     ed.isNew?null:h('div',{class:'sec',id:'back-sec',hidden:true}),
     ed.isNew?null:h('div',{class:'sec',id:'agent-sec'}),
     h('div',{class:'sec'},h('h4',{text:ed.isNew?'Start it in':'Move to'}),h('div',{class:'moves',id:'moves'})),
-    h('div',{class:'sec'},h('h4',{text:'Steps'}),h('ul',{class:'steps',id:'steps'}),
+    h('div',{class:'sec'},h('h4',{text:'Steps'}),h('div',{class:'draft-b',id:'draft-sec',hidden:true}),h('ul',{class:'steps',id:'steps'}),
       h('div',{class:'addstep'},stepIn,h('button',{class:'btn plain',type:'button',style:K.addStyle,'aria-label':'Add step',html:svg(I.plus,K.iAdd),onclick:addStep}))),
     h('div',{class:'grid2'},
       h('div',{class:'fld'},h('label',{for:'f-area',text:'Area'}),area),
@@ -286,7 +299,7 @@ function paintSheet(){
     h('div',{class:'fld'},h('span',{class:'lab',text:'Owner'}),h('div',{class:'own',id:'own'}),h('p',{class:'hint',id:'own-hint'})),
     !ed.isNew&&aiMode()!=='off'?h('div',{class:'sec'},h('h4',{text:'Pathway with '+CFG.ai.label}),h('div',{id:'path'})):null,
     h('div',{class:'acts',id:'acts'}));
-  paintMoves();paintSteps();paintOwner();paintPath();paintActs();paintAgent();paintFolder();paintLinks();paintCtx();paintBack();paintTidy();
+  paintMoves();paintSteps();paintOwner();paintPath();paintActs();paintAgent();paintFolder();paintLinks();paintCtx();paintBack();paintTidy();paintHr();
 }
 /* A card a helper handed back: what it needs, or that its work is done, and one click to answer and give it back. */
 function paintBack(){
@@ -322,22 +335,26 @@ function paintBack(){
 function returnCard(id,text,opt){
   const c=S.cards.get(id);if(!backOpen(c))return;flushText();opt=opt||{};
   const v=String(text||'').trim().slice(0,1000),by=c.back.by,was={owner:c.owner,who:c.who,back:c.back,context:c.context,status:c.status,track:c.track};
-  let reply=null;batching=true;
+  let reply=null;batching=true;const lot0=JSON.stringify(CW.h);
+  if(c.back.from==='gate')crewGateDone(id);else if(c.back.why==='done')crewLot(by,false);
   if(opt.note&&opt.note.id)reply={text:opt.note.text,n:opt.note.id};
   else if(v){const ctx=normContext([...c.context,{t:new Date().toISOString(),text:v}]);save(id,{context:ctx});reply={text:v,n:ctx[ctx.length-1].id};}
   if(c.status==='done')save(id,{status:'doing',doneAt:'',xp:0,order:minOrder('doing',id)-1});
   const hi=S.held.findIndex(x=>x.k==='conf'&&x.id===id&&x.fin);if(hi>=0){S.held.splice(hi,1);saveHeld();}
   setOwner(id,c.back.was||'ai',{quiet:true,move:false,path:false,reply});
-  batching=false;render();sfx.queue();haptic(14);
-  pushUndo('handed back to '+by,()=>{const x=S.cards.get(id);if(!x)return;
+  /* The step after theirs may be the person's too. */
+  crewGate(id,true);
+  batching=false;persist();render();sfx.queue();haptic(14);
+  pushUndo('handed back to '+by,()=>{CW.h=JSON.parse(lot0);saveCrew();const x=S.cards.get(id);if(!x)return;
     S.cards.set(id,norm(id,{...x,...was,updatedAt:new Date().toISOString()}));persist();render();if(ed&&ed.id===id)refreshSheet();});
   toast('Back with '+by+(reply?'. Your answer is in its notes as '+reply.n+'.':'.'),{label:'Undo',id:'toast-undo',fn:()=>undoLast()});
   if(ed&&ed.id===id)refreshSheet();
 }
 function keepCard(id){
-  const c=S.cards.get(id);if(!backOpen(c))return;flushText();const b=c.back;
+  const c=S.cards.get(id);if(!backOpen(c))return;flushText();const b=c.back,lot0=JSON.stringify(CW.h);
+  if(b.why==='done')crewLot(b.by,true);
   save(id,{back:{...b,end:new Date().toISOString(),res:'kept'}});if(clearBlockers(id,b.by,'the person kept the card'))persist();sfx.tap();
-  pushUndo('kept',()=>{const x=S.cards.get(id);if(x&&x.owner==='you'){save(id,{back:b});if(ed&&ed.id===id)refreshSheet();}});
+  pushUndo('kept',()=>{CW.h=JSON.parse(lot0);saveCrew();const x=S.cards.get(id);if(x&&x.owner==='you'){save(id,{back:b});if(ed&&ed.id===id)refreshSheet();}});
   toast(b.why==='need'?'Kept. The card is yours. '+b.by+' stays off it.':'Noted. The card is yours.',{label:'Undo',id:'toast-undo',fn:()=>undoLast()});
   if(ed&&ed.id===id)refreshSheet();
 }
@@ -523,6 +540,13 @@ window.WorkKanban={version:4,protocol:PROTOCOL,
   /* What the board has learned about how the person lays out steps: the numbers, the layouts and the changes. */
   stepStyle(){return JSON.parse(JSON.stringify({numbers:styleNums(),say:styleNums()?styleLines(styleNums(),true):[],layouts:STYLE.own,changes:STYLE.fix.map(l=>({...l,say:lessonSay(l,true)})),tidied:{done:STYLE.n,changedByYou:STYLE.fixed}}));},
   /* For an add-on running in this page: send changes through the same checks as the inbox. Conflicts wait for the owner. */
+  /* Net hours back: the figure, its band, its grade and every card behind it. A copy, so nothing here changes the board. */
+  hours(){return JSON.parse(JSON.stringify(hoursCalc()));},
+  /* The crew. votes(): how many votes a card gets now and why. record(): each helper's steps, misses and review state.
+     merge(drafts): the vote on step drafts, as the board takes it. wrong(n,e): the chance most of n helpers are wrong
+     at once. tick(ms): what the half-minute timer does, at a time of your choosing. */
+  crew:{limits:{...CREW},votes(){return crewVotes();},record(){return JSON.parse(JSON.stringify(CW.h));},
+    merge(dfs){return draftMerge(JSON.parse(JSON.stringify(dfs)));},wrong(n,e){return pMaj(n,e);},tick(now){return crewTick(now);}},
   applyUpdate(o){
     let fixed=[];
     if(typeof o==='string'){const r=looseParse(o);if(!r)throw new Error('applyUpdate could not read that text as JSON');o=r.o;fixed=r.fixed;}
@@ -903,6 +927,7 @@ function paintSettings(){
   paintSyncSettings();
 
   pbody.append(tidySettings());paintStyle();
+  pbody.append(crewSettings());paintCrewStats();
   pbody.append(vaultSettings());
 
   /* board file */
@@ -997,9 +1022,7 @@ function paintSaved(){
     i.addEventListener('change',()=>{const o={...CFG.hours};o[k]=i.value;CFG.hours=cleanHours(o);i.value=String(CFG.hours[k]);saveCfg();hud();paintSaved();});
     return h('label',null,name,i);}));
   pbody.append(
-    h('div',{class:'sec'},h('h4',{text:'Time'}),
-      h('div',{class:'sv-big'},h('b',{id:'sv-back',text:fmtH(t.back)}),h('span',{text:'back, an estimate, from '+t.hCards+(t.hCards===1?' done card':' done cards')+' a helper worked on'})),
-      h('p',{class:'hint',text:'A done card that a helper worked on counts as the hours it would take you by hand. '+(CFG.unit==='h'?'That is the hours set on the card. A card with no hours counts by its type.':'Each card counts by its type.')+' A card you finished alone counts as zero.'})),
+    hoursSection(),
     h('div',{class:'sec'},h('h4',{text:'By-hand hours for each card type'}),hours,h('p',{class:'hint',text:'These are your figures. Change them to match how long the work takes you. Kept in this browser only.'})),
     h('div',{class:'sec'},h('h4',{text:'Effort'}),
       h('div',{class:'own-sum'},tile(t.hSteps,pl(t.hSteps,'step closed by a helper','steps closed by helpers'),'sv-steps'),tile(t.hFiles,pl(t.hFiles,'file saved','files saved'),'sv-files'),tile(t.hNotes,pl(t.hNotes,'note written','notes written'),'sv-notes'),tile(t.hCards,pl(t.hCards,'card finished with a helper','cards finished with a helper'),'sv-cards')),
@@ -1253,6 +1276,8 @@ function wire(){
     if(e.key===KEY.stamp){stampHeard(e.newValue);return;}
     if(e.key===KEY.ledger){loadLedger();render();if(pn&&pn.kind==='arch')paintArchive();return;}
     if(e.key===KEY.style){loadStyle();if(pn&&pn.kind==='set')paintStyle();return;}
+    if(e.key===KEY.time){loadTime();hud();if(pn&&pn.kind==='saved')paintSaved();return;}
+    if(e.key===KEY.crew){loadCrew();if(pn&&pn.kind==='set')paintCrewStats();return;}
     if(e.key===KEY.cards){
       guardBefore();guardAfter(e.newValue!=null?e.newValue:store.raw(KEY.cards));
       if(!mergeIn(readStored()))return;
@@ -1272,17 +1297,17 @@ function wire(){
   });
   let day=dayKey(new Date());setInterval(()=>{const d=dayKey(new Date());if(d!==day){day=d;render();}},60000);
   /* Live badges fade after 30 quiet minutes and times move on: refresh both. */
-  setInterval(()=>{render();if(pn&&pn.kind==='live'){const k=pbody.scrollTop;paintLive();pbody.scrollTop=k;}},30000);
+  setInterval(()=>{crewTick();render();if(pn&&pn.kind==='live'){const k=pbody.scrollTop;paintLive();pbody.scrollTop=k;}},30000);
 }
 function init(){
   /* The stored cards and their stamp, as they are before this page writes anything. */
   const raw0=store.raw(KEY.cards),st0=stampOf();
   nameOwners();mountShell();buildChips();wire();paintLabels();paintXp(0);
-  loadLedger();loadCards();loadStyle();styleSeed();loadPackets();loadHeld();loadAct();loadPrompts();loadTests();loadHelpers();{const sf=store.read(KEY.seen);S.seenF=sf&&typeof sf==='object'&&!Array.isArray(sf)?sf:{};}
+  loadLedger();loadTime();loadCrew();loadCards();loadStyle();styleSeed();loadPackets();loadHeld();loadAct();loadPrompts();loadTests();loadHelpers();{const sf=store.read(KEY.seen);S.seenF=sf&&typeof sf==='object'&&!Array.isArray(sf)?sf:{};}
   if(!S.cards.size&&!store.read(KEY.seeded))seed();
   store.write(KEY.seeded,1);flush();
   if(!store.ok){notes.conn='This browser is not saving the board. Export a backup from Settings before you close the tab.';paintNotice();}
-  moveThumb();paintSync();render();syncBoot();ownNotice();vaultBoot(raw0,st0);
+  moveThumb();paintSync();render();syncBoot();ownNotice();vaultBoot(raw0,st0);timeBoot();
 }
 /* After the 2.0 upgrade: cards that name a helper but belong to the person are no longer worked. Say so once. */
 function ownNotice(){

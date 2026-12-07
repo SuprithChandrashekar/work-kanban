@@ -22,6 +22,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 let tags = [];
 try { tags = execFileSync('git', ['tag', '--list', 'v*', '--sort=version:refname'], { cwd: root, encoding: 'utf8' }).split('\n').filter(Boolean); } catch (e) { }
 const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
+// Versions that were pushed and never tagged are taken from their commits, so the upgrade from each is still run.
+const UNTAGGED = { 'v2.1.0': 'd55529c', 'v2.2.0': '755a9d1' }, REF = {};
+for (const [name, ref] of Object.entries(UNTAGGED)) {
+  if (tags.includes(name)) continue;
+  try { execFileSync('git', ['cat-file', '-e', ref + ':index.html'], { cwd: root, stdio: 'ignore' }); tags.push(name); REF[name] = ref; } catch (e) { }
+}
 tags = tags.filter(t => t.slice(1) !== version);
 if (!tags.length) { console.log('No tagged releases in this checkout, so there is nothing to upgrade from. Clone the repo with its tags to run this.'); process.exit(0); }
 
@@ -74,7 +80,7 @@ for (const tag of tags) {
   console.log('\n' + tag + ' to ' + version);
   const dir = path.join(work, tag), at = '/' + tag + '/index.html', url = BASE + at;
   fs.mkdirSync(dir, { recursive: true });
-  pages.set(at, execFileSync('git', ['show', tag + ':index.html'], { cwd: root, maxBuffer: 64 << 20 }));
+  pages.set(at, execFileSync('git', ['show', (REF[tag] || tag) + ':index.html'], { cwd: root, maxBuffer: 64 << 20 }));
   const ctx = await browser.newContext({ acceptDownloads: true });
   const errs = [];
   try {

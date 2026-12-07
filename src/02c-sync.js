@@ -22,7 +22,7 @@ function planUpdate(o,opt){
   if(from&&isPlaceholder(from)){warns.push({card:'',text:'"from" says "'+from+'". Write your own name there.'});from='';}
   const plan={src:opt.src||'import',label:String(opt.label||'').slice(0,120),from,replace:!!opt.replace,unit:'',
     areas:[],add:[],upd:[],conf:[],skip:0,same:0,lost:0,bad:0,drop:0,gone:0,stale:0,replies:[],acts:[],anotes:[],rewrites:[],srcs:[],
-    refused:[],answers:[],teams:[],unblocks:[],links:[],tests:[],checks:[],backs:[],tidies:[],warn:warns,fixed,copy,contract:null};
+    refused:[],answers:[],teams:[],unblocks:[],links:[],tests:[],checks:[],backs:[],tidies:[],crews:[],warn:warns,fixed,copy,contract:null};
   /* Which instructions the helper worked from: the number its template carried. A copy of board.json carries its own. */
   {const cv=o.contract!=null?(typeof o.contract==='object'?o.contract.rev:o.contract):copy&&o.forHelpers&&o.forHelpers.contract?o.forHelpers.contract.rev:null;
     if(cv!=null&&Number.isFinite(+cv)&&+cv>=0&&+cv<1e6)plan.contract=Math.floor(+cv);}
@@ -98,6 +98,11 @@ function planUpdate(o,opt){
        or with the "hold" setting they wait for the person. Nothing a helper sends sets the owner. */
     const gateMode=helper&&cur.owner==='you'?(CFG.guard==='hold'?'hold':'refuse'):'',gateBy=nameOf(d.noteBy)||by||'A helper';
     const gate=gateMode==='hold'?gateBy+' sent a change to a card you own. You decide.':'';let tried=false;
+    /* The crew: a draft of the steps, a claim, a check, a line of talk. A draft is the one thing a helper may send
+       for a card the person owns. */
+    const crewV=helper?crewTake(d):null;
+    if(crewV){crewPlan(plan,cur,crewV,{by:nameOf(d.noteBy)||by||'Helper',warn});
+      if(!Object.keys(d).some(k=>!['id','base','updatedAt','noteBy','from','contract','title','status','area','type'].includes(k)||(['title','status','area','type'].includes(k)&&String(d[k])!==String(cur[k]))))continue;}
     /* Tidy: the one way a helper rewords a title and a description. It is taken out here and held to the standard below. */
     /* A helper that sends a new title together with a new description means a tidy, even when it did not say so.
        It is read as one, with the steps it sent or the steps the card has, and held to the same standard. */
@@ -122,20 +127,29 @@ function planUpdate(o,opt){
     if(Array.isArray(d.team)){tried=true;if(!gateMode)plan.teams.push({id,recs:d.team.map(x=>({...x,by:x.by||nameOf(d.noteBy)||by,t:x.t||now}))});delete d.team;}
     /* Steps sent without their done mark keep the mark the board has for the same text. */
     if(Array.isArray(d.steps))d.steps=d.steps.map(s=>s.d===undefined?{t:s.t,d:!!(cur.steps.find(x=>x.t.toLowerCase()===s.t.toLowerCase())||{}).d}:s);
+    /* A step given to someone else is theirs to close. */
+    if(helper&&Array.isArray(d.tickSteps))d.tickSteps=d.tickSteps.filter(t=>{
+      const s=typeof t==='number'?cur.steps[t]:cur.steps.find(x=>typeof t==='string'&&x.t.trim().toLowerCase()===t.trim().toLowerCase());if(!s||s.d)return true;
+      /* A step nobody claimed is the holder's. Another helper claims it first. */
+      if(!s.w){if(!cur.who||cur.owner==='you'||sameName(cur.who,nameOf(d.noteBy)||by))return true;
+        warn(cur.title,'"'+clipW(s.t,60)+'" is not your step. '+cur.who+' holds this card. Claim the step with "claimSteps" first. It was left open.');return false;}
+      if(s.w==='you'){warn(cur.title,'"'+clipW(s.t,60)+'" is the person\'s step. It was left open.');return false;}
+      if(!sameName(s.w,nameOf(d.noteBy)||by)){warn(cur.title,'"'+clipW(s.t,60)+'" is '+s.w+'\'s step. It was left open.');return false;}
+      return true;});
     if(Array.isArray(d.tickSteps))for(const t of d.tickSteps){
       if(typeof t==='number'&&!cur.steps[t])warn(cur.title,'There is no step number '+t+'. Steps are counted from 0. Better: write the step text, as the stepDone template does.');
       if(typeof t==='string'&&!cur.steps.some(s=>s.t.trim().toLowerCase()===t.toLowerCase()))warn(cur.title,'No step is called "'+t.slice(0,60)+'". Copy the step text from board.json.');
     }
     const holder=has(d,'who')&&typeof d.who==='string'?nameOf(d.who):cur.who,nb=nameOf(d.noteBy)||by||'Helper';
     const notes=[],known=new Set(cur.agent.map(agentKey));let dd=d,rewrite=null;
-    for(const x of normAgent(d.agent))if(!known.has(agentKey(x)))notes.push({...x,ok:!helper||sameName(x.by,holder)});
+    for(const x of normAgent(d.agent))if(!known.has(agentKey(x)))notes.push({...x,ok:!helper||sameName(x.by,holder)||crewMember(cur,x.by)});
     if(helper){
       dd={...d};delete dd.addNote;delete dd.agent;delete dd.noteBy;delete dd.note;delete dd.sources;delete dd.noteShape;
       let pend=[];
       const add=t=>{t=t.trim().slice(0,2000);if(!t)return;
         const r=takeNote(cur,t,nb,d.sources,{units:CFG.units,shape:d.noteShape,pending:pend,now});noteMsgs(r,cur.title,warn,fixed);
         if(r.empty||notes.some(x=>x.text===r.text))return;pend=pend.concat(r.srcs);
-        notes.push({t:now,by:nb,text:r.text,ok:sameName(nb,holder),shape:r.shape,flags:r.flags.map(f=>f.id),srcs:r.srcs});};
+        notes.push({t:now,by:nb,text:r.text,ok:sameName(nb,holder)||crewMember(cur,nb),shape:r.shape,flags:r.flags.map(f=>f.id),srcs:r.srcs});};
       if(Array.isArray(d.sources)&&d.addNote==null&&d.note==null)warn(cur.title,'Sources go in the same file as the note that cites them, so these were left out.');
       if(typeof d.addNote==='string')add(d.addNote);
       if(typeof d.note==='string'){
@@ -187,7 +201,7 @@ function planUpdate(o,opt){
     if(rewrite)plan.rewrites.push(rewrite);
     delete dd.forHelpers;
     const patch=patchOf(dd,cur,mapArea,helper?(nameOf(d.noteBy)||by||'Helper'):by,helper);
-    if(!Object.keys(patch).length){if(!notes.length&&!rewrite&&tidyV==null)plan.same++;continue;}
+    if(!Object.keys(patch).length){if(!notes.length&&!rewrite&&tidyV==null&&!crewV)plan.same++;continue;}
     const base=typeof d.base==='string'?d.base:null,inAt=typeof d.updatedAt==='string'?d.updatedAt.slice(0,40):'',mine=cur.updatedAt||'';
     /* A stale card in a copy of board.json shows the person's newer edits as differences. It is left out, not held. */
     if(copy&&base===null&&inAt&&inAt<mine&&!(cur.ext&&cur.ext.at===mine&&sameName(cur.ext.by,by))){plan.stale++;keepBack();continue;}
@@ -305,11 +319,13 @@ function patchOf(d,cur,mapArea,by,helper){
     p.steps=steps;
   }
   /* Who ticked a step, and when. Steps the card already had ticked keep their marks. */
+  /* Who a step is for, its draft mark and its votes are the board's own. A helper's file never sets them. */
+  const stepX=(s,old)=>{const src=helper?(old||{}):{...(old||{}),...s},o={};for(const k of ['w','dr','x'])if(src[k])o[k]=src[k];if(s.d&&src.ck)o.ck=src.ck;return o;};
   if(Array.isArray(p.steps))p.steps=p.steps.map(s=>{
-    if(!s.d)return{t:s.t,d:false};
-    const old=cur.steps.find(x=>x.t===s.t);
-    if(old&&old.d)return{...s,by:s.by||old.by,at:s.at||old.at};
-    return{...s,...(s.by||(helper&&by)?{by:s.by||by}:{}),at:s.at||now};
+    const old=cur.steps.find(x=>x.t===s.t),x=stepX(s,old),b={t:s.t,d:!!s.d,...(s.by?{by:s.by}:{}),...(s.at?{at:s.at}:{})};
+    if(!b.d)return{t:s.t,d:false,...x};
+    if(old&&old.d)return{...b,...x,by:b.by||old.by,at:b.at||old.at};
+    return{...b,...x,...(b.by||(helper&&by)?{by:b.by||by}:{}),at:b.at||now};
   });
   if(p.status==='done'&&cur.status!=='done'){if(!has(d,'xp'))p.xp=xpFor(cur);if(!has(d,'doneAt'))p.doneAt=new Date().toISOString();p.queue=false;}
   if(typeof p.status==='string'&&p.status!=='done'&&cur.status==='done'){p.doneAt='';p.xp=0;}
@@ -375,6 +391,7 @@ function keepMine(u){
 function applyPlan(plan,opt){
   opt=opt||{};
   const by=plan.src==='import'?'':(plan.from||'helper'),choice=opt.choices||new Map(),res={added:0,updated:0,held:0,filed:0,kept:0,notes:0,refused:(plan.refused||[]).length,answered:0,tested:0,checked:0,tidied:0};
+  const crew0=crewSnap(plan);
   const live=plan.src!=='import';
   const areasBefore=CFG.areas.length;
   if(plan.replace){
@@ -440,6 +457,8 @@ function applyPlan(plan,opt){
     if(t.hold&&ch!=='theirs'){tidyDecline(t);res.kept++;continue;}
     if(applyTidy(t,live||plan.src==='held'))res.tidied++;
   }
+  for(const x of plan.crews||[])if(crewApply(x,live))res.crew=(res.crew||0)+1;
+  crewAfter(crew0,live||plan.src==='held');
   for(const x of plan.acts||[]){logAct(x.k,x.id?S.cards.get(x.id):null,x.text,x.by,x.at);if(x.id&&(x.k==='working'||x.k==='step'))clearBlockers(x.id,x.by,'work resumed');}
   /* The same file fed twice must not ask twice. */
   const same=(x,y)=>x.k===y.k&&x.id===y.id&&(x.k==='conf'?JSON.stringify(x.patch)===JSON.stringify(y.patch):x.k==='anote'?x.text===y.text&&x.by===y.by:x.k==='rewrite'?x.note===y.note:x.k==='tidy'?JSON.stringify(x.to)===JSON.stringify(y.to):x.text===y.text);
@@ -454,8 +473,11 @@ function applyPlan(plan,opt){
 function applyBack(x,live){
   const cur=S.cards.get(x.id);if(!cur||cur.owner==='you')return false;
   const at=new Date().toISOString(),ext=cur.ext?{...cur.ext,at,by:cur.ext.by||x.by}:{at,in:at,by:x.by};
-  S.cards.set(x.id,norm(x.id,{...cur,owner:'you',who:'',updatedAt:at,ext,back:{why:x.why,ask:x.ask,by:x.by,at,was:x.was,from:x.from},track:{...cur.track,r:at}}));
-  if(live)logAct('back',S.cards.get(x.id),x.why==='need'?(x.ask||'needs you'):'done',x.by,at);
+  /* A finished card with steps no second helper checked says so. A helper on reduced review may skip the person. */
+  const un=x.why==='done'?uncheckedOf(cur).length:0,ask=un?((x.ask?x.ask+' ':'')+un+(un===1?' step was':' steps were')+' not checked by a second helper.').slice(0,400):x.ask;
+  const skip=x.why==='done'&&crewSkipReview(cur,x.by);
+  S.cards.set(x.id,norm(x.id,{...cur,owner:'you',who:'',updatedAt:at,ext,back:{why:x.why,ask,by:x.by,at,was:x.was,from:x.from,...(skip?{end:at,res:'closed',au:1}:{})},track:{...cur.track,r:at}}));
+  if(live)logAct('back',S.cards.get(x.id),x.why==='need'?(x.ask||'needs you'):skip?'done, taken without your review':'done',x.by,at);
   return true;
 }
 /* Agent notes only ever grow. A note already on the card is not added twice. */
@@ -846,7 +868,7 @@ const LIVE_MS=30*60000;
 let actTimer=0;
 function normAct(e){
   if(!e||typeof e!=='object')return null;
-  const k=typeof e.k==='string'&&/^(claim|start|working|step|stage|done|blocked|idle|note|move|new|hand|tidy)$/.test(e.k)?e.k:'';
+  const k=typeof e.k==='string'&&/^(claim|start|working|step|stage|done|blocked|idle|note|move|new|hand|tidy|draft|assign|check)$/.test(e.k)?e.k:'';
   const t=typeof e.t==='string'?Date.parse(e.t):NaN;
   if(!k||isNaN(t))return null;
   const s=(v,m)=>typeof v==='string'?v.slice(0,m):'';
@@ -884,10 +906,10 @@ function ago(t){
   return s<45?'just now':s<3600?Math.round(s/60)+'m ago':s<86400?Math.round(s/3600)+'h ago':fmtDate(new Date(t));
 }
 function liveShort(e){
-  return{claim:'took it',start:'started',working:e.text||'working',step:'step done',stage:'step done',note:'reported',blocked:'blocked',new:'added it',tidy:'tidied it'}[e.k]||'active';
+  return{claim:'took it',start:'started',working:e.text||'working',step:'step done',stage:'step done',note:'reported',blocked:'blocked',new:'added it',tidy:'tidied it',draft:'drafted steps',assign:'took steps',check:'checked a step'}[e.k]||'active';
 }
 function actLine(e){
   const t=e.text;
   return{claim:'took the card',start:'started',working:t?'is on: '+t:'is working',step:'finished the step: '+t,stage:'finished the pathway step: '+t,
-    done:'finished the card',blocked:'is blocked'+(t?': '+t:''),idle:'is free',note:'reported: '+t,move:'moved it to '+t,new:'added the card',tidy:'tidied the card: title, description and steps',hand:t?'handed the card to '+t:'took the card back',back:t==='done'?'handed the card back, work done':'handed the card back: '+t}[e.k]||e.k;
+    done:'finished the card',blocked:'is blocked'+(t?': '+t:''),idle:'is free',note:'reported: '+t,move:'moved it to '+t,new:'added the card',tidy:'tidied the card: title, description and steps',draft:'drafted '+(t||'the steps'),assign:'took '+(t||'steps')+' of the card',check:'checked a step: '+(t||''),hand:t?'handed the card to '+t:'took the card back',back:t==='done'?'handed the card back, work done':'handed the card back: '+t}[e.k]||e.k;
 }

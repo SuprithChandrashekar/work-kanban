@@ -37,6 +37,9 @@ const DO_HELP=[
   ['take','Nobody holds the card, or the person gave it to you and you have not started. Take it.','take'],
   ['wait','You are blocked, or the person parked the card. Send nothing for the card. Read it again later.','none'],
   ['tidy','Put the card into the standard shape before any work: its title, its description and its steps. Once.','tidy'],
+  ['draft','Crew work, under "crew": the card has no steps yet. Draft them. Any helper may, once.','draft'],
+  ['claim','Crew work, under "crew": steps with no helper yet. Claim the ones you can do best.','claim'],
+  ['verify','Crew work, under "crew": another helper closed a step. Check it and say ok or not, and why.','verify'],
   ['brief','Say back the goal and how you will know the card is done.','brief'],
   ['packet','Answer one step of the card\'s pathway. Read "packet" on the card.','stepAnswer'],
   ['work','Do the next step on the checklist.','working, then stepDone and note'],
@@ -102,6 +105,8 @@ function nextMove0(c){
     return{do:'packet',use:'stepAnswer',stage:st,say:'Answer step '+(i+1)+' of '+P.stages.length+' of the "'+P.name+'" pathway: '+CELLS[st].name+'. Read "packet", then fill in the "stepAnswer" template.'};}
   const nx=nextStepOf(c);
   if(nx)return{do:'work',use:'stepDone',step:nx,say:'Do the next step: "'+clipW(nx,160)+'". Send "working" when you start it, then "stepDone" and a "note" with what you found.'};
+  {const rest=c.steps.filter(s=>!s.d&&s.w);
+    if(rest.length)return{do:'wait',use:'',say:'The open steps on this card belong to '+[...new Set(rest.map(s=>s.w==='you'?'the person':s.w))].join(' and ')+'. Send nothing for the card. Read it again later.'};}
   return{do:'finish',use:'finish',say:'Every step is done. Send "finish" with evidence for each Done when check. It hands the card back to the person'+(c.owner==='both'?', who moves it to Done.':'.')};
 }
 function openOrder(a,b){
@@ -109,7 +114,8 @@ function openOrder(a,b){
   return od(a)-od(b)||(a.due||'9999')<(b.due||'9999')?-1:(a.due||'9999')>(b.due||'9999')?1:(a.status==='doing'?0:1)-(b.status==='doing'?0:1);
 }
 function todayKey(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
-function nextStepOf(c){const s=c.steps.find(x=>!x.d);return s?s.t:'';}
+/* The next open step for the helper holding the card: its own, before the first open step that is the person's. */
+function nextStepOf(c){const g=gateAt(c),end=g<0?c.steps.length:g;for(let i=0;i<end;i++){const s=c.steps[i];if(!s.d&&(!s.w||sameName(s.w,c.who)))return s.t;}return'';}
 /* The ready files for one card. Only the words in capitals change. */
 const SRC_T=()=>({id:'S1',kind:'KIND',who:'WHO',when:'YYYY-MM-DD',where:'WHERE',what:'WHAT IT SAYS, 25 WORDS AT MOST',cls:'CLASS'});
 function cardTemplates(c,all){
@@ -145,7 +151,7 @@ function helperBrief(){
   const held={};for(const c of cards)if(c.who&&c.status!=='done'&&c.owner!=='you')(held[c.who]=held[c.who]||[]).push(brief(c));
   const pr=openPrompts().slice(0,10).map(p=>{const c=p.card?S.cards.get(p.card):null;
     return{prompt:p.id,card:c?c.id:'',title:c?c.title:'',asked:p.text,at:p.t,about:c?'this card':'the whole board',template:answerTemplate(p.id)};});
-  const chk=checkBrief(),sty=styleBrief();
+  const chk=checkBrief(),sty=styleBrief(),cwk=crewBrief(cards);
   const hb=cards.filter(backOpen).sort((a,b)=>(b.back.at||'').localeCompare(a.back.at||'')).slice(0,20).map(c=>({id:c.id,title:c.title,by:c.back.by,why:c.back.why,ask:c.back.ask,at:c.back.at}));
   return{readFirst:'You are a helper on this board. Follow "steps" in order and obey "rules". AGENTS.md in this folder says the same in more words.',
     contract:contractBrief(),
@@ -160,6 +166,7 @@ function helperBrief(){
     ...(hb.length?{handedBack:{why:'These cards are back with the person. Send nothing for them. When the person hands one back to you, it shows under your name in "held", with their answer in "back.reply" and in "context".',cards:hb}}:{}),
     moves:Object.fromEntries(DO_HELP.map(([k,m,t])=>[k,m+' Template: '+t+'.'])),
     ...(sty?{stepStyle:sty}:{}),
+    ...(cwk?{crewWork:cwk}:{}),
     open:open.slice(0,20).map(brief),held,
     lanes:LANE_HELP,areas:guideAreas(),
     exampleFileName:stampName('atlas','take')};
@@ -176,6 +183,8 @@ function cardsForHelpers(){
       if(mv.do==='packet'){const pk=cellPacket(c,mv.stage,'',true);h.packet={token:'WK-'+pk.tok,step:CELLS[mv.stage].name,text:pk.text};}
       if(mv.do==='tidy'){const like=styleFor(c);if(like.length)h.stepsLike=like;}
       h.templates=cardTemplates(c);}
+    /* Crew work: what a helper that does not hold the card may send for it. */
+    const cm=crewMoves(c);if(cm){h.crew=cm;const ct=crewTemplates(c,cm);for(const k in ct)(h.templates=h.templates||{})[k]=stamp(ct[k]);}
     return{...c,forHelpers:h};});
 }
 function helperGuide(){
@@ -227,6 +236,15 @@ function helperGuide(){
     j({from:'Atlas',contract:CONTRACT_REV,cards:[{id:ex.id,base:ex.updatedAt,tidy:{title:'Find the cause of the seal leaks on line 2',goal:'Find why 56 seals leaked on line 2 in November and stop it.',
       context:['56 leaks from 2026-11-01 to 2026-11-30','Sam owns the torque tool'],doneWhen:['The cause is named with data','Containment is in place on line 2'],
       steps:['Pull the 30-day defect log','Chart leaks by cause','Check the torque tool with Sam','Write up the cause and the containment']}}]}),'',
+    '## Working as a crew','',
+    'One helper gets a step wrong some of the time and cannot tell when. So the board never rests on one helper\'s word. Several helpers draft the steps and the board keeps what most agree on. A second helper checks each step a helper closed. The person decides what the helpers cannot settle. Crew work is under `forHelpers.crew` on a card, and by helper name under `forHelpers.crewWork` at the top of board.json. You do not need to hold the card.','',
+    '- `draft`: the card has no steps yet. Send the `draft` template once: the work as short steps, a verb first, '+CREW.steps+' at most. Mark a step only the person can do, such as an approval or a sign-off, with `"for": "person"`. Any helper may draft, also for a card the person owns. With three drafts or more, the board keeps the steps most drafts have.',
+    '- `claim`: steps with no helper yet. Send the `claim` template with the texts of the steps you can do best, and one line under `say` for the other helpers. You get a fair share of the card. The helper holding the card does what nobody claims.',
+    '- A step with `"w"` set to your name is yours. Do it, then send `tickSteps` and a note. A step with another name is not yours, and a tick for it is left out. A step with `"w": "you"` is the person\'s: the board stops the card there and hands it to the person.',
+    '- `verify`: another helper closed a step. Read its note and its files, then send the `verify` template: `ok` true or false, and `why` with what you looked at. Never check a step you closed. Most votes decide. A step voted down goes back to its helper once, then to the person.',
+    '- The board keeps your record: steps voted down or reopened, and finished cards the person handed back. A poor record means more votes on your steps and a check by the person half way through your cards.','',
+    j({from:'Vega',contract:CONTRACT_REV,cards:[{id:ex.id,draftSteps:['Pull the 30-day defect log','Chart leaks by cause',{t:'Approve the containment plan',for:'person'},'Send the report to QA']}]}),'',
+    j({from:'Vega',contract:CONTRACT_REV,cards:[{id:ex.id,checkSteps:[{step:'Chart leaks by cause',ok:false,why:'The chart counts 49 leaks. The log in the folder has 56.'}]}]}),'',
     '## Pathways','',
     'A card can be on a pathway: Solve a problem, Plan a task, Make a decision or Draft a message. Each pathway is a short list of thinking steps. When `do` is `packet`, `forHelpers.packet` holds the step: what to do, the card, the results so far and the rules. Answer with the `stepAnswer` template. Keep its token exactly. A list of checks or fixes you send becomes steps on the card.','',
     'You can also save the reply frame from the packet, from the ACK line to the END line, as a .txt file in inbox.','',
@@ -336,7 +354,7 @@ function shapeUpdate(o,fixed){
 const PH_RE=/^\s*(?:<[^>]*>|\[[^\]]*\]|\{[^}]*\}|your[\s_-]*(?:helper[\s_-]*|real[\s_-]*|own[\s_-]*)?name|(?:helper|agent|bot)[\s_-]*name|name[\s_-]*here|insert[\s_-]*name|card[\s_-]*id|card[\s_-]*updatedat|x{3,}|tbd|null|undefined|what you .*|full folder path|file name)\s*$/i;
 function isPlaceholder(v){return typeof v==='string'&&PH_RE.test(v);}
 const nk=k=>String(k).toLowerCase().replace(/[^a-z]/g,'');
-const CARD_KEYS=['handBack','id','base','updatedAt','title','note','status','area','type','owner','who','due','value','steps','url','src','mesh','doneAt','xp','queue','folder','files','addNote','noteBy','addSteps','tickSteps','agent','createdAt','order','sample','ext','by','forHelpers','done','sources','noteShape','noteWas','links','addLinks','context','team','unblock','blockers','track','tidy'];
+const CARD_KEYS=['handBack','id','base','updatedAt','title','note','status','area','type','owner','who','due','value','steps','url','src','mesh','doneAt','xp','queue','folder','files','addNote','noteBy','addSteps','tickSteps','agent','createdAt','order','sample','ext','by','forHelpers','done','sources','noteShape','noteWas','links','addLinks','context','team','unblock','blockers','track','tidy','draftSteps','claimSteps','checkSteps','say'];
 /* The words a helper may use for why it hands a card back. */
 const BACK_WHY=(()=>{const m=Object.create(null);
   for(const k of ['need','needs','needyou','needsyou','needperson','question','ask','asking','blocked','stuck','input','decision','decide','approval','approve','help','info','information','access','data','waiting','clarify','clarification','true','yes'])m[k]='need';
@@ -368,6 +386,7 @@ const KEY_ALIAS={
   addLinks:['newlinks','addlink','addurls','addurl','morelinks'],
   team:['agents','subagents','calledagents','helpers','crew','contributors'],
   unblock:['unblocked','clearblocker','clearblockers','resolved','resolveblocker'],
+  draftSteps:['draft','stepsdraft','stepdraft','proposesteps','proposedsteps','suggeststeps'],claimSteps:['claim','claimstep','takesteps','mysteps'],checkSteps:['checkstep','stepchecks','verifysteps','verifystep'],
   tidy:['tidyup','tidycard','cleanup','standardize','standardise','standardized','standardised','rewrite','rewritecard','reword','rephrase'],
   handBack:['handback','giveback','givebackcard','returntoperson','backtoperson','returntohuman','backtohuman','handtoperson','handbacktoperson','returncard','yourturn','overtoyou','escalate','escalation'],
   done:['completed','complete','finished','isdone','iscomplete']
@@ -484,6 +503,7 @@ function cleanCardIn(raw,ctx){
     if(!out.team.length)delete out.team;}
   if(d.unblock!=null)out.unblock=d.unblock;
   if(d.tidy!=null&&d.tidy!==false&&d.tidy!=='')out.tidy=d.tidy;
+  for(const k of ['draftSteps','claimSteps','checkSteps','say'])if(d[k]!=null&&d[k]!=='')out[k]=d[k];
   if(d.handBack!=null&&d.handBack!==false&&d.handBack!==''){
     const v=d.handBack,o=v&&typeof v==='object'&&!Array.isArray(v)?v:{why:v};
     const w=[o.why,o.reason,o.kind,o.type,o.because].find(x=>x!=null);
@@ -536,6 +556,7 @@ function resultOf(name,plan,res,rejected){
   (plan.anotes||[]).forEach(n=>n.ok?applied.push({card:n.title,id:n.id,change:'added your agent note'}):
     held.push({card:n.title,id:n.id,why:n.why?n.why:'Agent notes on this card come only from '+(S.cards.get(n.id)&&S.cards.get(n.id).who?S.cards.get(n.id).who:'the helper that takes it')+'. Your note was signed "'+n.by+'". Take the card first, or set "noteBy" to the name in "who".'}));
   (plan.rewrites||[]).forEach(w=>held.push({card:w.title,id:w.id,why:'You changed the note. The note is the person\'s description. It changes only through "tidy", when "do" says so. To report, use the "note" template.'}));
+  (plan.crews||[]).forEach(x=>applied.push({card:x.title,id:x.id,change:x.say}));
   const tdBad=(plan.tidies||[]).filter(t=>t.bad);
   (plan.tidies||[]).forEach(t=>{if(t.bad)return;const c=S.cards.get(t.id),on=c&&c.tidy&&c.tidy.st==='done'&&c.title===t.to.title;
     if(on)applied.push({card:c.title,id:t.id,change:'tidied the card: its title, its description and '+t.to.steps.length+(t.to.steps.length===1?' step':' steps')+'. The person\'s own words are kept on the card.'});
@@ -563,7 +584,7 @@ function resultOf(name,plan,res,rejected){
   r.applied=applied;r.held=held;r.notes=notes;r.repaired=plan.fixed||[];
   if(refused.length){r.refused=refused;r.summary+=(r.summary==='Your file changed nothing.'?' ':', ')+refused.length+(refused.length===1?' card':' cards')+' refused because the person owns '+(refused.length===1?'it':'them');}
   /* The one next move on the card this file was about, from the same conductor that fills forHelpers.do. */
-  const touched=[...plan.upd,...plan.conf,...(plan.anotes||[]),...plan.replies,...(plan.tidies||[])].map(x=>x.id).find(id=>{const c=S.cards.get(id);return c&&c.owner!=='you'&&c.status!=='done';});
+  const touched=[...plan.upd,...plan.conf,...(plan.anotes||[]),...plan.replies,...(plan.tidies||[]),...(plan.crews||[])].map(x=>x.id).find(id=>{const c=S.cards.get(id);return c&&c.owner!=='you'&&c.status!=='done';});
   const mv=touched?nextMove(S.cards.get(touched)):null;
   r.next=refused.length&&!applied.length&&!held.length?'Leave that card. It belongs to the person. Read board.json and work on a card in forHelpers.open or one you hold.'
     :held.length?'Do not send the held part again. The person decides. Read board.json, then carry on with your next step.'

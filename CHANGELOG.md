@@ -4,6 +4,43 @@ Every release of Work Kanban, newest first. Each entry says what changed for the
 
 Since 2.0 the instructions helpers read carry a version of their own, the contract number. Any change to what a helper reads raises it, and a test fails the build if it does not. The board's own number and the contract number are listed together in each entry from 2.0 on.
 
+## 2.3.0, not yet released
+
+Helpers work as a crew, and the board checks their work the way an engineer treats a part that fails now and then: several copies, a vote, and a check before the next stage builds on it. Hours back is now a net figure with a range, and the time you spend looking after helpers is measured.
+
+Helper instructions: version 6.
+
+### For you
+
+- Create a card with no steps and your helpers draft them. With three helpers, a step stays only when most drafts have it. Drafted steps are marked, and Keep them or Remove them decides.
+- Helpers split the steps of a card. Each open step shows who it is for, and a press changes it.
+- A second helper checks each step a helper closed. Most votes decide. A step the helpers cannot settle comes to you.
+- A card stops at a step that is yours and comes to you with the step as the ask. Tick it and the card goes back by itself.
+- The board keeps a record for each helper. Two of its last five cards handed back and you get a check half way through its cards. Ten in a row accepted can earn reduced review, if you allow it.
+- Settings, Crew: drafting on or off, votes on Auto or 1, 2, 3, 5, and how finished cards are reviewed.
+- Hours back is net: by-hand hours, times the helpers' share of each card, minus your own time on it. It shows a range and a grade, the last eight weeks, hours by helper, and a CSV of the working.
+- A finished helper card asks how long it would have taken you by hand. One tap. Each answer makes the figure for the other cards better.
+- A tidy that dropped a "not", a "never" or an "only" from your words now waits for you. Before, it could land when every number and name was still there.
+
+### For helpers
+
+- Three new moves, `draft`, `claim` and `verify`, under `forHelpers.crew` on a card and `forHelpers.crewWork` at the top of `board.json`. A helper need not hold the card.
+- A step with `w` set belongs to that helper, or to the person when it is `you`. A tick for someone else's step is left out.
+- A one-time check of 17 questions, two of them new, about the crew.
+- MCP server 2.3.0 with 20 tools. The new ones are `draft_steps`, `claim_steps` and `check_step`.
+
+### For people who build on the board
+
+- `src/02l-hours.js` holds the net hours method and `src/02m-crew.js` the crew.
+- A new card field, `crew`, four step fields, `w`, `dr`, `ck` and `x`, and two storage keys, `wk-time-v1` and `wk-crew-v1`. The data version stays 2: 2.2 drops the crew record and the step fields when it saves, and 2.3 puts them back from its own copy.
+- Two page hooks: `WorkKanban.hours()` and `WorkKanban.crew`.
+- The safety and upgrade suites now run the 2.1 and 2.2 boards from their commits, so they also run where the release tags are missing.
+- Two new test suites, `tests/crew.mjs` and `tests/hours.mjs`. Eleven suites in all.
+
+### Upgrade notes
+
+Replace `index.html`, and `mcp/work_kanban_mcp.py` if you use it. Your cards, settings and linked folder carry over. The Hours back figure will drop, because it is now net. [UPGRADING.md](UPGRADING.md#from-22-to-23) has the steps and the way back.
+
 ## 2.2.0, not yet released
 
 Helpers tidy a card before they start: your quick title and description come back in one standard shape, with the steps laid out the way you lay them out. It lands by itself. Steps can be dragged into any order, and a sideways swipe on a touchpad scrolls the board.
