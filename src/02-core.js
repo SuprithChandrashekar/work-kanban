@@ -109,7 +109,7 @@ function cleanHours(o){
 }
 
 /* ---------- storage: this browser only ---------- */
-const KEY={cards:'wk-cards-v1',cfg:'wk-config-v1',sound:'wk-sound',seeded:'wk-seeded',token:'wk-ai-token',packets:'wk-packets-v1',held:'wk-held-v1',act:'wk-activity-v1',seen:'wk-seen-v1',theme:'wk-theme',prompts:'wk-prompts-v1',tests:'wk-tests-v1',testrun:'wk-testrun-v1',helpers:'wk-helpers-v1',look:'wk-look',pack:'wk-sfx',lv:'wk-sfx-lv',stamp:'wk-stamp-v1',ledger:'wk-ledger-v1',spc:'wk-spc-v1',style:'wk-style-v1',time:'wk-time-v1',crew:'wk-crew-v1'};
+const KEY={cards:'wk-cards-v1',cfg:'wk-config-v1',sound:'wk-sound',seeded:'wk-seeded',token:'wk-ai-token',packets:'wk-packets-v1',held:'wk-held-v1',act:'wk-activity-v1',seen:'wk-seen-v1',theme:'wk-theme',prompts:'wk-prompts-v1',tests:'wk-tests-v1',testrun:'wk-testrun-v1',helpers:'wk-helpers-v1',look:'wk-look',pack:'wk-sfx',lv:'wk-sfx-lv',stamp:'wk-stamp-v1',ledger:'wk-ledger-v1',spc:'wk-spc-v1',style:'wk-style-v1',time:'wk-time-v1',crew:'wk-crew-v1',order:'wk-order-v1'};
 /* Theme: 'system' follows the computer, 'light' or 'dark' pins it. The choice lives in this browser only.
    A one-line script in the head applies it before the first paint, so a reload never flashes the wrong colours. */
 const THEME={
@@ -217,7 +217,7 @@ function loadCfg(){
     /* draft: helpers draft the steps of a card created with none. votes: how many helpers must agree on a step a
        helper closed, or auto from their record. inspect: the person reviews every finished card, or fewer once a
        helper has earned it. */
-    order:o.order==='mine'?'mine':'auto',draft:o.draft==='off'?'off':'on',votes:[1,2,3,5].includes(+o.votes)?+o.votes:'auto',inspect:o.inspect==='earned'?'earned':'all',
+    order:o.order==='mine'?'mine':'auto',newOwner:o.newOwner==='ai'?'ai':'you',draft:o.draft==='off'?'off':'on',votes:[1,2,3,5].includes(+o.votes)?+o.votes:'auto',inspect:o.inspect==='earned'?'earned':'all',
     ai:{mode:s(ai.mode,24,'team'),label:s(ai.label,24,'Assistant'),url:s(ai.url,500,''),model:s(ai.model,80,''),notes:ai.notes!==false,votes:ai.votes===3?3:1,
       profile:pf?{fmt:pf.fmt==='lines'?'lines':'json',guard:!!pf.guard,small:!!pf.small,score:Math.max(0,Math.min(7,Math.floor(+pf.score)||0)),total:7,at:s(pf.at,40,'')}:null}
   };

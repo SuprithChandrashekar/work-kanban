@@ -993,7 +993,7 @@ A file named `connector.local.js` next to `index.html` runs inside the board pag
 | `WorkKanban.stepStyle()` | What the board has learned about how the person lays out steps: the numbers, the summary in their words, the layouts, every change with a sentence for it, and how many tidied cards reached Done with their steps unchanged. |
 | `WorkKanban.hours()` | Net hours back as numbers: `net`, `gross`, `over`, `low`, `high`, `sd`, `grade`, `rated`, `ratio`, one row for each counted card under `rows`, and the hours by helper and by week. A copy. |
 | `WorkKanban.crew` | The crew for an add-on or a test. `votes()` says how many votes a card gets now and why. `record()` returns each helper's record. `merge(drafts)` takes the vote on step drafts. `wrong(n, e)` is the chance most of n helpers are wrong at once. `tick(ms)` runs the half-minute timer at a time you choose. `limits` holds the numbers. |
-| `WorkKanban.steps` | Step order and ready-made steps. `phase(text)` gives the stage of a step, 0 to 7, or -1. `sort(steps)` returns the whole list in order. `place(before, after)` moves only the steps that changed. `phases` names the stages and `kit` lists the ready-made entries. |
+| `WorkKanban.steps` | Step order and ready-made steps. `phase(text)` gives the stage of a step, 0 to 7, or -1. `sort(steps)` returns the whole list in order. `place(before, after)` moves only the steps that changed. `learn(steps)` counts one hand-made order. `phases` names the stages and `kit` lists the ready-made entries. |
 | `WorkKanban.look()` | Returns the look in use: `classic`, `glass`, `pane` or `arcade`. `WorkKanban.look('glass')` sets it. An unknown name changes nothing. |
 | `WorkKanban.version` | `4` since 2.0. Page code written for `3` keeps working on cards the person hands over. |
 
@@ -1082,6 +1082,7 @@ After a change in `src/`, run `python3 build.py`, then `npm test`. The first thi
 | `wk-style-v1` | How the person lays out steps: up to 40 layouts, up to 40 changes to helpers' layouts, and how many tidied cards reached Done with their steps unchanged | 2.2 |
 | `wk-time-v1` | The hours meter: when it started, seconds the person spent on each helper card and in the two panels, their by-hand answers, and the cards they skipped. Never written to `board.json` | 2.3 |
 | `wk-crew-v1` | Each helper's record: steps closed, steps wrong, the last ten finished cards as accepted or rejected, and the review state | 2.3 |
+| `wk-order-v1` | The person's step order habit: for each first word of a step, where they put it when they moved steps by hand, and how many moves were counted | 2.3 |
 | `work-kanban-vault`, an IndexedDB database | Backups, archived cards in full, a copy of the fields a 1.x board drops, and since 2.2 a copy of every tidy record | 2.1 |
 | `work-kanban`, an IndexedDB database | The handle of the linked folder | 1.2 |
 

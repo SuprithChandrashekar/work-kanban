@@ -19,7 +19,22 @@ function stepPhase(t){
   if(/^check back\b/.test(s))return 6;
   if(/^get (?:the |an? )?(?:approval|sign-?off|go-ahead)\b/.test(s)||/^ask .*\b(?:approve|approval|sign-?off)\b/.test(s))return 4;
   if(/^write (?:down|up) what (?:was|we) learned\b/.test(s))return 7;
-  const w=(s.match(/^[a-z]+/)||[''])[0];return w in PH_W?PH_W[w]:-1;
+  const w=(s.match(/^[a-z]+/)||[''])[0],l=ORD.w[w];
+  /* The person's own habit beats the table, once they placed that first word by hand three times. */
+  if(l&&l[1]>=3)return Math.max(0,Math.min(7,Math.round(l[0]/l[1]*7)));
+  return w in PH_W?PH_W[w]:-1;
+}
+/* What the board learns from steps the person moves by hand: for each first word, where in the open steps they
+   put it, from 0 for first to 1 for last. Kept in this browser. */
+const ORD={w:{},n:0};
+function loadOrder(){const r=store.read(KEY.order),o=r&&typeof r==='object'&&r.w&&typeof r.w==='object'?r.w:{};ORD.w={};ORD.n=r&&r.n>0?Math.floor(r.n):0;
+  for(const [k,v] of Object.entries(o).slice(0,300))if(/^[a-z]{2,24}$/.test(k)&&Array.isArray(v)&&v[1]>0&&v[0]>=0&&v[0]<=v[1])ORD.w[k]=[+v[0],Math.floor(+v[1])];}
+function learnOrder(steps){
+  const open=(steps||[]).filter(s=>!s.d);if(open.length<3||store.ro)return;
+  open.forEach((s,i)=>{const w=(String(s.t).toLowerCase().match(/^[a-z]{2,24}/)||[''])[0];if(!w)return;const l=ORD.w[w]||(ORD.w[w]=[0,0]);
+    /* Old habits fade: past 12 samples each new one counts for more. */
+    if(l[1]>=12){l[0]*=11/12;l[1]=11;}l[0]+=i/(open.length-1);l[1]++;});
+  ORD.n++;store.write(KEY.order,{v:1,n:ORD.n,w:ORD.w});
 }
 /* A date written in a step, as a number that sorts: 2026-12-15, 12/15 or 12-15. */
 function stepDate(t){
@@ -125,7 +140,12 @@ function kitDrop(ul){
 function stepSettings(){
   const seg=h('div',{class:'own two',id:'set-order'});
   [['auto','Keep them in order'],['mine','Leave my order']].forEach(([v,n])=>seg.append(h('button',{type:'button','aria-pressed':CFG.order===v?'true':'false',text:n,onclick:()=>{if(CFG.order===v)return;CFG.order=v;sfx.tap();saveCfg();syncDirty();paintSettings();}})));
+  const own=h('div',{class:'own two',id:'set-newowner'});
+  [['you','Me'],['ai','My helpers']].forEach(([v,n])=>own.append(h('button',{type:'button','aria-pressed':CFG.newOwner===v?'true':'false',text:n,onclick:()=>{if(CFG.newOwner===v)return;CFG.newOwner=v;sfx.tap();saveCfg();paintSettings();}})));
+  const forget=h('button',{class:'btn plain',type:'button',id:'order-forget',onclick:()=>{ORD.w={};ORD.n=0;store.write(KEY.order,{v:1,n:0,w:{}});sfx.unstep();paintSettings();}},'Forget my step order');
   return h('div',{class:'sec',id:'set-steps-sec'},h('h4',{text:'Step order'}),
+    fld('A card you create belongs to',own,CFG.newOwner==='ai'?'New cards start with your helpers. They draft the steps, take the card and work it, and stop at the steps that are yours. Change the owner on any card.':'New cards are yours. Helpers draft the steps and wait until you hand the card over.'),
+    h('p',{class:'hint',id:'order-learned',text:ORD.n?'The board learned where you put steps from '+ORD.n+(ORD.n===1?' move':' moves')+' you made by hand. A first word you placed three times goes where you put it.':'Move steps by hand and the board learns where you put each kind of step.'}),ORD.n?forget:null,
     fld('When a step changes',seg,CFG.order==='auto'?'A step you tick moves up to the done steps, in the order things were done. A step you add, or one that is opened again, goes where it belongs in the order work goes: '+PH_NAME.join(', ').toLowerCase()+'. The other steps stay where you put them. Move a step by hand and that card keeps your order.'
       :'Steps stay exactly where they are. Sort steps on a card puts them in order when you ask.'));
 }

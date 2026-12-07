@@ -392,6 +392,19 @@ await section('Steps keep a work order, and ready-made steps drop in', async () 
   await openCard(page, 'o5'); await page.click('#kit-btn'); await sleep(250);
   ok((await page.locator('#kit .kit-g .lab').first().innerText()) === 'Decide', 'a decision card starts with Decide');
   await closeCard(page);
+  // The person's own habit: three hand-made orders teach the board where a first word goes.
+  ok(await ph('Email the lab') === 5, 'before any habit, "Email" is a sending step');
+  for (let i = 0; i < 3; i++) await page.evaluate(() => WorkKanban.steps.learn([{ t: 'Email the lab' }, { t: 'Pull the log' }, { t: 'Chart it' }, { t: 'Zzz the thing' }]));
+  ok(await ph('Email the supplier') === 0 && await ph('Zzz it again') === 7, 'after the person put "Email" first three times it goes first, and a word the table did not know gets a place', [await ph('Email the supplier'), await ph('Zzz it again')]);
+  ok((await page.evaluate(() => JSON.parse(localStorage.getItem('wk-order-v1')))).n >= 4 && !JSON.stringify(await board(page)).includes('wk-order'), 'hand moves in the editor were counted too, and the habit stays in this browser');
+  await page.click('#set-btn'); await page.waitForSelector('#set-newowner'); await page.locator('#set-newowner button', { hasText: 'My helpers' }).click(); await sleep(250);
+  ok(/learned where you put steps/.test(await page.locator('#order-learned').innerText()), 'settings say what was learned');
+  await page.click('#order-forget'); await sleep(250); await page.keyboard.press('Escape'); await sleep(400);
+  ok(await ph('Email the supplier') === 5, 'Forget my step order puts the table back');
+  await page.click('#new-top'); await page.waitForSelector('#f-title'); await sleep(300);
+  await page.fill('#f-title', 'Card for the helpers'); await page.click('#acts .btn.primary'); await sleep(500);
+  const made = (await board(page)).cards.find(x => x.title === 'Card for the helpers');
+  ok(made && made.owner === 'ai' && !made.who, 'with "My helpers" a new card starts with the helpers, open for the first one to take', made && [made.owner, made.who]);
   // A helper's tick settles too, and the setting turns it all off.
   c = await cardOf(page, 'o4');
   await send(page, { from: 'Atlas', contract: 6, cards: [{ id: 'o4', base: c.updatedAt, tickSteps: ['Chart leaks by cause'], noteBy: 'Atlas' }] });

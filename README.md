@@ -266,7 +266,9 @@ Steps read as a timeline: what is done, in the order it was done, then what is n
 - Move a step by hand and that card keeps your order from then on. The card says so.
 - "Sort steps" puts the whole list in order: done steps by when they were done, then open steps by stage, with earlier dates first when steps name a date. It shows only when the list is out of order.
 - A whole new layout, from a tidy or a draft, stays as it was laid out.
+- The board learns your habit. Each time you move a step by hand, it notes where you put each kind of step. A first word you placed three times goes where you put it from then on, ahead of the table above. Settings, Step order, shows how many moves it learned from, and "Forget my step order" clears it. The habit stays in this browser.
 - Settings, Step order, turns this off with "Leave my order".
+- The same section sets who a card you create belongs to: you, or your helpers. With "My helpers" a new card is open for the first helper to take, so the draft, the work and the checks start without a hand-over. It still stops at the steps that are yours.
 
 ### Ready-made steps
 
@@ -965,6 +967,7 @@ A browser gives a page about 5 MB of local storage. Settings shows how much of i
 | How you lay out steps: your step layouts and the changes you made to a helper's steps | The same local storage | Into `board.json` in your linked folder, for helpers, unless you choose Keep it here |
 | The hours meter: seconds you spent on helpers' cards, and your by-hand answers | The same local storage | Nowhere |
 | Each helper's record: steps closed, steps wrong, the last ten finished cards | The same local storage | Nowhere |
+| Your step order habit: where you put each kind of step when you move steps by hand | The same local storage | Nowhere |
 | The look, the sound set, its level and volume, the Overdrive queue and your by-hand hours | The same local storage | No. No export and no helper file carries them |
 | Activity log | The same local storage, 7 days | No |
 | Agent notes, folder paths, file names | The same local storage, on each card | No. The board stores a folder's path as text and never reads the folder |

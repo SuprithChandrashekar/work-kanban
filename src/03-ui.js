@@ -9,7 +9,7 @@ function openSheet(id,defaults){
   const c=id?S.cards.get(id):null;if(id&&!c)return;if(!c&&!S.canWrite)return;
   let draft;
   if(c)draft={...c,steps:c.steps.map(s=>({...s}))};
-  else{draft=norm('',{status:'inbox',area:S.filter.kind==='area'?S.filter.area:AREAS[0].key,type:'action',owner:'you',...(defaults||{})});draft.title='';}
+  else{draft=norm('',{status:'inbox',area:S.filter.kind==='area'?S.filter.area:AREAS[0].key,type:'action',owner:CFG.newOwner==='ai'?'ai':'you',...(defaults||{})});draft.title='';}
   ed={id:c?id:null,isNew:!c,draft,steps0:JSON.stringify(draft.steps.map(s=>s.t)),touched:false};openedAt=performance.now();
   paintSheet();if(c&&filesNew(c)){markSeen(c);render();}
   scrim.classList.add('open');sheet.classList.add('open');sheet.setAttribute('aria-hidden','false');sfx.sheet(true);
@@ -101,7 +101,7 @@ function moveStep(i,to){
   if(!steps[i]||to<0||to>=steps.length)return;
   const [s]=steps.splice(i,1);steps.splice(to,0,s);ed.touched=true;
   /* A step moved by hand: this card keeps the person's order from now on. */
-  commit({steps,...(CFG.order==='auto'?{crew:normCrew({...(d.crew||{}),so:1})}:{})});sfx.tap();haptic(8);paintSteps();
+  commit({steps,...(CFG.order==='auto'?{crew:normCrew({...(d.crew||{}),so:1})}:{})});learnOrder(steps);sfx.tap();haptic(8);paintSteps();
   const g=$('#steps').children[to];if(g&&g.firstChild)g.firstChild.focus();
 }
 function editStep(i,li,text){
@@ -550,7 +550,7 @@ window.WorkKanban={version:4,protocol:PROTOCOL,
   hours(){return JSON.parse(JSON.stringify(hoursCalc()));},
   /* Step order and ready-made steps. phase(text): the stage of work a step belongs to, 0 to 7, or -1. sort(steps):
      the whole list in order. place(before, after): only the steps that changed find their place. kit: the entries. */
-  steps:{phases:PH_NAME.slice(),phase(t){return stepPhase(t);},sort(a){return sortSteps(a);},place(p,a){return orderSteps(p,a);},
+  steps:{phases:PH_NAME.slice(),learn(a){learnOrder(a);return JSON.parse(JSON.stringify(ORD.w));},phase(t){return stepPhase(t);},sort(a){return sortSteps(a);},place(p,a){return orderSteps(p,a);},
     kit:STEP_KIT.map(([g,e])=>({group:g,entries:e.map(([name,s])=>({name,steps:s.map(x=>({t:x[0],you:!!x[1]}))}))}))},
   /* The crew. votes(): how many votes a card gets now and why. record(): each helper's steps, misses and review state.
      merge(drafts): the vote on step drafts, as the board takes it. wrong(n,e): the chance most of n helpers are wrong
@@ -1314,7 +1314,7 @@ function init(){
   /* The stored cards and their stamp, as they are before this page writes anything. */
   const raw0=store.raw(KEY.cards),st0=stampOf();
   nameOwners();mountShell();buildChips();wire();paintLabels();paintXp(0);
-  loadLedger();loadTime();loadCrew();loadCards();loadStyle();styleSeed();loadPackets();loadHeld();loadAct();loadPrompts();loadTests();loadHelpers();{const sf=store.read(KEY.seen);S.seenF=sf&&typeof sf==='object'&&!Array.isArray(sf)?sf:{};}
+  loadLedger();loadTime();loadCrew();loadOrder();loadCards();loadStyle();styleSeed();loadPackets();loadHeld();loadAct();loadPrompts();loadTests();loadHelpers();{const sf=store.read(KEY.seen);S.seenF=sf&&typeof sf==='object'&&!Array.isArray(sf)?sf:{};}
   if(!S.cards.size&&!store.read(KEY.seeded))seed();
   store.write(KEY.seeded,1);flush();
   if(!store.ok){notes.conn='This browser is not saving the board. Export a backup from Settings before you close the tab.';paintNotice();}

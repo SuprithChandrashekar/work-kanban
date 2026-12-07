@@ -18,6 +18,7 @@ Helper instructions: version 6.
 - A card stops at a step that is yours and comes to you with the step as the ask. Tick it and the card goes back by itself.
 - The board keeps a record for each helper. Two of its last five cards handed back and you get a check half way through its cards. Ten in a row accepted can earn reduced review, if you allow it.
 - Steps keep a work order. A ticked step moves up to the done steps. A step you add, or one opened again, goes where it belongs: plan, gather, check, make, review, send, follow up, close. A card whose steps you moved by hand keeps your order, and Sort steps puts a list in order on request.
+- The board learns your step order from the steps you move by hand, and a new setting lets cards you create start with your helpers, so work begins without a hand-over.
 - Ready-made steps. A menu under the steps of a card adds common work with a tap or a drag, such as a follow-up by email: the helper drafts it, and sending it is your step.
 - Ten agents. The `agents/` folder defines ten agents with one job each and one charter, for an assistant to read and set up.
 - Settings, Crew: drafting on or off, votes on Auto or 1, 2, 3, 5, and how finished cards are reviewed.
@@ -35,7 +36,7 @@ Helper instructions: version 6.
 ### For people who build on the board
 
 - `src/02l-hours.js` holds the net hours method, `src/02m-crew.js` the crew and `src/02n-steps.js` step order and ready-made steps.
-- A new card field, `crew`, four step fields, `w`, `dr`, `ck` and `x`, and two storage keys, `wk-time-v1` and `wk-crew-v1`. The data version stays 2: 2.2 drops the crew record and the step fields when it saves, and 2.3 puts them back from its own copy.
+- A new card field, `crew`, four step fields, `w`, `dr`, `ck` and `x`, and three storage keys, `wk-time-v1`, `wk-crew-v1` and `wk-order-v1`. The data version stays 2: 2.2 drops the crew record and the step fields when it saves, and 2.3 puts them back from its own copy.
 - Three page hooks: `WorkKanban.hours()`, `WorkKanban.crew` and `WorkKanban.steps`.
 - The safety and upgrade suites now run the 2.1 and 2.2 boards from their commits, so they also run where the release tags are missing.
 - Two new test suites, `tests/crew.mjs` and `tests/hours.mjs`. Eleven suites in all.
